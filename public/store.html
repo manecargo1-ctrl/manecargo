@@ -1,0 +1,1271 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mané Cargo Store — Compras Internacionais Multi-Moeda & Logística</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    :root {
+      --navy: #0B192C;
+      --navy-mid: #132844;
+      --navy-dark: #060F1C;
+      --gold: #0284C7;
+      --gold-bright: #E2BE53;
+      --bg-page: #F0F9FF;
+      --card-bg: #FFFFFF;
+      --text-main: #0F172A;
+      --text-muted: #64748B;
+      --success: #059669;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+    }
+
+    .amz-header {
+      background: linear-gradient(135deg, rgba(12,74,110,0.95), rgba(2,132,199,0.95));
+      backdrop-filter: blur(18px);
+      color: #fff;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.35);
+    }
+    .amz-top {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: #fff;
+      min-width: 190px;
+    }
+    .brand-box img {
+      height: 44px;
+      width: 44px;
+      object-fit: contain;
+      background: #fff;
+      border-radius: 10px;
+      padding: 2px;
+      border: 1.5px solid var(--gold-bright);
+    }
+    .brand-title { font-weight: 800; font-size: 18px; color: var(--gold-bright); letter-spacing: 0.5px; }
+    .brand-sub { font-size: 11px; color: #CBD5E1; display: block; }
+
+    .deliver-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #E2E8F0;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(226,190,83,0.35);
+    }
+    .deliver-pill i { color: var(--gold-bright); font-size: 16px; }
+    .deliver-pill strong { display: block; color: #fff; font-size: 13px; }
+
+    .search-bar {
+      flex: 1;
+      min-width: 240px;
+      display: flex;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 2px solid var(--gold-bright);
+      background: #fff;
+    }
+    .search-bar select {
+      background: #E2E8F0;
+      border: none;
+      padding: 0 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--navy);
+      outline: none;
+      cursor: pointer;
+    }
+    .search-bar input {
+      flex: 1;
+      border: none;
+      padding: 11px 14px;
+      font-size: 14px;
+      outline: none;
+      color: #0F172A;
+    }
+    .search-bar button {
+      background: linear-gradient(135deg, var(--gold) 0%, var(--gold-bright) 100%);
+      border: none;
+      padding: 0 20px;
+      color: var(--navy);
+      font-weight: 800;
+      cursor: pointer;
+      font-size: 15px;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .currency-select {
+      background: var(--navy);
+      color: var(--gold-bright);
+      border: 1.5px solid var(--gold-bright);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .nav-btn {
+      background: rgba(11,25,44,0.35);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: 0.2s;
+    }
+    .nav-btn:hover, .nav-btn.active-wish { border-color: var(--gold-bright); color: var(--gold-bright); background: var(--navy); }
+    .cart-btn {
+      background: linear-gradient(135deg, #E2BE53 0%, #C59B27 100%);
+      color: var(--navy);
+      font-weight: 800;
+      border: none;
+      padding: 9px 15px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .cart-badge {
+      background: var(--navy);
+      color: var(--gold-bright);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+
+    .amz-subnav {
+      background: var(--navy);
+      border-top: 1px solid rgba(226,190,83,0.25);
+      padding: 8px 20px;
+    }
+    .subnav-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .cat-pills {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+    .cat-pill {
+      background: rgba(255,255,255,0.08);
+      color: #E2E8F0;
+      border: 1px solid transparent;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.2s;
+    }
+    .cat-pill.active, .cat-pill:hover {
+      background: var(--gold-bright);
+      color: var(--navy);
+      font-weight: 800;
+    }
+
+    .hero {
+      background: linear-gradient(120deg, #E0F7FA 0%, #BAE6FD 55%, #E0F2FE 100%);
+      color: #0C4A6E;
+      padding: 24px 20px;
+      border-bottom: 3px solid var(--gold);
+    }
+    .hero-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .hero h1 { font-size: 25px; font-weight: 800; margin-bottom: 6px; }
+    .hero h1 span { color: #0284C7; }
+    .hero p { color: #334155; font-size: 14px; max-width: 640px; }
+    .freight-badges { display: flex; gap: 12px; flex-wrap: wrap; }
+    .f-badge {
+      background: rgba(255,255,255,0.88);
+      color: #0C4A6E;
+      border: 1.5px solid #7DD3FC;
+      padding: 11px 16px;
+      border-radius: 12px;
+      min-width: 185px;
+    }
+    .f-badge small { color: #0369A1; font-weight: 800; display: block; font-size: 11px; text-transform: uppercase; }
+    .f-badge strong { font-size: 17px; color: #0B192C; }
+
+    .container { max-width: 1440px; margin: 22px auto; padding: 0 20px 60px; }
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .toolbar select {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #CBD5E1;
+      background: #fff;
+      font-weight: 600;
+    }
+
+    .products-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+      gap: 20px;
+    }
+    .p-card {
+      background: var(--card-bg);
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #E2E8F0;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s, box-shadow 0.2s;
+      position: relative;
+    }
+    .p-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 14px 30px rgba(11,25,44,0.12);
+      border-color: var(--gold);
+    }
+    .p-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: var(--navy);
+      color: var(--gold-bright);
+      border: 1px solid var(--gold-bright);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      z-index: 2;
+    }
+    .wish-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.92);
+      border: 1px solid #E2E8F0;
+      color: #64748B;
+      cursor: pointer;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+    }
+    .wish-btn.saved { color: #EF4444; }
+    .p-img-wrap {
+      height: 215px;
+      background: #F8FAFC;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      cursor: pointer;
+    }
+    .p-img-wrap img { max-height: 100%; max-width: 100%; object-fit: contain; border-radius: 8px; }
+    .p-body { padding: 15px; flex: 1; display: flex; flex-direction: column; }
+    .p-brand { font-size: 11px; font-weight: 700; color: #0284C7; text-transform: uppercase; }
+    .p-title { font-size: 15px; font-weight: 700; color: var(--navy); margin: 4px 0 6px; line-height: 1.35; cursor: pointer; }
+    .p-title:hover { color: #0284C7; }
+    .p-rating { font-size: 12px; color: #D97706; margin-bottom: 8px; }
+    .p-rating span { color: var(--text-muted); margin-left: 4px; }
+    .p-price-row { margin-top: auto; }
+    .p-old { font-size: 12px; color: #94A3B8; text-decoration: line-through; }
+    .p-price { font-size: 21px; font-weight: 800; color: var(--navy); }
+    .p-alt-currencies { font-size: 11px; color: #64748B; margin-top: 2px; }
+    .p-ship-info { font-size: 12px; color: var(--success); font-weight: 600; margin: 6px 0 12px; }
+    .p-actions { display: flex; gap: 8px; }
+    .btn-add-cart {
+      flex: 1;
+      background: linear-gradient(135deg, #E2BE53 0%, #C59B27 100%);
+      color: var(--navy);
+      border: none;
+      padding: 10px;
+      border-radius: 9px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-add-cart:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-details {
+      background: #F1F5F9;
+      color: var(--navy);
+      border: 1px solid #CBD5E1;
+      padding: 10px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 15, 28, 0.72);
+      z-index: 2000;
+      display: none;
+    }
+    .overlay.open { display: block; }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: -480px;
+      width: 100%;
+      max-width: 460px;
+      height: 100vh;
+      background: #fff;
+      z-index: 2100;
+      transition: right 0.28s ease;
+      display: flex;
+      flex-direction: column;
+      box-shadow: -10px 0 35px rgba(0,0,0,0.3);
+    }
+    .drawer.open { right: 0; }
+    .drawer-head {
+      background: var(--navy);
+      color: #fff;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--gold-bright);
+    }
+    .drawer-head h3 { font-size: 17px; color: var(--gold-bright); }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 16px 20px; }
+    .drawer-foot { padding: 14px 20px; background: #F8FAFC; border-top: 1px solid #E2E8F0; max-height: 68vh; overflow-y: auto; }
+
+    .cart-item { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #E2E8F0; }
+    .cart-item img { width: 64px; height: 64px; object-fit: contain; background: #F1F5F9; border-radius: 8px; }
+    .qty-ctrl { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+    .qty-ctrl button { width: 26px; height: 26px; border-radius: 6px; border: 1px solid #CBD5E1; background: #fff; cursor: pointer; font-weight: 700; }
+
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 700; color: var(--navy); margin-bottom: 4px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #CBD5E1;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .modal-box {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: #fff;
+      width: 94%;
+      max-width: 800px;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 16px;
+      z-index: 2200;
+      display: none;
+      box-shadow: 0 25px 60px rgba(0,0,0,0.45);
+    }
+    .modal-box.open { display: block; }
+
+    .timeline-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .tl-step {
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #F1F5F9;
+      color: #64748B;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .tl-step.done { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
+    .tl-step.active { background: #0B192C; color: #E2BE53; }
+
+    @media (max-width: 768px) {
+      .amz-top { padding: 10px 12px !important; gap: 10px !important; }
+      .brand-box { min-width: auto !important; }
+      .brand-title { font-size: 15px !important; }
+      .deliver-pill { display: none !important; }
+      .search-bar { order: 4 !important; width: 100% !important; max-width: 100% !important; }
+      .toolbar { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; }
+      .products-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
+      .drawer { width: 100vw !important; max-width: 100vw !important; }
+      .modal-box { width: 95vw !important; max-width: 95vw !important; }
+      .timeline-bar { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 380px) {
+      .products-grid { grid-template-columns: 1fr !important; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="amz-header">
+  <div class="amz-top">
+    <a href="/store.html" class="brand-box">
+      <img src="/logo.png" alt="Mané Cargo" />
+      <div>
+        <span class="brand-title">MANÉ CARGO</span>
+        <span class="brand-sub">Global Store & Multi-Currency</span>
+      </div>
+    </a>
+
+    <div class="deliver-pill">
+      <i class="fa-solid fa-plane-departure"></i>
+      <div>
+        <span>Envio Internacional Direto</span>
+        <strong id="hubRouteLabel">Brasil / Europa → Guiné-Bissau</strong>
+      </div>
+    </div>
+
+    <div class="search-bar">
+      <select id="searchCategorySelect" onchange="loadProducts()">
+        <option value="ALL">Todas</option>
+      </select>
+      <input type="text" id="searchInput" placeholder="Buscar smartphones, notebooks, roupas, alimentos, peças..." onkeyup="if(event.key==='Enter') loadProducts()" />
+      <button onclick="loadProducts()"><i class="fa-solid fa-magnifying-glass"></i></button>
+    </div>
+
+    <div class="nav-actions">
+      <select id="currencySelect" class="currency-select" onchange="changeCurrency()" title="Escolher Moeda">
+        <option value="BRL">🇧🇷 BRL (R$)</option>
+        <option value="EUR">🇪🇺 EUR (€)</option>
+        <option value="USD">🇺🇸 USD ($)</option>
+        <option value="XOF">🇬🇼 XOF (CFA)</option>
+      </select>
+
+      <button class="nav-btn" id="wishlistFilterBtn" onclick="toggleWishlistFilter()">
+        <i class="fa-solid fa-heart"></i> <span>Favoritos</span>
+      </button>
+
+      <button class="nav-btn" onclick="openOrdersModal()">
+        <i class="fa-solid fa-box-open"></i> <span>Meus Pedidos</span>
+      </button>
+
+      <a href="/dashboard-client.html" class="nav-btn">
+        <i class="fa-solid fa-truck-fast"></i> <span>Painel Logístico</span>
+      </a>
+
+      <button class="cart-btn" onclick="openCart()">
+        <i class="fa-solid fa-cart-shopping"></i>
+        <span>Carrinho</span>
+        <span class="cart-badge" id="cartBadge">0</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="amz-subnav">
+    <div class="subnav-inner">
+      <div class="cat-pills" id="categoryPills">
+        <button class="cat-pill active" onclick="selectCategory('ALL', this)">Todos os Produtos</button>
+      </div>
+      <div style="color:#E2BE53; font-size:12px; font-weight:700;">
+        <i class="fa-solid fa-shield-halved"></i> Pagamento Multi-Moeda Seguro & Rastreio Internacional
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-inner">
+    <div>
+      <h1>Compre no Exterior, Receba com a <span>Mané Cargo</span></h1>
+      <p>Pague em <strong>BRL (R$), EUR (€), USD ($) ou XOF (CFA)</strong> com câmbio transparente, frete internacional calculado automaticamente por peso (kg) e rastreamento até a entrega.</p>
+    </div>
+    <div class="freight-badges">
+      <div class="f-badge">
+        <small><i class="fa-solid fa-plane"></i> Aéreo Expresso</small>
+        <strong id="airRateBadge">R$ 85,00 / kg</strong>
+      </div>
+      <div class="f-badge">
+        <small><i class="fa-solid fa-ship"></i> Marítimo Econômico</small>
+        <strong id="seaRateBadge">R$ 38,00 / kg</strong>
+      </div>
+    </div>
+  </div>
+</section>
+
+<main class="container">
+  <div class="toolbar">
+    <div id="resultsCounter" style="font-weight:700; color:#334155;">Carregando catálogo Mané Cargo...</div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <label style="font-size:13px; font-weight:600;">Ordenar por:</label>
+      <select id="sortSelect" onchange="loadProducts()">
+        <option value="featured">Destaques Mané Cargo</option>
+        <option value="price_asc">Menor Preço</option>
+        <option value="price_desc">Maior Preço</option>
+        <option value="rating">Melhor Avaliação</option>
+        <option value="newest">Mais Recentes</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="products-grid" id="productsGrid"></div>
+</main>
+
+<div class="overlay" id="globalOverlay" onclick="closeAllDrawers()"></div>
+
+<!-- SLIDE-OVER CART & MULTI-CURRENCY CHECKOUT -->
+<aside class="drawer" id="cartDrawer">
+  <div class="drawer-head">
+    <h3><i class="fa-solid fa-cart-shopping"></i> Carrinho & Checkout Multi-Moeda</h3>
+    <button onclick="closeAllDrawers()" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;">&times;</button>
+  </div>
+  <div class="drawer-body" id="cartBody">
+    <p style="color:#64748B;text-align:center;margin-top:40px;">Seu carrinho está vazio.</p>
+  </div>
+  <div class="drawer-foot" id="cartFooter" style="display:none;">
+    <div style="font-size:13px; margin-bottom:10px; background:#fff; padding:10px; border-radius:10px; border:1px solid #E2E8F0;">
+      <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+        <span>Subtotal (<span id="sumQty">0</span> itens • <strong id="sumWeight">0.00 kg</strong>):</span>
+        <strong id="sumSubtotal">R$ 0,00</strong>
+      </div>
+      <div style="display:flex; justify-content:space-between; margin-bottom:6px; color:#059669;">
+        <span>Frete Internacional:</span>
+        <strong id="sumShipping">R$ 0,00</strong>
+      </div>
+      <div style="display:flex; gap:6px; margin:8px 0;">
+        <input type="text" id="cartCouponInput" placeholder="Cupom (ex: BEMVINDO10)" style="flex:1; padding:7px 10px; border:1px solid #CBD5E1; border-radius:8px; font-size:12px; text-transform:uppercase;">
+        <button type="button" onclick="applyStoreCoupon()" style="background:#0284C7; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-weight:700; font-size:12px; cursor:pointer;">Aplicar</button>
+      </div>
+      <div id="discountRow" style="display:none; justify-content:space-between; margin-bottom:6px; color:#16A34A; font-weight:700;">
+        <span>Desconto (<span id="appliedCouponTag"></span>):</span>
+        <strong id="sumDiscount">- R$ 0,00</strong>
+      </div>
+      <hr style="border:none; border-top:1px dashed #CBD5E1; margin:6px 0;" />
+      <div style="display:flex; justify-content:space-between; font-size:16px; color:#0B192C;">
+        <strong>Total (<span id="sumCurrencyCode">BRL</span>):</strong>
+        <strong id="sumTotal">R$ 0,00</strong>
+      </div>
+      <div id="sumEquivalents" style="font-size:11px; color:#64748B; text-align:right; margin-top:3px;"></div>
+    </div>
+
+    <div class="form-group">
+      <label>Modalidade de Envio Internacional</label>
+      <select id="shippingMethodSelect" onchange="recalculateCartTotals()">
+        <option value="AIR_EXPRESS">✈️ Aéreo Expresso (Rápido)</option>
+        <option value="SEA_CARGO">🚢 Marítimo Econômico (Carga Pesada)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>País / Cidade de Destino</label>
+      <input type="text" id="checkoutCountry" value="Guiné-Bissau - Bissau" />
+    </div>
+    <div class="form-group">
+      <label>Endereço ou Ponto de Retirada</label>
+      <input type="text" id="checkoutAddress" placeholder="Ex.: Bairro Reino / Retirada Hub Bissau" />
+    </div>
+    <div class="form-group">
+      <label>Telefone / WhatsApp de Contato</label>
+      <input type="text" id="checkoutPhone" placeholder="+245 95..." />
+    </div>
+    <div class="form-group">
+      <label>Método de Pagamento Internacional</label>
+      <select id="checkoutPayment">
+        <option value="PIX">🇧🇷 PIX Instantâneo (BRL)</option>
+        <option value="ORANGE_MONEY">🇬🇼 Orange Money (+245 XOF)</option>
+        <option value="MTN_MOMO">🇬🇼 MTN MoMo (XOF)</option>
+        <option value="TRANSFERENCIA_EUR_USD">🇪🇺🇺🇸 Transferência Internacional (EUR / USD)</option>
+      </select>
+    </div>
+
+    <button id="btnSubmitCheckout" onclick="submitCheckout()" style="width:100%; padding:13px; border:none; border-radius:10px; background:linear-gradient(135deg,#0B192C,#132844); color:#E2BE53; font-weight:800; font-size:14px; cursor:pointer; border:1.5px solid #E2BE53;">
+      <i class="fa-solid fa-lock"></i> Finalizar Compra & Gerar Rastreio
+    </button>
+  </div>
+</aside>
+
+<!-- MODAL OFICIAL DE PAGAMENTO MULTI-MOEDA + COMPROVANTE -->
+<div class="modal-box" id="paymentModal">
+  <div class="drawer-head">
+    <h3><i class="fa-solid fa-shield-halved"></i> Pagamento Oficial Multi-Moeda — Mané Cargo</h3>
+    <button onclick="closeAllDrawers()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+  </div>
+  <div style="padding:22px;" id="paymentModalBody"></div>
+</div>
+
+<!-- MODAL DETALHES DO PRODUTO -->
+<div class="modal-box" id="productModal">
+  <div class="drawer-head">
+    <h3 id="modalProdTitle">Detalhes do Produto</h3>
+    <button onclick="closeAllDrawers()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+  </div>
+  <div style="padding:20px;" id="productModalBody"></div>
+</div>
+
+<!-- MODAL MEUS PEDIDOS DA LOJA -->
+<div class="modal-box" id="ordersModal">
+  <div class="drawer-head">
+    <h3><i class="fa-solid fa-box-open"></i> Meus Pedidos & Rastreio — Mané Cargo Store</h3>
+    <button onclick="closeAllDrawers()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">&times;</button>
+  </div>
+  <div style="padding:20px;" id="ordersModalBody"></div>
+</div>
+
+<script>
+  let currentCategory = 'ALL';
+  let currentCurrency = localStorage.getItem('mc_currency') || 'BRL';
+  let rates = { eur: 6.15, usd: 5.65, xof: 105.0, air_per_kg: 85.0, sea_per_kg: 38.0 };
+  let cartState = { items: [], summary: null };
+  let wishlistIds = new Set();
+  let onlyWishlist = false;
+  let activeCoupon = null; // { code, discount_percent, discount_brl }
+  let checkoutIdemKey = `MC-CHK-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  function formatMoney(brlValue, currency = currentCurrency) {
+    const val = Number(brlValue || 0);
+    if (currency === 'EUR') return '€ ' + (val / rates.eur).toFixed(2);
+    if (currency === 'USD') return 'US$ ' + (val / rates.usd).toFixed(2);
+    if (currency === 'XOF') return Math.round(val * rates.xof).toLocaleString('pt-PT') + ' XOF';
+    return 'R$ ' + val.toFixed(2).replace('.', ',');
+  }
+
+  function formatAltCurrencies(brlValue) {
+    const all = ['BRL', 'EUR', 'USD', 'XOF'].filter(c => c !== currentCurrency);
+    return all.map(c => formatMoney(brlValue, c)).join(' • ');
+  }
+
+  function renderStars(rating) {
+    const r = Math.round(Number(rating || 5));
+    return '★'.repeat(r) + '☆'.repeat(5 - r);
+  }
+
+  async function initStore() {
+    const curSel = document.getElementById('currencySelect');
+    if (curSel && ['BRL', 'EUR', 'USD', 'XOF'].includes(currentCurrency)) {
+      curSel.value = currentCurrency;
+    }
+    try {
+      const compRes = await fetch('/api/company/public').then(r => r.json());
+      if (compRes.success && compRes.company) {
+        const c = compRes.company;
+        document.getElementById('hubRouteLabel').textContent = `${c.origin_hub} → ${c.destination_hub}`;
+        rates.eur = c.rate_eur_brl || 6.15;
+        rates.usd = c.rate_usd_brl || 5.65;
+        rates.xof = c.rate_xof_brl || 105.0;
+        rates.air_per_kg = c.air_freight_per_kg || 85.0;
+        rates.sea_per_kg = c.sea_freight_per_kg || 38.0;
+        document.getElementById('airRateBadge').textContent = formatMoney(rates.air_per_kg) + ' / kg';
+        document.getElementById('seaRateBadge').textContent = formatMoney(rates.sea_per_kg) + ' / kg';
+      }
+    } catch (_) {}
+
+    await loadCategories();
+    await loadWishlist();
+    await loadProducts();
+    await refreshCart(false);
+  }
+
+  function changeCurrency() {
+    currentCurrency = document.getElementById('currencySelect').value;
+    localStorage.setItem('mc_currency', currentCurrency);
+    document.getElementById('airRateBadge').textContent = formatMoney(rates.air_per_kg) + ' / kg';
+    document.getElementById('seaRateBadge').textContent = formatMoney(rates.sea_per_kg) + ' / kg';
+
+    const paySel = document.getElementById('checkoutPayment');
+    if (paySel) {
+      if (currentCurrency === 'XOF') paySel.value = 'ORANGE_MONEY';
+      else if (currentCurrency === 'EUR' || currentCurrency === 'USD') paySel.value = 'TRANSFERENCIA_EUR_USD';
+      else paySel.value = 'PIX';
+    }
+
+    loadProducts();
+    renderCartDrawer();
+  }
+
+  async function loadCategories() {
+    const res = await fetch('/api/store/categories').then(r => r.json()).catch(() => ({ categories: [] }));
+    const pills = document.getElementById('categoryPills');
+    const select = document.getElementById('searchCategorySelect');
+    pills.innerHTML = `<button class="cat-pill ${currentCategory === 'ALL' ? 'active' : ''}" onclick="selectCategory('ALL', this)">Todos os Produtos</button>`;
+    select.innerHTML = `<option value="ALL">Todas</option>`;
+    (res.categories || []).forEach(c => {
+      pills.innerHTML += `<button class="cat-pill ${currentCategory === c.category ? 'active' : ''}" onclick="selectCategory('${c.category}', this)">${c.category} (${c.total})</button>`;
+      select.innerHTML += `<option value="${c.category}">${c.category}</option>`;
+    });
+  }
+
+  function selectCategory(cat, btn) {
+    onlyWishlist = false;
+    document.getElementById('wishlistFilterBtn').classList.remove('active-wish');
+    currentCategory = cat;
+    document.getElementById('searchCategorySelect').value = cat;
+    document.querySelectorAll('.cat-pill').forEach(el => el.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    loadProducts();
+  }
+
+  function toggleWishlistFilter() {
+    onlyWishlist = !onlyWishlist;
+    document.getElementById('wishlistFilterBtn').classList.toggle('active-wish', onlyWishlist);
+    loadProducts();
+  }
+
+  async function loadWishlist() {
+    try {
+      const res = await fetch('/api/store/wishlist').then(r => r.json());
+      if (res.success) {
+        wishlistIds = new Set((res.items || []).map(i => i.id));
+      }
+    } catch (_) {}
+  }
+
+  async function toggleWishlist(productId, btn) {
+    const res = await fetch('/api/store/wishlist/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product_id: productId })
+    }).then(r => r.json());
+    if (!res.success) return alert('Faça login na sua conta Mané Cargo para salvar favoritos.');
+    if (res.saved) {
+      wishlistIds.add(productId);
+      btn.classList.add('saved');
+    } else {
+      wishlistIds.delete(productId);
+      btn.classList.remove('saved');
+      if (onlyWishlist) loadProducts();
+    }
+  }
+
+  async function loadProducts() {
+    const q = document.getElementById('searchInput').value;
+    const catSelect = document.getElementById('searchCategorySelect').value;
+    const category = catSelect !== 'ALL' ? catSelect : currentCategory;
+    const sort = document.getElementById('sortSelect').value;
+
+    const params = new URLSearchParams({ q, category, sort });
+    const res = await fetch('/api/store/products?' + params.toString()).then(r => r.json());
+    const grid = document.getElementById('productsGrid');
+
+    let list = res.success ? (res.products || []) : [];
+    if (onlyWishlist) {
+      list = list.filter(p => wishlistIds.has(p.id));
+    }
+
+    if (!list.length) {
+      document.getElementById('resultsCounter').textContent = '0 produtos encontrados';
+      grid.innerHTML = `<div style="grid-column:1/-1;background:#fff;padding:40px;border-radius:14px;text-align:center;">
+        <h3 style="color:#0B192C;margin-bottom:8px;">Nenhum produto encontrado nesta busca</h3>
+        <p style="color:#64748B;">Tente limpar os filtros ou aguarde novas ofertas da Mané Cargo Store.</p>
+      </div>`;
+      return;
+    }
+
+    document.getElementById('resultsCounter').textContent = `${list.length} produto(s) disponíveis • Moeda ativa: ${currentCurrency}`;
+    grid.innerHTML = list.map(p => {
+      const airEst = Number((Math.max(0.5, p.weight_kg || 0.5) * rates.air_per_kg).toFixed(2));
+      const isSaved = wishlistIds.has(p.id);
+      return `
+        <article class="p-card">
+          ${p.badge ? `<span class="p-badge">${p.badge}</span>` : ''}
+          <button class="wish-btn ${isSaved ? 'saved' : ''}" onclick="toggleWishlist(${p.id}, this)" title="Salvar nos favoritos">
+            <i class="fa-solid fa-heart"></i>
+          </button>
+          <div class="p-img-wrap" onclick="openProductModal(${p.id})">
+            <img src="${p.image_url || '/logo.png'}" alt="${p.name}" onerror="this.src='/logo.png'" />
+          </div>
+          <div class="p-body">
+            <span class="p-brand">${p.brand || 'Mané Cargo'} • ${p.category}</span>
+            <h2 class="p-title" onclick="openProductModal(${p.id})">${p.name}</h2>
+            <div class="p-rating">${renderStars(p.rating)} <span>(${p.reviews_count || 0}) • ${Number(p.weight_kg || 0.5).toFixed(2)} kg</span></div>
+            <div class="p-price-row">
+              ${Number(p.old_price_brl) > Number(p.price_brl) ? `<div class="p-old">${formatMoney(p.old_price_brl)}</div>` : ''}
+              <div class="p-price">${formatMoney(p.price_brl)}</div>
+              <div class="p-alt-currencies">${formatAltCurrencies(p.price_brl)}</div>
+              <div class="p-ship-info"><i class="fa-solid fa-plane-up"></i> Frete aéreo est.: ${formatMoney(airEst)}</div>
+              <div class="p-actions">
+                <button class="btn-add-cart" ${p.stock <= 0 ? 'disabled' : ''} onclick="addToCart(${p.id})">
+                  <i class="fa-solid fa-cart-plus"></i> ${p.stock > 0 ? 'Adicionar' : 'Esgotado'}
+                </button>
+                <button class="btn-details" onclick="openProductModal(${p.id})" title="Detalhes, Variantes e Avaliações">
+                  <i class="fa-solid fa-eye"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  async function addToCart(productId, quantity = 1, selectedVariant = '') {
+    const res = await fetch('/api/store/cart/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product_id: productId, quantity, selected_variant: selectedVariant })
+    }).then(r => r.json());
+
+    if (!res.success) {
+      alert(res.msg || 'Faça login na sua conta cliente para comprar.');
+      if (res.msg && res.msg.toLowerCase().includes('login')) window.location.href = '/index.html';
+      return;
+    }
+    await refreshCart(true);
+  }
+
+  async function refreshCart(openAfter = false) {
+    try {
+      const res = await fetch('/api/store/cart').then(r => r.json());
+      if (!res.success) return;
+      cartState = res;
+      document.getElementById('cartBadge').textContent = res.summary.total_items || 0;
+      renderCartDrawer();
+      if (openAfter) openCart();
+    } catch (_) {}
+  }
+
+  function renderCartDrawer() {
+    const body = document.getElementById('cartBody');
+    const footer = document.getElementById('cartFooter');
+    if (!cartState.items || !cartState.items.length) {
+      body.innerHTML = `<p style="color:#64748B;text-align:center;margin-top:40px;">Seu carrinho está vazio.<br/>Adicione produtos para calcular o frete internacional.</p>`;
+      footer.style.display = 'none';
+      activeCoupon = null;
+      return;
+    }
+
+    footer.style.display = 'block';
+    body.innerHTML = cartState.items.map(item => `
+      <div class="cart-item">
+        <img src="${item.image_url || '/logo.png'}" onerror="this.src='/logo.png'" />
+        <div style="flex:1;">
+          <strong style="font-size:13px;color:#0B192C;display:block;">${item.name}</strong>
+          ${item.selected_variant ? `<span style="display:inline-block;background:#E0F2FE;color:#0369A1;font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;margin:2px 0;">${item.selected_variant}</span>` : ''}
+          <small style="color:#64748B;display:block;">Peso unit.: ${Number(item.weight_kg).toFixed(2)} kg • ${formatMoney(item.price_brl)}</small>
+          <div class="qty-ctrl">
+            <button onclick="updateCartQty(${item.cart_id}, ${item.quantity - 1})">-</button>
+            <strong>${item.quantity}</strong>
+            <button onclick="updateCartQty(${item.cart_id}, ${item.quantity + 1})">+</button>
+            <button onclick="updateCartQty(${item.cart_id}, 0)" style="margin-left:auto;color:#EF4444;border-color:#FECACA;"><i class="fa-solid fa-trash"></i></button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+
+    recalculateCartTotals();
+  }
+
+  async function applyStoreCoupon() {
+    if (!cartState.summary) return;
+    const code = document.getElementById('cartCouponInput').value.trim().toUpperCase();
+    if (!code) return alert('Digite um código de cupom.');
+
+    const res = await fetch('/api/store/validate-coupon', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, subtotal_brl: cartState.summary.subtotal_brl })
+    }).then(r => r.json());
+
+    if (!res.success) {
+      activeCoupon = null;
+      recalculateCartTotals();
+      return alert(res.msg || 'Cupom inválido.');
+    }
+    activeCoupon = res;
+    recalculateCartTotals();
+    alert(`Cupom ${res.code} (${res.discount_percent}% OFF) aplicado!`);
+  }
+
+  function recalculateCartTotals() {
+    if (!cartState.summary) return;
+    const s = cartState.summary;
+    const method = document.getElementById('shippingMethodSelect').value;
+    const shipBrl = method === 'SEA_CARGO' ? Number(s.sea_shipping_brl) : Number(s.air_shipping_brl);
+
+    let discountBrl = 0;
+    if (activeCoupon) {
+      discountBrl = Number(((Number(s.subtotal_brl) * Number(activeCoupon.discount_percent)) / 100).toFixed(2));
+      document.getElementById('discountRow').style.display = 'flex';
+      document.getElementById('appliedCouponTag').textContent = activeCoupon.code;
+      document.getElementById('sumDiscount').textContent = '- ' + formatMoney(discountBrl);
+    } else {
+      document.getElementById('discountRow').style.display = 'none';
+    }
+
+    const totalBrl = Number((Math.max(0, Number(s.subtotal_brl) - discountBrl) + shipBrl).toFixed(2));
+
+    document.getElementById('sumQty').textContent = s.total_items;
+    document.getElementById('sumWeight').textContent = `${Number(s.total_weight_kg).toFixed(2)} kg`;
+    document.getElementById('sumSubtotal').textContent = formatMoney(s.subtotal_brl);
+    document.getElementById('sumShipping').textContent = formatMoney(shipBrl);
+    document.getElementById('sumCurrencyCode').textContent = currentCurrency;
+    document.getElementById('sumTotal').textContent = formatMoney(totalBrl);
+    document.getElementById('sumEquivalents').textContent = formatAltCurrencies(totalBrl);
+  }
+
+  async function updateCartQty(cartId, quantity) {
+    await fetch('/api/store/cart/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cart_id: cartId, quantity })
+    });
+    await refreshCart(false);
+  }
+
+  let storePayCfg = {};
+  fetch('/api/store/payment-info').then(r => r.json()).then(d => { if (d.success) storePayCfg = d.cfg || {}; }).catch(() => {});
+
+  function copyPayText(txt, btn) {
+    if (!txt || txt.includes('Configure no Painel')) return alert('Chave ainda não cadastrada pelo administrador.');
+    navigator.clipboard.writeText(txt);
+    const old = btn.innerHTML;
+    btn.innerHTML = '✅ Copiado!';
+    setTimeout(() => { btn.innerHTML = old; }, 2000);
+  }
+
+  async function openPaymentModal(info) {
+    const cfg = storePayCfg || {};
+    const method = info.payment_method || 'PIX';
+    const chosenCur = info.currency_chosen || currentCurrency || 'BRL';
+    const isPix = method === 'PIX';
+    const isOrange = method === 'ORANGE_MONEY';
+    const isMtn = method === 'MTN_MOMO';
+
+    let keyLabel = 'Conta Internacional EUR / USD (IBAN / SWIFT)';
+    let keyVal = cfg.iban_eur || cfg.usd_account || 'Solicite dados bancários no WhatsApp';
+    if (isPix) {
+      keyLabel = 'Chave PIX Oficial (Brasil — BRL)';
+      keyVal = cfg.pix_key || 'Configure no Painel Admin';
+    } else if (isOrange) {
+      keyLabel = 'Número Orange Money (+245 — XOF)';
+      keyVal = cfg.orange_money_number || 'Configure no Painel Admin';
+    } else if (isMtn) {
+      keyLabel = 'Número MTN MoMo (XOF)';
+      keyVal = cfg.mtn_momo_number || 'Configure no Painel Admin';
+    }
+
+    let primaryTotal = `R$ ${Number(info.total_brl).toFixed(2).replace('.', ',')}`;
+    if (chosenCur === 'EUR') primaryTotal = `€ ${Number(info.total_eur).toFixed(2)}`;
+    else if (chosenCur === 'USD') primaryTotal = `US$ ${Number(info.total_usd || (info.total_brl / rates.usd)).toFixed(2)}`;
+    else if (chosenCur === 'XOF') primaryTotal = `${Number(info.total_cfa).toLocaleString('pt-PT')} XOF`;
+
+    const zap = String(cfg.support_whatsapp || '').replace(/\D/g, '');
+    const msgZap = encodeURIComponent(`Olá Mané Cargo! Acabei de fazer o Pedido #${info.order_id} (Rastreio: ${info.tracking_code}) no valor de ${primaryTotal} (${chosenCur}) via ${method}. Segue meu comprovante:`);
+    const zapUrl = zap ? `https://wa.me/${zap}?text=${msgZap}` : '#';
+
+    document.getElementById('paymentModalBody').innerHTML = `
+      <div style="background:linear-gradient(135deg,#E0F7FA,#F0F9FF);border:1.5px solid #BAE6FD;border-radius:16px;padding:16px;margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span style="font-weight:800;color:#0C4A6E;font-size:15px;">Pedido #${info.order_id} • Moeda: ${chosenCur}</span>
+          <span style="background:#0284C7;color:#fff;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:800;">Rastreio: ${info.tracking_code}</span>
+        </div>
+        <div style="margin-top:10px;font-size:24px;font-weight:900;color:#0B192C;">${primaryTotal}</div>
+        <div style="font-size:12.5px;color:#0369A1;font-weight:600;margin-top:2px;">
+          R$ ${Number(info.total_brl).toFixed(2).replace('.', ',')} • € ${Number(info.total_eur).toFixed(2)} • US$ ${Number(info.total_usd || (info.total_brl / rates.usd)).toFixed(2)} • ${Number(info.total_cfa).toLocaleString('pt-PT')} XOF
+        </div>
+      </div>
+
+      <div style="background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:14px;padding:16px;margin-bottom:14px;">
+        <div style="font-size:12px;font-weight:800;color:#64748B;text-transform:uppercase;margin-bottom:6px;">${keyLabel}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#F8FAFC;padding:12px;border-radius:10px;border:1px solid #E2E8F0;">
+          <strong style="color:#0F172A;font-size:15px;word-break:break-all;">${keyVal}</strong>
+          <button type="button" onclick="copyPayText('${String(keyVal).replace(/'/g, '')}', this)" style="background:#0284C7;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer;white-space:nowrap;"><i class="fa-regular fa-copy"></i> Copiar</button>
+        </div>
+        <div id="pixDynamicBox" style="margin-top:10px;"></div>
+        ${cfg.pix_holder && isPix ? `<div style="font-size:12px;color:#475569;margin-top:8px;">Titular: <strong>${cfg.pix_holder}</strong> • Cidade: <strong>${cfg.pix_city || 'SAO PAULO'}</strong></div>` : ''}
+      </div>
+
+      <div style="background:#F8FAFC;border:1.5px dashed #94A3B8;border-radius:14px;padding:14px;margin-bottom:14px;">
+        <div style="font-size:12.5px;font-weight:800;color:#0B192C;margin-bottom:6px;">
+          <i class="fa-solid fa-file-shield"></i> Anexar Comprovante Direto no Sistema (Verificação Antifraude)
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="file" id="storeReceiptFile" accept="image/*,application/pdf" style="flex:1;font-size:12px;background:#fff;padding:6px;border-radius:8px;border:1px solid #CBD5E1;" />
+          <button type="button" onclick="uploadStoreReceipt(${info.order_id})" style="background:#0B192C;color:#E2BE53;border:none;padding:9px 14px;border-radius:8px;font-weight:800;font-size:12px;cursor:pointer;">Enviar Comprovante</button>
+        </div>
+      </div>
+
+      <div style="display:grid;gap:10px;">
+        <a href="${zapUrl}" target="_blank" style="display:flex;align-items:center;justify-content:center;gap:8px;background:#16A34A;color:#fff;text-decoration:none;padding:12px;border-radius:12px;font-weight:800;font-size:14px;"><i class="fa-brands fa-whatsapp" style="font-size:18px;"></i> Confirmar também no WhatsApp</a>
+        <button type="button" onclick="closeAllDrawers();openOrdersModal();" style="background:#E0F2FE;color:#0C4A6E;border:1px solid #BAE6FD;padding:11px;border-radius:12px;font-weight:700;cursor:pointer;">Ver Meus Pedidos e Rastreio</button>
+      </div>
+    `;
+
+    document.getElementById('globalOverlay').classList.add('open');
+    document.getElementById('paymentModal').classList.add('open');
+
+    if (isPix) {
+      try {
+        const pixRes = await fetch(`/api/gerar-pix/principal/STORE-${info.order_id}`).then(r => r.json());
+        if (pixRes.sucesso && pixRes.pix_copia_cola) {
+          document.getElementById('pixDynamicBox').innerHTML = `
+            <div style="font-size:11px;font-weight:800;color:#059669;margin-bottom:4px;">PIX COPIA E COLA (VALOR EXATO: R$ ${Number(info.total_brl).toFixed(2)}):</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input readonly value="${pixRes.pix_copia_cola}" style="flex:1;padding:7px;font-size:11px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;" />
+              <button type="button" onclick="copyPayText('${pixRes.pix_copia_cola}', this)" style="background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;">Copiar PIX</button>
+            </div>
+          `;
+        }
+      } catch (_) {}
+    }
+  }
+
+  async function uploadStoreReceipt(orderId) {
+    const input = document.getElementById('storeReceiptFile');
+    if (!input || !input.files || !input.files[0]) {
+      return alert('Selecione a imagem ou PDF do comprovante primeiro.');
+    }
+    const fd = new FormData();
+    fd.append('receipt', input.files[0]);
+    const res = await fetch(`/api/store/orders/${orderId}/upload-receipt`, {
+      method: 'POST',
+      body: fd
+    }).then(r => r.json());
+    alert(res.msg || 'Concluído');
+    if (res.success) {
+      closeAllDrawers();
+      openOrdersModal();
+    }
+  }
+
+  async function submitCheckout() {
+    const btn = document.getElementById('btnSubmitCheckout');
+    if (btn) btn.disabled = true;
+    try {
+      const payload = {
+        shipping_method: document.getElementById('shippingMethodSelect').value,
+        destination_country: document.getElementById('checkoutCountry').value,
+        delivery_address: document.getElementById('checkoutAddress').value,
+        client_phone: document.getElementById('checkoutPhone').value,
+        currency_chosen: currentCurrency,
+        payment_method: document.getElementById('checkoutPayment').value,
+        coupon_code: activeCoupon ? activeCoupon.code : '',
+        idempotency_key: checkoutIdemKey
+      };
+
+      const res = await fetch('/api/store/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(r => r.json());
+
+      if (!res.success) return alert(res.msg || 'Erro ao finalizar pedido.');
+
+      activeCoupon = null;
+      checkoutIdemKey = `MC-CHK-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      await refreshCart(false);
+      closeAllDrawers();
+      openPaymentModal({
+        order_id: res.order_id,
+        tracking_code: res.tracking_code,
+        total_brl: res.total_brl,
+        total_eur: res.total_eur,
+        total_usd: res.total_usd,
+        total_cfa: res.total_cfa,
+        currency_chosen: res.currency_chosen || currentCurrency,
+        payment_method: payload.payment_method
+      });
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function openProductModal(id) {
+    const res = await fetch(`/api/store/products/${id}`).then(r => r.json());
+    if (!res.success) return;
+    const p = res.product;
+    let variants = [];
+    try { variants = JSON.parse(p.variants_json || '[]'); } catch (_) {}
+
+    document.getElementById('modalProdTitle').textContent = p.name;
+    document.getElementById('productModalBody').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;">
+        <div style="background:#F8FAFC;border-radius:12px;padding:16px;text-align:center;">
+          <img src="${p.image_url || '/logo.png'}" style="max-height:260px;max-width:100%;object-fit:contain;" onerror="this.src='/logo.png'" />
+        </div>
+        <div>
+          <span class="p-brand">${p.brand} • SKU ${p.sku || p.id}</span>
+          <h2 style="color:#0B192C;margin:6px 0;">${p.name}</h2>
+          <div class="p-rating">${renderStars(p.rating)} <span>(${p.reviews_count} avaliações)</span></div>
+          <div style="font-size:26px;font-weight:800;color:#0B192C;margin:8px 0 2px;">${formatMoney(p.price_brl)}</div>
+          <div style="font-size:12px;color:#64748B;margin-bottom:10px;">${formatAltCurrencies(p.price_brl)}</div>
+          <p style="font-size:13px;color:#475569;line-height:1.5;margin-bottom:12px;">${p.description || 'Produto selecionado com garantia de envio internacional Mané Cargo.'}</p>
+
+          ${variants.length ? `
+            <div style="margin-bottom:12px;">
+              <label style="font-size:12px;font-weight:800;color:#0B192C;display:block;margin-bottom:4px;">Selecione a Opção / Modelo:</label>
+              <select id="prodVariantSelect" style="width:100%;padding:9px;border-radius:8px;border:1.5px solid #0284C7;font-weight:700;">
+                ${variants.map(v => `<option value="${v}">${v}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+
+          <div style="background:#F1F5F9;padding:10px;border-radius:8px;font-size:12px;margin-bottom:14px;">
+            <strong>Peso Logístico:</strong> ${Number(p.weight_kg).toFixed(2)} kg &nbsp;|&nbsp;
+            <strong>Estoque:</strong> ${p.stock} un.
+          </div>
+          <button class="btn-add-cart" ${p.stock <= 0 ? 'disabled' : ''} style="width:100%;padding:12px;" onclick="const v = document.getElementById('prodVariantSelect')?.value || ''; addToCart(${p.id}, 1, v); closeAllDrawers();">
+            <i class="fa-solid fa-cart-plus"></i> ${p.stock > 0 ? 'Adicionar ao Carrinho' : 'Esgotado'}
+          </button>
+        </div>
+      </div>
+
+      ${(res.related || []).length ? `
+        <hr style="margin:18px 0;border:none;border-top:1px solid #E2E8F0;" />
+        <h4 style="color:#0B192C;margin-bottom:10px;">Produtos Relacionados</h4>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
+          ${res.related.map(rel => `
+            <div onclick="openProductModal(${rel.id})" style="border:1px solid #E2E8F0;border-radius:10px;padding:10px;cursor:pointer;text-align:center;">
+              <img src="${rel.image_url || '/logo.png'}" style="height:70px;object-fit:contain;" onerror="this.src='/logo.png'" />
+              <div style="font-size:12px;font-weight:700;color:#0B192C;margin-top:6px;">${rel.name.slice(0, 38)}...</div>
+              <div style="font-size:13px;font-weight:800;color:#0284C7;margin-top:3px;">${formatMoney(rel.price_brl)}</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <hr style="margin:18px 0;border:none;border-top:1px solid #E2E8F0;" />
+      <h4 style="color:#0B192C;margin-bottom:10px;">Avaliações de Clientes</h4>
+      <div style="margin-bottom:14px;">
+        ${(res.reviews || []).length ? res.reviews.map(r => `
+          <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:8px;">
+            <strong style="font-size:13px;">${r.client_name}</strong> <span style="color:#D97706;">${renderStars(r.rating)}</span>
+            <p style="font-size:13px;color:#334155;margin-top:4px;">${r.comment}</p>
+          </div>
+        `).join('') : '<p style="font-size:13px;color:#64748B;">Seja o primeiro a avaliar este produto.</p>'}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <select id="revRating" style="padding:8px;border-radius:8px;border:1px solid #CBD5E1;">
+          <option value="5">★★★★★ (5)</option>
+          <option value="4">★★★★☆ (4)</option>
+          <option value="3">★★★☆☆ (3)</option>
+        </select>
+        <input id="revComment" placeholder="Escreva sua opinião sobre o produto..." style="flex:1;padding:8px 12px;border-radius:8px;border:1px solid #CBD5E1;" />
+        <button onclick="sendReview(${p.id})" style="padding:8px 16px;border-radius:8px;border:none;background:#0B192C;color:#E2BE53;font-weight:700;cursor:pointer;">Avaliar</button>
+      </div>
+    `;
+    document.getElementById('globalOverlay').classList.add('open');
+    document.getElementById('productModal').classList.add('open');
+  }
+
+  async function sendReview(productId) {
+    const rating = document.getElementById('revRating').value;
+    const comment = document.getElementById('revComment').value;
+    const res = await fetch(`/api/store/products/${productId}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rating, comment })
+    }).then(r => r.json());
+    if (!res.success) return alert(res.msg || 'Faça login para avaliar.');
+    openProductModal(productId);
+  }
+
+  function renderOrderTimeline(o) {
+    const st = String(o.status || '').toLowerCase();
+    const cargo = String(o.cargo_status || '').toLowerCase();
+    const isPaid = !['pending', 'em análise', 'cancelado'].includes(st);
+    const isTransit = cargo.includes('trânsito') || cargo.includes('embarcado') || st.includes('trânsito') || st.includes('enviado');
+    const isDelivered = cargo.includes('entregue') || st.includes('entregue');
+
+    return `
+      <div class="timeline-bar">
+        <div class="tl-step done">1. Pedido Criado</div>
+        <div class="tl-step ${isPaid ? 'done' : 'active'}">2. ${isPaid ? 'Pago' : 'Aguardando Pgto'}</div>
+        <div class="tl-step ${isTransit || isDelivered ? 'done' : ''}">3. Trânsito Internacional</div>
+        <div class="tl-step ${isDelivered ? 'done' : ''}">4. Entregue em Bissau</div>
+      </div>
+    `;
+  }
+
+  async function openOrdersModal() {
+    const res = await fetch('/api/store/my-orders').then(r => r.json());
+    const body = document.getElementById('ordersModalBody');
+    if (!res.success) {
+      body.innerHTML = `<p>Faça login na sua conta para visualizar seus pedidos.</p>`;
+    } else if (!res.orders.length) {
+      body.innerHTML = `<p style="color:#64748B;">Você ainda não realizou pedidos na Mané Cargo Store.</p>`;
+    } else {
+      body.innerHTML = res.orders.map(o => `
+        <div style="border:1px solid #CBD5E1;border-radius:12px;padding:14px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+            <strong style="color:#0B192C;">Pedido #${o.id} • Rastreio: <span style="color:#0284C7;">${o.tracking_code || 'Pendente'}</span></strong>
+            <span style="background:#0B192C;color:#E2BE53;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;">${o.cargo_status || o.status}</span>
+          </div>
+          ${renderOrderTimeline(o)}
+          <div style="font-size:12.5px;color:#475569;margin:6px 0;">
+            Destino: <strong>${o.destination_country}</strong> (${o.shipping_method === 'SEA_CARGO' ? 'Marítimo' : 'Aéreo Expresso'}) • Peso: <strong>${o.total_weight_kg} kg</strong>
+            ${o.items && o.items.length ? `<div style="margin-top:4px;color:#0F172A;">Itens: ${o.items.map(i => `${i.quantity}x ${i.product_name}${i.selected_variant ? ' (' + i.selected_variant + ')' : ''}`).join(', ')}</div>` : ''}
+          </div>
+          <div style="font-size:13.5px;font-weight:800;color:#0B192C;">
+            Total (${o.currency_chosen || 'BRL'}): R$ ${Number(o.total_brl).toFixed(2)} | € ${Number(o.total_eur).toFixed(2)} | US$ ${Number(o.total_usd || (o.total_brl / rates.usd)).toFixed(2)} | ${Number(o.total_cfa).toLocaleString('pt-PT')} XOF
+          </div>
+          ${['pending', 'Em Análise'].includes(o.status) ? `
+            <button onclick='openPaymentModal({order_id:${o.id},tracking_code:"${o.tracking_code || ''}",total_brl:${o.total_brl},total_eur:${o.total_eur},total_usd:${o.total_usd || 0},total_cfa:${o.total_cfa},currency_chosen:"${o.currency_chosen || 'BRL'}",payment_method:"${o.payment_method || 'PIX'}"})' style="margin-top:8px;padding:8px 14px;border-radius:8px;border:none;background:#0284C7;color:#fff;font-weight:700;cursor:pointer;">
+              <i class="fa-solid fa-credit-card"></i> Pagar / Anexar Comprovante
+            </button>
+          ` : ''}
+        </div>
+      `).join('');
+    }
+    document.getElementById('globalOverlay').classList.add('open');
+    document.getElementById('ordersModal').classList.add('open');
+  }
+
+  function openCart() {
+    document.getElementById('globalOverlay').classList.add('open');
+    document.getElementById('cartDrawer').classList.add('open');
+  }
+
+  function closeAllDrawers() {
+    document.getElementById('globalOverlay').classList.remove('open');
+    document.getElementById('cartDrawer').classList.remove('open');
+    document.getElementById('productModal').classList.remove('open');
+    document.getElementById('ordersModal').classList.remove('open');
+    document.getElementById('paymentModal')?.classList.remove('open');
+  }
+
+  initStore();
+</script>
+</body>
+</html>
