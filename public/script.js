@@ -98,7 +98,7 @@ function checkInAppBrowser() {
         
         // Esconde tudo e mostra um aviso gigante para abrir no Chrome
         document.body.innerHTML = `
-            <div style="padding: 30px; text-align: center; font-family: 'Arial', sans-serif; background: #0a1931; color: white; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; box-sizing: border-box;">
+            <div style="padding: 30px; text-align: center; font-family: 'Arial', sans-serif; background: #0b4da2; color: white; height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; box-sizing: border-box;">
                 <i class="fab fa-chrome" style="font-size: 60px; color: #d4af37; margin-bottom: 20px;"></i>
                 <h2 style="color: #d4af37; margin-bottom: 10px;">Atenção!</h2>
                 <p style="font-size: 16px; margin-bottom: 20px; line-height: 1.5;">Você abriu o nosso aplicativo por dentro do WhatsApp e isso limita algumas funções importantes (como o envio de comprovantes).</p>
@@ -865,7 +865,7 @@ async function loadBoxes() {
                 cardsHTML += `
                     <div style="background: #f4f9ff; border-left: 4px solid #00b1ea; padding: 10px 15px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); min-width: 150px; flex: 1;">
                         <span style="font-size: 11px; color: #555; text-transform: uppercase;">📦 ${dados.lote}</span> <br>
-                        <strong style="font-size: 18px; color: #0a1931;">${dados.code}</strong><br>
+                        <strong style="font-size: 18px; color: #0b4da2;">${dados.code}</strong><br>
                         <span style="font-size: 11px; color: #555;">Peso Total:</span> 
                         <strong style="font-size: 16px; color: #d4af37;">${dados.peso.toFixed(2)} KG</strong>
                     </div>
@@ -922,7 +922,7 @@ async function loadBoxes() {
 
             htmlBuffer += `
             <tr>
-                <td style="font-weight:bold; color:#0a1931; font-size:16px;">📦 ${b.box_code}</td>
+                <td style="font-weight:bold; color:#0b4da2; font-size:16px;">📦 ${b.box_code}</td>
                 ${clientCell}
                 <td>${b.order_code || '-'}</td>
                 <td>${individualWeight} Kg</td>
@@ -1281,7 +1281,7 @@ async function loadSchedules() {
                 const dateStr = dateObj.toLocaleDateString('pt-BR', {weekday: 'long', day: 'numeric', month: 'long'});
                 
                 let html = `<div class="schedule-group" style="margin-bottom: 25px;">
-                    <h4 style="border-bottom: 2px solid #0a1931; color: #0a1931; padding-bottom: 5px; margin-bottom: 10px; text-transform: capitalize;">
+                    <h4 style="border-bottom: 2px solid #0b4da2; color: #0b4da2; padding-bottom: 5px; margin-bottom: 10px; text-transform: capitalize;">
                         📅 ${dateStr} ${alreadyBookedThisDay ? '<span style="font-size:12px; color:red;">(Já agendado)</span>' : ''}
                     </h4>
                     <div style="display: flex; flex-wrap: wrap; gap: 10px;">`;
@@ -1384,7 +1384,7 @@ function renderAdminSchedule(appointments) {
 
             tbody.innerHTML += `
                 <tr style="background-color: #f0f4f8;">
-                    <td colspan="5" style="text-align: center; font-weight: bold; color: #0a1931; padding: 15px 0; text-transform: capitalize;">
+                    <td colspan="5" style="text-align: center; font-weight: bold; color: #0b4da2; padding: 15px 0; text-transform: capitalize;">
                         📅 ${dataFormatada}
                     </td>
                 </tr>
@@ -1401,7 +1401,7 @@ function renderAdminSchedule(appointments) {
         tbody.innerHTML += `
             <tr style="border-bottom: 1px solid #eee;">
                 <td data-label="Data" style="color: #666; font-size: 12px;">${formatDate(app.date)}</td>
-                <td data-label="Horário" style="font-weight: bold; color: #0a1931;">${app.time_slot}</td>
+                <td data-label="Horário" style="font-weight: bold; color: #0b4da2;">${app.time_slot}</td>
                 <td data-label="Cliente" style="font-weight: bold;">${app.client_name}</td>
                 <td data-label="Tel">${app.client_phone || '-'}</td>
                 <td data-label="Status">
@@ -1498,7 +1498,7 @@ function setRole(role) {
     // 3. Ativa o estilo apenas no botão do cargo selecionado (Azul/Gold)
     const activeBtn = document.getElementById(`btn-${role}`);
     if(activeBtn) {
-        activeBtn.style.background = '#0a1931'; // Azul do seu tema
+        activeBtn.style.background = '#0b4da2'; // Azul do seu tema
         activeBtn.style.color = '#fff';         // Texto branco
     }
 
@@ -1797,10 +1797,10 @@ async function loadClients() {
                 // Se o cliente tem uma foto cadastrada e não é a default, tenta exibir
                 if (c.profile_pic && c.profile_pic !== 'default.png' && !c.profile_pic.includes('ui-avatars')) {
                     let imgUrl = c.profile_pic.startsWith('http') ? c.profile_pic : '/uploads/' + c.profile_pic;
-                    photoHtml = `<img src="${imgUrl}" onerror="this.outerHTML='<div style=\\'width:32px;height:32px;border-radius:50%;background:#0a1931;color:#d4af37;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;margin:0 auto;\\'>${pegarIniciais(c.name)}</div>'" style="width:32px; height:32px; border-radius:50%; object-fit:cover; border:1px solid #ddd;">`;
+                    photoHtml = `<img src="${imgUrl}" onerror="this.outerHTML='<div style=\\'width:32px;height:32px;border-radius:50%;background:#0b4da2;color:#d4af37;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;margin:0 auto;\\'>${pegarIniciais(c.name)}</div>'" style="width:32px; height:32px; border-radius:50%; object-fit:cover; border:1px solid #ddd;">`;
                 } else {
                     // Se não tem foto, cria o círculo com as iniciais
-                    photoHtml = `<div style="width:32px; height:32px; border-radius:50%; background:#0a1931; color:#d4af37; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:14px; margin:0 auto; border: 1px solid #d4af37;">${pegarIniciais(c.name)}</div>`;
+                    photoHtml = `<div style="width:32px; height:32px; border-radius:50%; background:#0b4da2; color:#d4af37; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:14px; margin:0 auto; border: 1px solid #d4af37;">${pegarIniciais(c.name)}</div>`;
                 }
                 // 👆 FIM DA MÁGICA DOS AVATARES 👆
 
@@ -2087,7 +2087,7 @@ function renderizarTabelaEncomendas() {
         htmlDasLinhas += `
         <tr>
             <td colspan="9" style="text-align:center; padding: 15px;">
-                <button onclick="carregarMaisEncomendas()" style="background:#0a1931; color:white; font-weight:bold; padding:10px 20px; border-radius:5px; border:none; cursor:pointer; width: 100%; max-width: 300px;">
+                <button onclick="carregarMaisEncomendas()" style="background:#0b4da2; color:white; font-weight:bold; padding:10px 20px; border-radius:5px; border:none; cursor:pointer; width: 100%; max-width: 300px;">
                     Carregar Mais Encomendas ⬇️
                 </button>
             </td>
@@ -2451,7 +2451,7 @@ async function loadOrdersForVideo() {
                             <span style="font-size:12px; color:#666;">${code}</span>
                         </div>
                         <div style="text-align:right;">
-                            <span style="font-weight:bold; color:#0a1931;">${weight} kg</span><br>
+                            <span style="font-weight:bold; color:#0b4da2;">${weight} kg</span><br>
                             <span style="font-size:11px;">${desc}</span>
                         </div>
                     </div>
@@ -2811,7 +2811,7 @@ async function loadAdminVideos() {
                     <td style="text-align: center; padding: 15px; border-bottom: 1px solid #eee;">
                         <input type="checkbox" class="video-checkbox" value="${v.id}" data-filename="${v.filename}" onchange="checkVideoSelection()" style="transform: scale(1.3); cursor: pointer; accent-color: #dc3545;">
                     </td>
-                    <td style="font-weight:bold; color:#0a1931; padding: 15px; border-bottom: 1px solid #eee;">${v.id}</td>
+                    <td style="font-weight:bold; color:#0b4da2; padding: 15px; border-bottom: 1px solid #eee;">${v.id}</td>
                     <td style="padding: 15px; border-bottom: 1px solid #eee;">${v.client_name || 'Desconhecido'}</td>
                     <td style="padding: 15px; border-bottom: 1px solid #eee;">${formatDate(v.created_at)}</td>
                     <td style="padding: 15px; border-bottom: 1px solid #eee;">
@@ -2904,7 +2904,7 @@ async function loadClientVideos(loteFiltro = '') {
             
             htmlBuffer += `
                 <div class="video-card" style="border:1px solid #ddd; padding:15px; border-radius:8px; background:white; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
-                    <div style="margin-bottom:10px; font-weight:bold; color:#0a1931; font-size:14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${descSafe}">
+                    <div style="margin-bottom:10px; font-weight:bold; color:#0b4da2; font-size:14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${descSafe}">
                         📦 ${descSafe}
                     </div>
                     <video controls preload="metadata" style="width:100%; border-radius:5px; background:black; aspect-ratio: 16/9;">
@@ -3682,7 +3682,7 @@ async function loadLabels() {
             htmlBuffer += `
                 <tr style="background-color: #f4f9ff; border-left: 4px solid #00b1ea;">
                     <td><input type="checkbox" class="label-check" value="box-${box.id}" data-obj='${jsonStr}'></td>
-                    <td><span style="background:#0a1931; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold;">📦 BOX</span></td>
+                    <td><span style="background:#0b4da2; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold;">📦 BOX</span></td>
                     <td style="font-weight:bold; color:#d4af37;">${box.box_code}</td>
                     <td>${labelData.client_name} <br> <span style="font-size:11px; color:#666;">📞 ${labelData.client_phone} | ✉️ ${labelData.client_email}</span></td>
                     <td>${labelData.description}</td>
@@ -4154,7 +4154,7 @@ if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto
                     ${clientCol}
                     <td><small>${produtos.substring(0, 30)}...</small></td>
                     <td>${peso.toFixed(2)} kg</td>
-                    <td style="font-weight:bold; color:#0a1931;">${valorReais}</td>
+                    <td style="font-weight:bold; color:#0b4da2;">${valorReais}</td>
                     <td>
                         <button onclick="printReceipt(${box.id})" class="btn" style="background:#000; color:#d4af37; border:1px solid #d4af37; padding:5px 10px; font-size:11px; font-weight:bold;">
                             <i class="fas fa-print"></i> RECIBO
@@ -4209,7 +4209,7 @@ async function printReceipt(boxId) {
         // No PC, tenta abrir a aba antes para evitar bloqueio do navegador
         janelaRecibo = window.open('', '_blank');
         if (janelaRecibo) {
-            janelaRecibo.document.write('<h2 style="font-family:sans-serif; text-align:center; margin-top:50px; color:#0a1931;">Gerando seu recibo... Por favor, aguarde ⏳</h2>');
+            janelaRecibo.document.write('<h2 style="font-family:sans-serif; text-align:center; margin-top:50px; color:#0b4da2;">Gerando seu recibo... Por favor, aguarde ⏳</h2>');
         }
     }
 
@@ -4538,7 +4538,7 @@ async function loadDashboardStats() {
                 datasets: [{
                     label: 'Faturamento (R$)',
                     data: finalData,
-                    backgroundColor: '#0a1931',
+                    backgroundColor: '#0b4da2',
                     borderRadius: 4,
                     barThickness: 40
                 }]
@@ -4727,7 +4727,7 @@ async function loadShipments() {
                 <td>${new Date(s.departure_date).toLocaleDateString('pt-GB')}</td>
                 <td>${s.box_count} caixas</td>
                 <td>
-                    <button onclick="printManifest(${s.id})" class="btn" style="padding: 5px 10px; font-size: 11px; background: #0a1931;">
+                    <button onclick="printManifest(${s.id})" class="btn" style="padding: 5px 10px; font-size: 11px; background: #0b4da2;">
                         <i class="fas fa-file-alt"></i> MANIFESTO
                     </button>
                 </td>
@@ -5504,7 +5504,7 @@ function getTimelineHTML(status) {
         const isActive = index === currentStepIndex;
         
         const bgColor = isActive ? '#009ee3' : (isCompleted ? '#28a745' : '#f0f0f0');
-        const textColor = isActive ? '#0a1931' : (isCompleted ? '#28a745' : '#888');
+        const textColor = isActive ? '#0b4da2' : (isCompleted ? '#28a745' : '#888');
         const fontWeight = isActive ? 'bold' : 'normal';
         // Reduzimos o tamanho dos ícones e textos para caberem lado a lado no telemóvel
         const circleSize = '28px'; 
@@ -6357,7 +6357,7 @@ async function loadInvoices() {
             // MÁGICA REALIZADA AQUI: Adicionado o TD com o checkbox class="invoice-check"
             const baseRowHTML = `
                 <td style="text-align:center; padding:12px;"><input type="checkbox" class="invoice-check" value="${inv.id}"></td>
-                <td style="font-weight:bold; color:#0a1931;">${refCode}</td>
+                <td style="font-weight:bold; color:#0b4da2;">${refCode}</td>
                 <td>${inv.client_name}</td>
                 <td>${inv.box_code || '-'}</td>
                 <td style="font-weight:bold;">R$ ${inv.amount}</td> 
@@ -6566,7 +6566,7 @@ async function loadDeliveryList() {
                 <tr>
                     <td style="font-weight: bold;">${order.code}</td>
                     <td>${order.client_name}</td>
-                    <td style="text-align: center; font-weight: bold; color: #0a1931;">${volumeExibicao}</td>
+                    <td style="text-align: center; font-weight: bold; color: #0b4da2;">${volumeExibicao}</td>
                     <td>
                         <span class="badge" style="background: ${isDelivered ? '#27ae60' : '#f39c12'}; color: white; padding: 4px 8px; border-radius: 4px;">
                             ${order.status}
@@ -6661,7 +6661,7 @@ function exportBoxExcel() {
             <table border="1" cellpadding="5">
                 <thead>
                     <tr><th colspan="6" style="font-size: 18px; font-weight: bold; background-color: #f4f9ff; text-align: center; height: 40px;">📦 Relatório de Boxes - Mané Cargo</th></tr>
-                    <tr style="background-color: #0a1931; color: #ffffff; font-weight: bold;">
+                    <tr style="background-color: #0b4da2; color: #ffffff; font-weight: bold;">
                         <th>N° Box</th><th>Cliente</th><th>Ref. Encomenda</th><th>Peso (Kg)</th><th>Valor Estimado</th><th>Produtos</th>
                     </tr>
                 </thead>
@@ -6735,16 +6735,16 @@ function exportBoxPDF() {
         const divTemp = document.createElement('div');
         divTemp.innerHTML = `
             <div style="font-family: Arial, sans-serif; padding: 20px; background: white;">
-                <h2 style="color: #0a1931; text-align: center; border-bottom: 2px solid #0a1931; padding-bottom: 10px;">📦 Relatório de Boxes - Mané Cargo</h2>
+                <h2 style="color: #0b4da2; text-align: center; border-bottom: 2px solid #0b4da2; padding-bottom: 10px;">📦 Relatório de Boxes - Mané Cargo</h2>
                 <table style="width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 12px;">
                     <thead>
                         <tr>
-                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0a1931; color: white;">N° Box</th>
-                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0a1931; color: white;">Cliente</th>
-                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0a1931; color: white;">Ref. Encomenda</th>
-                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0a1931; color: white;">Peso</th>
-                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0a1931; color: white;">Valor Estimado</th>
-                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0a1931; color: white;">Produtos</th>
+                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0b4da2; color: white;">N° Box</th>
+                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0b4da2; color: white;">Cliente</th>
+                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0b4da2; color: white;">Ref. Encomenda</th>
+                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0b4da2; color: white;">Peso</th>
+                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0b4da2; color: white;">Valor Estimado</th>
+                            <th style="border: 1px solid #ddd; padding: 10px; background-color: #0b4da2; color: white;">Produtos</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -6900,7 +6900,7 @@ function explicarBiometriaAyla() {
         
         // Tira o brilho depois de 10 segundos
         setTimeout(() => {
-            btnBio.style.background = '#0a1931';
+            btnBio.style.background = '#0b4da2';
             btnBio.style.color = '#d4af37';
             btnBio.style.boxShadow = 'none';
             btnBio.style.transform = 'scale(1)';
@@ -7212,14 +7212,14 @@ function togglePixKey(tipo) {
     if (!txt || !label || !tabCnpj || !tabEmail) return;
 
     if(tipo === 'cnpj') {
-        txt.innerText = '49356085000134';
+        txt.innerText = '21633368000167';
         label.innerText = '(Chave CNPJ)';
-        tabCnpj.style.background = '#0a1931'; tabCnpj.style.color = 'white';
+        tabCnpj.style.background = '#0b4da2'; tabCnpj.style.color = 'white';
         tabEmail.style.background = '#eee'; tabEmail.style.color = '#333';
     } else {
-        txt.innerText = 'contato@manecargo.com';
+        txt.innerText = 'manecargo1@gmail.com';
         label.innerText = '(Chave E-mail)';
-        tabEmail.style.background = '#0a1931'; tabEmail.style.color = 'white';
+        tabEmail.style.background = '#0b4da2'; tabEmail.style.color = 'white';
         tabCnpj.style.background = '#eee'; tabCnpj.style.color = '#333';
     }
 }
@@ -7972,7 +7972,7 @@ async function loadManifest() {
             tbody.innerHTML += `
                 <tr>
                     <td style="text-align: center; font-weight: bold; font-size: 16px; color: #d32f2f;">${qtd}</td>
-                    <td style="font-weight: bold; color: #0a1931;">${nome}</td>
+                    <td style="font-weight: bold; color: #0b4da2;">${nome}</td>
                 </tr>
             `;
         });
@@ -8001,11 +8001,11 @@ function printManifestPDF() {
             <title>Manifesto de Carga - Mané Cargo</title>
             <style>
                 body { font-family: Arial, sans-serif; padding: 20px; }
-                h1 { text-align: center; color: #0a1931; margin-bottom: 5px; }
+                h1 { text-align: center; color: #0b4da2; margin-bottom: 5px; }
                 p { text-align: center; color: #666; margin-top: 0; }
                 table { width: 100%; border-collapse: collapse; margin-top: 20px; }
                 th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
-                th { background-color: #0a1931; color: white; }
+                th { background-color: #0b4da2; color: white; }
                 .center { text-align: center; }
             </style>
         </head>
@@ -8706,7 +8706,7 @@ async function carregarProdutosAdmin() {
                     </div>
                     <div style="padding: 12px; flex-grow: 1; display: flex; flex-direction: column;">
                         <span style="font-size: 10px; color: #0284C7; font-weight: 900; text-transform: uppercase;">${p.category} • ${Number(p.weight_kg || 0.5).toFixed(2)}kg</span>
-                        <h4 style="margin: 6px 0; color: #0a1931; font-size: 14px; line-height: 1.3;">${p.name}</h4>
+                        <h4 style="margin: 6px 0; color: #0b4da2; font-size: 14px; line-height: 1.3;">${p.name}</h4>
                         <p style="font-size: 16px; font-weight: 900; color: #0f172a; margin: 4px 0;">R$ ${parseFloat(p.price_brl).toFixed(2)}</p>
                         <p style="font-size: 12px; color: #64748b; margin-bottom: 12px;"><i class="fas fa-box"></i> Estoque: <b>${p.stock}</b> un.</p>
                         <div style="margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
@@ -8861,7 +8861,7 @@ function aplicarFiltrosLoja() {
     if (termoBusca !== '') produtosFiltrados = produtosFiltrados.filter(p => p.name.toLowerCase().includes(termoBusca) || (p.description && p.description.toLowerCase().includes(termoBusca)));
 
     if (produtosFiltrados.length === 0) {
-        grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: #666;"><i class="fas fa-search-minus" style="font-size: 50px; margin-bottom: 15px; color: #ccc;"></i><h3 style="color: #0a1931;">Poxa!</h3><p>Não encontramos nenhum produto.</p></div>`;
+        grid.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 50px 20px; color: #666;"><i class="fas fa-search-minus" style="font-size: 50px; margin-bottom: 15px; color: #ccc;"></i><h3 style="color: #0b4da2;">Poxa!</h3><p>Não encontramos nenhum produto.</p></div>`;
         return;
     }
 
@@ -9004,7 +9004,7 @@ function renderizarGraficoEstoque(produtos) {
             datasets: [{
                 label: 'Unidades em Estoque',
                 data: produtos.map(p => p.stock),
-                backgroundColor: ['#0a1931', '#dfaf12', '#009ee3', '#185adb', '#5c7aea'],
+                backgroundColor: ['#0b4da2', '#dfaf12', '#009ee3', '#185adb', '#5c7aea'],
                 borderRadius: 8
             }]
         },
@@ -9059,7 +9059,7 @@ async function carregarLojaCliente() {
     grid.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px;">
             <i class="fas fa-circle-notch fa-spin" style="font-size: 50px; color: #dfaf12; margin-bottom: 20px;"></i>
-            <h3 style="color: #0a1931; margin-bottom: 5px;">Aguarde um momento...</h3>
+            <h3 style="color: #0b4da2; margin-bottom: 5px;">Aguarde um momento...</h3>
             <p style="color: #666; font-size: 14px;">Ayla está organizando as vitrines para você!</p>
         </div>
     `;
@@ -9305,7 +9305,7 @@ window.alternarHistorico = function() {
     const btn = document.getElementById('btnToggleHistory');
     if (window.verHistoricoCompleto) {
         btn.innerHTML = '<i class="fas fa-eye-slash"></i> Ocultar Histórico';
-        btn.style.background = '#0a1931';
+        btn.style.background = '#0b4da2';
     } else {
         btn.innerHTML = '<i class="fas fa-history"></i> Mostrar Histórico (Entregues)';
         btn.style.background = '#6c757d';
@@ -9384,7 +9384,7 @@ function mudarFiltroAdmin(status, botao) {
     });
 
     // Pinta o botão que foi clicado
-    botao.style.background = '#0a1931';
+    botao.style.background = '#0b4da2';
     botao.style.color = 'white';
     botao.style.border = 'none';
 
@@ -9475,7 +9475,7 @@ function filtrarPedidosAdminPainel() {
             <div style="background: white; border-radius: 12px; padding: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-top: 4px solid ${statusColor}; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; height: 100%; transition: 0.3s;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'" onclick='abrirModalPedidoLoja(${JSON.stringify(order)})'>
                 
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-                    <h3 style="margin: 0; color: #0a1931; font-size: 14px; font-weight: 900;">#${order.id}</h3>
+                    <h3 style="margin: 0; color: #0b4da2; font-size: 14px; font-weight: 900;">#${order.id}</h3>
                     <span style="background: ${statusColor}22; color: ${statusColor}; padding: 3px 6px; border-radius: 6px; font-size: 9px; font-weight: 900; text-transform: uppercase;">${statusTratado}</span>
                 </div>
                 
@@ -9621,7 +9621,7 @@ function abrirSubAbaLoja(idAba, botaoClicado) {
     const botoes = document.querySelectorAll('.sub-aba-btn');
     botoes.forEach(btn => {
         btn.style.background = '#fff';
-        btn.style.color = '#0a1931';
+        btn.style.color = '#0b4da2';
         btn.style.border = '2px solid #eee';
     });
 
@@ -9633,9 +9633,9 @@ function abrirSubAbaLoja(idAba, botaoClicado) {
 
     // 4. Pinta o botão clicado com as cores VIP
     if (botaoClicado) {
-        botaoClicado.style.background = '#0a1931';
+        botaoClicado.style.background = '#0b4da2';
         botaoClicado.style.color = '#dfaf12';
-        botaoClicado.style.border = '2px solid #0a1931';
+        botaoClicado.style.border = '2px solid #0b4da2';
     }
 }
 // ==========================================
@@ -9819,7 +9819,7 @@ function atualizarInterfaceNotif() {
         count.style.display = 'block';
         list.innerHTML = notificacoes.map(n => `
             <div style="padding: 10px; border-bottom: 1px solid #f9f9f9; background: #fff8e1; margin-bottom: 5px; border-radius: 8px;">
-                <strong style="display:block; color: #0a1931;">${n.titulo}</strong>
+                <strong style="display:block; color: #0b4da2;">${n.titulo}</strong>
                 ${n.msg} <br> <small style="color: #999;">${n.hora}</small>
             </div>
         `).join('');
@@ -9987,7 +9987,7 @@ ${order.created_at ? new Date(order.created_at).toLocaleDateString('pt-BR') : 'S
                     <p style="margin: 0 0 10px 0; font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase;">O que tem no pacote:</p>
                     ${(order.items || []).map(i => `
                         <div style="font-size: 13px; color: #0f172a; margin-bottom: 5px; display: flex; align-items: center;">
-                            <span style="background: #dfaf12; color: #0a1931; width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 11px; margin-right: 10px;">${i.quantity}</span> 
+                            <span style="background: #dfaf12; color: #0b4da2; width: 22px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 11px; margin-right: 10px;">${i.quantity}</span> 
                             ${i.product_name}
                         </div>
                     `).join('')}
@@ -10088,7 +10088,7 @@ function copiarCodigoPix() {
     
     const btn = document.getElementById('btn-copiar-pix');
     btn.innerHTML = '<i class="fas fa-check"></i> CÓDIGO COPIADO!';
-    btn.style.background = "#0a1931";
+    btn.style.background = "#0b4da2";
     btn.style.color = "#dfaf12";
     
     setTimeout(() => {
@@ -10490,9 +10490,9 @@ async function loadClientInvoices(loteFiltro = '') {
 
             tbody.innerHTML += `
             <tr style="border-bottom: 1px solid #eee;">
-                <td style="padding:12px; font-weight:bold; color:#0a1931;">#${inv.id}</td>
+                <td style="padding:12px; font-weight:bold; color:#0b4da2;">#${inv.id}</td>
                 <td>${rawDesc}</td>
-                <td style="font-weight:bold; color:#0a1931;">${simboloMoeda} ${valorConvertido.toFixed(2)}</td>
+                <td style="font-weight:bold; color:#0b4da2;">${simboloMoeda} ${valorConvertido.toFixed(2)}</td>
                 <td>${statusHtml}</td>
                 <td style="text-align:center;">${actionHtml}</td>
             </tr>`;
@@ -10628,7 +10628,7 @@ function abrirProdutoVip3D(id, simbolo, preco) {
             <p style="color: #d4af37; font-size: 28px; font-weight: 900; margin: 15px 0;">${simbolo} ${preco.toFixed(2)}</p>
             <p style="color: #cbd5e1; font-size: 15px; max-width: 350px; margin: 0 auto 35px auto; line-height: 1.6;">${produto.description || 'Produto premium exclusivo Mané Cargo.'}</p>
             
-            <button onclick="adicionarAoCarrinho(${produto.id}); fecharProdutoVip3D();" style="background: linear-gradient(135deg, #d4af37, #f1db8a); color: #0a1931; border: none; padding: 18px 45px; border-radius: 50px; font-size: 16px; font-weight: 900; cursor: pointer; box-shadow: 0 10px 20px rgba(212, 175, 55, 0.4); margin-top: 20px;">
+            <button onclick="adicionarAoCarrinho(${produto.id}); fecharProdutoVip3D();" style="background: linear-gradient(135deg, #d4af37, #f1db8a); color: #0b4da2; border: none; padding: 18px 45px; border-radius: 50px; font-size: 16px; font-weight: 900; cursor: pointer; box-shadow: 0 10px 20px rgba(212, 175, 55, 0.4); margin-top: 20px;">
                 <i class="fas fa-shopping-cart" style="margin-right: 10px;"></i> ADICIONAR À SACOLA
             </button>
         </div>
