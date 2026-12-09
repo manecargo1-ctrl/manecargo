@@ -3872,18 +3872,24 @@ async function printSelectedLabels() {
 
         if (logoData) doc.addImage(logoData, 'PNG', 5, 5, 18, 18); 
         
-        doc.setTextColor(0, 0, 0);
+        doc.setTextColor(11, 77, 162);
         doc.setFont("helvetica", "bold");
-        doc.setFontSize(11);
-        doc.text("AGÊNCIA MANÉ CARGO", 95, 9, { align: "right" });
+        doc.setFontSize(10.5);
+        doc.text("MANÉ CARGO LOGÍSTICA", 95, 8.5, { align: "right" });
         
+        doc.setTextColor(11, 77, 162);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10.5);
+        doc.text("MAN\u00C9 CARGO LOG\u00CDSTICA", 95, 8.5, { align: "right" });
+        doc.setTextColor(30, 58, 95);
         doc.setFont("helvetica", "normal");
-        doc.setFontSize(8);
-        doc.text("Av. Tristão Gonçalves, 1203", 95, 14, { align: "right" });
-        doc.text("(85) 98239-207 / (85) 97175-853", 95, 18, { align: "right" });
-        doc.text("CNPJ: 49.356.085/0001-34", 95, 22, { align: "right" });
-        
-        doc.setLineWidth(0.5);
+        doc.setFontSize(6.8);
+        doc.text("CNPJ: 21.633.368/0001-67 | manecargo1@gmail.com", 95, 12.2, { align: "right" });
+        doc.text("BR: Av. Mister Hull, 5764 - Fortaleza/CE (60356-001)", 95, 15.6, { align: "right" });
+        doc.text("PT: R. 31 de Janeiro 1A, 2745-226 Queluz - Portugal", 95, 19.0, { align: "right" });
+        doc.text("Tel: +351 928 496 385 | +55 19 2849-6385", 95, 22.4, { align: "right" });
+        doc.setDrawColor(11, 77, 162);
+        doc.setLineWidth(0.6);
         doc.line(5, 25, 95, 25);
 
         doc.setLineWidth(0.5);
@@ -3891,7 +3897,7 @@ async function printSelectedLabels() {
         doc.roundedRect(5, 28, 90, 24, 2, 2, 'S'); 
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8);
-        doc.text("REMETENTE", 7, 32);
+        doc.setTextColor(11, 77, 162); doc.text("REMETENTE", 7, 32); doc.setTextColor(15, 23, 42);
         doc.line(7, 33, 48, 33); 
         
         doc.setFontSize(14);
@@ -3906,19 +3912,19 @@ async function printSelectedLabels() {
         doc.roundedRect(5, 54, 43, 16, 2, 2, 'S');
         doc.setFont("helvetica", "bold");
         doc.setFontSize(8);
-        doc.text("CÓDIGO DA ENCOMENDA", 26.5, 58, { align: "center" });
+        doc.setTextColor(11, 77, 162); doc.text("CÓDIGO DA ENCOMENDA", 26.5, 58, { align: "center" }); doc.setTextColor(15, 23, 42);
         doc.setFontSize(15);
         doc.text(data.code || '-', 26.5, 66, { align: "center" });
 
         doc.roundedRect(52, 54, 43, 16, 2, 2, 'S');
         doc.setFontSize(8);
-        doc.text("PESO TOTAL", 73.5, 58, { align: "center" });
+        doc.setTextColor(11, 77, 162); doc.text("PESO TOTAL", 73.5, 58, { align: "center" }); doc.setTextColor(15, 23, 42);
         doc.setFontSize(15);
         doc.text(`${data.weight} kg`, 73.5, 66, { align: "center" });
 
         doc.roundedRect(5, 72, 90, 50, 2, 2, 'S');
         doc.setFontSize(8);
-        doc.text("CONTEÚDO / DESCRIÇÃO", 7, 76);
+        doc.setTextColor(11, 77, 162); doc.text("CONTEÚDO / DESCRIÇÃO", 7, 76); doc.setTextColor(15, 23, 42);
         doc.line(7, 77, 40, 77);
         
         doc.setFont("helvetica", "normal");
@@ -3931,13 +3937,13 @@ async function printSelectedLabels() {
         
         doc.setFont("helvetica", "bold");
         doc.setFontSize(9);
-        doc.text("NÚMERO DA BOX", 5, 131);
+        doc.setTextColor(11, 77, 162); doc.text("NÚMERO DA BOX", 5, 131); doc.setTextColor(15, 23, 42);
         doc.setFontSize(22);
         doc.text(data.box_code || '---', 5, 142);
 
         doc.roundedRect(45, 128, 26, 17, 2, 2, 'S');
         doc.setFontSize(8);
-        doc.text("VOLUME", 58, 132, { align: "center" });
+        doc.setTextColor(11, 77, 162); doc.text("VOLUME", 58, 132, { align: "center" }); doc.setTextColor(15, 23, 42);
         doc.setFontSize(18);
         doc.text(`${i}/${qtdVolumes}`, 58, 141, { align: "center" });
 
@@ -4245,7 +4251,7 @@ async function printReceipt(boxId) {
                 <style>
                     @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap');
                     
-                    :root { --azul-oficial: #0a1931; --dourado-luxo: #dfaf12; --vermelho-total: #d32f2f; --fundo-cards: #f4f6f9; --texto-escuro: #28425c; --borda-clara: #e1e8ed; }
+                    :root { --azul-oficial: #0b4da2; --azul-escuro: #08346e; --dourado-luxo: #f5c518; --vermelho-total: #d32f2f; --fundo-cards: #f0f6ff; --texto-escuro: #1e3a5f; --borda-clara: #cfe0f5; }
                     body { font-family: 'Roboto', sans-serif; color: var(--texto-escuro); margin: 0; padding: 15px; background: #fff; }
                     .document-wrapper { border: 1px solid var(--borda-clara); padding: 25px; border-radius: 10px; position: relative; overflow: hidden; min-height: 950px; }
                     .watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-35deg); font-size: 130px; font-family: 'Nunito', sans-serif; font-weight: 900; color: ${stampColor}; border: 8px solid ${stampBorder}; padding: 15px 60px; text-transform: uppercase; z-index: 9999; border-radius: 20px; pointer-events: none; letter-spacing: 10px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -4256,7 +4262,7 @@ async function printReceipt(boxId) {
                     .brand-text p { margin: 3px 0 0 0; font-size: 11px; font-weight: 700; color: var(--dourado-luxo); letter-spacing: 0.5px;}
                     .header-contact { text-align: right; font-size: 11px; line-height: 1.6; color: #695a5a; }
                     .header-contact strong { color: var(--azul-oficial); font-size: 12px; }
-                    .title-bar { background: var(--azul-oficial); color: #fff; border-radius: 8px; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; box-shadow: 0 4px 10px rgba(10, 25, 49, 0.15); -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                    .title-bar { background: linear-gradient(135deg, #0b4da2 0%, #08346e 100%); color: #fff; border-radius: 8px; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; box-shadow: 0 4px 10px rgba(10, 25, 49, 0.15); -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
                     .title-bar h2 { margin: 0; font-family: 'Nunito', sans-serif; font-size: 20px; color: var(--dourado-luxo); font-weight: 900; }
                     .title-info { display: flex; gap: 20px; }
                     .info-badge { border-left: 2px solid rgba(121, 85, 85, 0.2); padding-left: 15px; }
@@ -4273,7 +4279,7 @@ async function printReceipt(boxId) {
                     .alert-receiver strong { color: #d32f2f; display: block; margin-bottom: 4px; font-size: 11px; }
                     .table-container { border-radius: 8px; overflow: hidden; border: 1px solid var(--borda-clara); margin-bottom: 30px; }
                     table { width: 100%; border-collapse: collapse; }
-                    th { background: var(--azul-oficial); color: var(--dourado-luxo); padding: 12px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                    th { background: linear-gradient(135deg, #0b4da2 0%, #08346e 100%); color: var(--dourado-luxo); padding: 12px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
                     th:not(:first-child) { text-align: center; }
                     th:first-child { text-align: left; }
                     td { padding: 12px; font-size: 12px; border-bottom: 1px solid var(--borda-clara); }
@@ -4308,10 +4314,11 @@ async function printReceipt(boxId) {
                             </div>
                         </div>
                         <div class="header-contact">
-                            <strong>Av. Tristão Gonçalves, 1203</strong><br>
-                            Centro - Fortaleza / CE<br>
-                            (85) 98239-207<br>
-                            contato@manecargo.com
+                            <strong>CNPJ: 21.633.368/0001-67</strong><br>
+                            <strong>BR:</strong> Av. Mister Hull, 5764 - Ant\u00F4nio Bezerra, Fortaleza/CE (60356-001)<br>
+                            <strong>PT:</strong> R. 31 de Janeiro 1A, 2745-226 Queluz - Portugal<br>
+                            <strong>Tel/WhatsApp:</strong> +351 928 496 385 | +55 19 2849-6385<br>
+                            <strong>E-mail:</strong> manecargo1@gmail.com
                         </div>
                     </div>
 

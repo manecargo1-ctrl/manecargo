@@ -258,7 +258,7 @@ async function enviarReciboPDF(invoiceId) {
         });
 
         // Visual do PDF
-        const azulOficial = '#0a1931';
+        const azulOficial = '#0b4da2';
         const douradoLuxo = '#dfaf12';
         const vermelhoTotal = '#d32f2f';
         const cinzaClaro = '#f4f6f9';
@@ -511,7 +511,7 @@ async function sendEmailHtml(to, subject, title, message) {
             <p style="color: #fff; font-size: 10px; margin: 0;">LOGÍSTICA INTERNACIONAL</p>
         </div>
         <div style="padding: 30px; background-color: #fff; color: #333;">
-            <h2 style="color: #0a1931; border-bottom: 2px solid #d4af37; padding-bottom: 10px;">${title}</h2>
+            <h2 style="color: #0b4da2; border-bottom: 2px solid #d4af37; padding-bottom: 10px;">${title}</h2>
             <p style="font-size: 16px; line-height: 1.6;">${message}</p>
             <br>
             <a href="${process.env.BASE_URL || 'http://seusite.com'}" style="background-color: #28a745; color: #fff; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold;">Acessar Minha Conta</a>
@@ -2750,7 +2750,7 @@ app.post('/api/invoices/create', async (req, res) => {
                                          Uma nova fatura foi gerada para o seu envio: <strong>${description}</strong>.<br>
                                          Valor a pagar: <strong>R$ ${amount}</strong><br><br>
                                          Acesse o seu painel de cliente na Mané Cargo para ver as opções de pagamento (PIX ou EcoBank) e anexar o seu comprovante.<br><br>
-                                         <a href="https://manecargo.onrender.com" style="background:#0a1931; color:#fff; padding:12px 25px; text-decoration:none; font-weight:bold; font-size:16px; border-radius:5px;">ACESSAR PAINEL</a>`;
+                                         <a href="https://manecargo.onrender.com" style="background:#0b4da2; color:#fff; padding:12px 25px; text-decoration:none; font-weight:bold; font-size:16px; border-radius:5px;">ACESSAR PAINEL</a>`;
 
                             sendEmailHtml(email, subject, title, msg);
                         }
@@ -4447,7 +4447,7 @@ app.post('/api/cici/chat', async (req, res) => {
                                      Uma nova fatura foi gerada para o seu envio: <strong>${description}</strong>.<br>
                                      Valor a pagar: <strong>R$ ${finalTotal.toFixed(2)}</strong><br><br>
                                      Acesse o seu painel de cliente na Mané Cargo para ver as opções de pagamento (PIX ou EcoBank) e anexar o seu comprovante.<br><br>
-                                     <a href="https://manecargo.onrender.com" style="background:#0a1931; color:#fff; padding:12px 25px; text-decoration:none; font-weight:bold; font-size:16px; border-radius:5px;">ACESSAR PAINEL</a>`;
+                                     <a href="https://manecargo.onrender.com" style="background:#0b4da2; color:#fff; padding:12px 25px; text-decoration:none; font-weight:bold; font-size:16px; border-radius:5px;">ACESSAR PAINEL</a>`;
                         sendEmailHtml(box.email, subject, "Pagamento Pendente", msgEmail);
                     }
 
