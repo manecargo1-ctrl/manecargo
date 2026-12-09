@@ -2,7 +2,7 @@
    1. VARIÁVEIS E RESET GERAL
    ========================================= */
 :root {
-    --primary: #0a1931; /* Azul Marinho Profundo */
+    --primary: #0b4da2; /* Azul Marinho Profundo */
     --accent: #d4af37;  /* Dourado Premium */
     --light: #f4f7f6;   /* Fundo Claro */
     --dark: #1e1e2d;    /* Texto Escuro */
@@ -805,7 +805,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 
 /* Header com Gradiente */
 .cici-header {
-    background: linear-gradient(135deg, #0a1931 0%, #1a3c6e 100%);
+    background: linear-gradient(135deg, #0b4da2 0%, #1a3c6e 100%);
     color: white;
     padding: 15px 20px;
     display: flex;
@@ -848,7 +848,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 }
 
 .msg.user {
-    background: #0a1931; /* Azul da marca */
+    background: #0b4da2; /* Azul da marca */
     color: white;
     align-self: flex-end;
     border-bottom-right-radius: 2px;
@@ -863,8 +863,8 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 }
 .cici-btn-opt {
     background: white;
-    border: 1px solid #0a1931;
-    color: #0a1931;
+    border: 1px solid #0b4da2;
+    color: #0b4da2;
     padding: 8px 14px;
     border-radius: 20px;
     font-size: 13px;
@@ -873,7 +873,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
     transition: 0.2s;
 }
 .cici-btn-opt:hover { 
-    background: #0a1931; 
+    background: #0b4da2; 
     color: white; 
     transform: translateY(-2px);
 }
@@ -897,7 +897,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
     transition: 0.2s;
 }
 .cici-input-area input:focus { 
-    border-color: #0a1931; 
+    border-color: #0b4da2; 
     background: white; 
     box-shadow: 0 0 0 3px rgba(10, 25, 49, 0.1);
 }
@@ -1203,7 +1203,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
     font-weight: bold;
     padding: 2px 5px;     /* Espaçamento interno */
     border-radius: 50%;   /* Deixa redondo */
-    border: 2px solid #0a1931; /* Borda da cor do fundo para destacar */
+    border: 2px solid #0b4da2; /* Borda da cor do fundo para destacar */
     min-width: 16px;      /* Tamanho mínimo */
     height: 16px;
     line-height: 12px;    /* Centraliza o número verticalmente */
@@ -1435,7 +1435,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 }
 
 #logs-view thead {
-    background-color: var(--primary, #0a1931);
+    background-color: var(--primary, #0b4da2);
     color: white;
 }
 
@@ -1698,7 +1698,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
     right: 20px;
     width: 65px;
     height: 65px;
-    background: linear-gradient(135deg, #009ee3, #0a1931);
+    background: linear-gradient(135deg, #009ee3, #0b4da2);
     border: 3px solid #d4af37; /* Borda dourada da Mané Cargo */
     border-radius: 50%;
     display: flex;
@@ -1722,7 +1722,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
     position: absolute;
     top: -45px;
     background: #d4af37; /* Fundo dourado */
-    color: #0a1931; /* Texto escuro */
+    color: #0b4da2; /* Texto escuro */
     padding: 8px 15px;
     border-radius: 20px;
     font-size: 14px;
@@ -1774,7 +1774,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 }
 
 .roleta-box {
-    background: #0a1931;
+    background: #0b4da2;
     border: 3px solid #009ee3;
     border-radius: 20px;
     padding: 30px 20px;
@@ -1831,11 +1831,11 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
     /* Desenha 6 fatias usando conic-gradient */
     background: conic-gradient(
         #009ee3 0deg 60deg,
-        #0a1931 60deg 120deg,
+        #0b4da2 60deg 120deg,
         #009ee3 120deg 180deg,
-        #0a1931 180deg 240deg,
+        #0b4da2 180deg 240deg,
         #009ee3 240deg 300deg,
-        #0a1931 300deg 360deg
+        #0b4da2 300deg 360deg
     );
     transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99); /* A mágica de parar devagar */
 }
@@ -1843,7 +1843,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 /* Botão de Girar */
 .btn-girar-agora {
     background: #d4af37;
-    color: #0a1931;
+    color: #0b4da2;
     border: none;
     padding: 15px 30px;
     font-size: 18px;
@@ -1889,7 +1889,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 }
 
 .jogo-box {
-    background: #0a1931; border: 2px solid #d4af37;
+    background: #0b4da2; border: 2px solid #d4af37;
     padding: 20px; border-radius: 15px; text-align: center; width: 95%; max-width: 400px;
 }
 
@@ -1897,7 +1897,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 #game-container {
     width: 100%; height: 200px;
     border-bottom: 4px solid #fff;
-    background: linear-gradient(to bottom, #0a1931, #1a2a44);
+    background: linear-gradient(to bottom, #0b4da2, #1a2a44);
     position: relative; overflow: hidden;
     cursor: pointer;
 }
@@ -2082,7 +2082,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 
 /* 1. O Botão da Loja no Menu (Mais elegante) */
 .btn-store-premium {
-    background: linear-gradient(135deg, #0a1931, #1a3a6d) !important;
+    background: linear-gradient(135deg, #0b4da2, #1a3a6d) !important;
     color: #dfaf12 !important; /* Dourado */
     font-weight: 900 !important;
     border: 2px solid #dfaf12 !important;
@@ -2131,7 +2131,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 #cart-icon-bg {
     width: 60px;
     height: 60px;
-    background: #0a1931;
+    background: #0b4da2;
     border-radius: 50%;
     position: absolute;
     bottom: 0;
@@ -2224,7 +2224,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 .modal-carrinho.open { right: 0; }
 
 .cart-header {
-    background: #0a1931;
+    background: #0b4da2;
     color: white;
     padding: 25px;
     display: flex;
@@ -2266,7 +2266,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
     justify-content: space-between;
     font-size: 18px;
     font-weight: 900;
-    color: #0a1931;
+    color: #0b4da2;
     margin-bottom: 15px;
 }
 
@@ -2307,7 +2307,7 @@ body { background-color: var(--light); color: var(--dark); overflow-x: hidden; }
 .product-card h3 {
     margin: 8px 0 4px 0;
     font-size: 15px;
-    color: #0a1931;
+    color: #0b4da2;
     font-weight: 700;
     line-height: 1.2;
 }
@@ -2330,7 +2330,7 @@ select {
 }
 
 select option {
-    color: #0a1931; /* Garante que as opções da lista fiquem escuras */
+    color: #0b4da2; /* Garante que as opções da lista fiquem escuras */
     background: #ffffff;
 }
 /* =========================================
@@ -2556,7 +2556,7 @@ button:active {
     align-items: center;
     justify-content: center;
     font-size: 20px;
-    color: #0a1931;
+    color: #0b4da2;
     box-shadow: 0 4px 10px rgba(0,0,0,0.05);
     transition: all 0.3s ease;
     position: relative; /* Importante para a luz giratória não fugir */
@@ -2583,7 +2583,7 @@ button:active {
     content: '';
     position: absolute;
     top: 3px; left: 3px; right: 3px; bottom: 3px;
-    background: #0a1931; /* Cor do fundo da bolinha quando ativa */
+    background: #0b4da2; /* Cor do fundo da bolinha quando ativa */
     border-radius: 50%;
     z-index: -1;
 }
@@ -2594,13 +2594,13 @@ button:active {
     position: absolute;
     top: -2px; left: -2px; right: -2px; bottom: -2px;
     border-radius: 50%;
-    background: conic-gradient(#dfaf12, #ff8c00, #39dac4, #0a1931, #dfaf12);
+    background: conic-gradient(#dfaf12, #ff8c00, #39dac4, #0b4da2, #dfaf12);
     z-index: -2;
     animation: giraLuzTCL 2s linear infinite;
 }
 
 .cat-item.active span {
-    color: #0a1931;
+    color: #0b4da2;
     font-weight: 900;
 }
 
@@ -2704,7 +2704,7 @@ button:active {
 }
 .product-title {
     font-size: 13px;
-    color: #0a1931;
+    color: #0b4da2;
     margin: 5px 0;
     font-weight: 600;
     line-height: 1.2;
@@ -2736,7 +2736,7 @@ button:active {
     color: #d32f2f;
 }
 .add-btn-premium {
-    background: #0a1931;
+    background: #0b4da2;
     color: #dfaf12;
     border: none;
     width: 35px;
@@ -2751,7 +2751,7 @@ button:active {
 }
 .add-btn-premium:hover {
     background: #dfaf12;
-    color: #0a1931;
+    color: #0b4da2;
 }
 #cart-overlay {
     z-index: 999; /* Fica na frente do site */
@@ -2844,14 +2844,14 @@ button:active {
 .product-price {
     font-size: 16px;
     font-weight: 900;
-    color: #0a1931;
+    color: #0b4da2;
     margin-top: auto; /* Empurra pro fundo */
     margin-bottom: 8px;
 }
 
 /* Novo Botão de Comprar Pequeno e Rápido (+) */
 .btn-add-shein {
-    background: #0a1931;
+    background: #0b4da2;
     color: #dfaf12;
     border: none;
     width: 100%;
@@ -2882,7 +2882,7 @@ button:active {
         
         /* BANNER OCEAN FLOW (Unificado e Animado) */
         .welcome-banner {
-            background: linear-gradient(-45deg, var(--primary, #0a1931), #1a3c6e, #2c3e50, #132b50);
+            background: linear-gradient(-45deg, var(--primary, #0b4da2), #1a3c6e, #2c3e50, #132b50);
             background-size: 400% 400%;
             animation: oceanFlow 15s ease infinite;
             color: rgb(83, 73, 73);
