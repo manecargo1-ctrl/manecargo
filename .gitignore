@@ -5,3 +5,16 @@ node_modules/
 *.sqlite3
 backups/
 public/uploads/
+*.db-wal
+*.db-shm
+*.pem
+*.key
+.backups/
+.env.*
+!.env.example
+public/uploads/*
+*.zip
+_backup_original/
+etiqueta.pdf
+m.pdf
+motor-zap/

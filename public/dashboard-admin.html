@@ -1,0 +1,1934 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script defer src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link rel="stylesheet" href="cici.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestão - Mané Cargo</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0284C7">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Mané Cargo">
+
+    <link rel="icon" type="image/png" href="/logo.png?v=9">
+    <link rel="apple-touch-icon" href="/logo.png?v=9">
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .then(reg => console.log('App registrado'))
+                    .catch(err => console.log('Erro PWA', err));
+            });
+        }
+    </script>
+    <script>
+        // Registro do Service Worker para PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js')
+                    .then(reg => console.log('PWA: Ativo'))
+                    .catch(err => console.error('PWA: Erro', err));
+            });
+        }
+
+        function requestNotificationPermission() {
+            if ("Notification" in window && Notification.permission !== "granted") {
+                Notification.requestPermission();
+            }
+        }
+    </script>
+  <link rel="stylesheet" href="/manecargo-theme.css?v=9">
+</head>
+<body class="mc-role-admin" onload="requestNotificationPermission()">
+
+    <nav class="dashboard-nav">
+    <div style="font-weight:bold; font-size:18px;">
+        MANÉ CARGO 
+        <span id="user-role-display" style="font-size:12px; font-weight:normal; opacity:0.8;"></span>
+    </div>
+  
+    <div class="nav-wrapper">
+        
+        <button class="scroll-btn left" onclick="scrollNav(-250)">
+            <i class="fas fa-chevron-left"></i>
+        </button>
+        
+        <div class="nav-links">
+            <button onclick="showSection('store-admin-view'); carregarProdutosAdmin();" style="background: #e00d77; color: rgb(241, 241, 241);">
+                <i class="fas fa-store"></i> Loja Virtual
+            </button>
+            <button onclick="showSection('delivery-view'); loadDeliveryList();" style="background: #1abc9c; color: white;">
+                <i class="fas fa-shipping-fast"></i> Entregas
+            </button>
+            <button onclick="showSection('price-section')" style="background: #20c997; color: white;">
+                <i class="fas fa-tags"></i> Preço
+            </button>
+            <button onclick="showSection('orders-view')" style="background: #007bff; color: white;">
+                <i class="fas fa-box"></i> Encomendas
+            </button>
+            <button onclick="showSection('box-view')" style="background: #6610f2; color: white;">
+                <i class="fas fa-box-open"></i> Box
+            </button>
+            <button onclick="showSection('videos-section')" style="background: #e83e8c; color: white;">
+                <i class="fas fa-video"></i> Vídeos
+            </button>
+            <button onclick="showSection('billing-view')" style="background: #28a745; color: white;">
+                <i class="fas fa-wallet"></i> Financeiro
+            </button>
+            <button onclick="showSection('labels-view')" id="btn-labels" class="nav-btn" style="background: #fd7e14; color: white;">
+                <i class="fas fa-tag"></i> Etiquetas
+            </button>
+            <button onclick="showSection('receipts-view')" style="background: #17a2b8; color: white;">
+                <i class="fas fa-file-invoice"></i> Recibos
+            </button>
+            <button onclick="showSection('finances-view'); loadFinances();" class="nav-btn" style="background: #0d6efd; color: white;">
+                <i class="fas fa-file-invoice-dollar"></i> Faturas
+            </button>
+            <button onclick="showSection('shipments-view')" style="background: #d35400; color: white;">
+                <i class="fas fa-plane-departure"></i> Embarques
+            </button>
+            <button onclick="showSection('schedule-view')" style="background: #8e44ad; color: white;">
+                <i class="far fa-calendar-alt"></i> Agendamentos
+            </button>
+            <button onclick="openBroadcastModal()" class="btn" style="background: #6f42c1; color: white;">
+                <i class="fas fa-bullhorn"></i> Novo Comunicado
+            </button>
+            <button onclick="showSection('dashboard-home')" class="nav-btn" style="background: #34495e; color: white;">
+                <i class="fas fa-chart-line"></i> Visão Geral
+            </button>
+            <button onclick="exportSmartPDF()" class="btn" style="background: #dc3545; color: white;">
+                <i class="fas fa-file-pdf"></i> Baixar PDF
+            </button>
+            <button onclick="showSection('expenses-view')" style="background: #c0392b; color: white;">
+                <i class="fas fa-money-bill-wave"></i> Despesas
+            </button>
+            <button onclick="showSection('logs-view')" style="background: #ffc107; color: #000;">
+                <i class="fas fa-shield-alt"></i> Auditoria
+            </button>
+            <button onclick="showSection('employees-view'); loadEmployees();" style="background: #2c3e50; color: white;">
+                <i class="fas fa-users-cog"></i> Funcionários
+            </button>
+            <button onclick="startScanner()" class="btn" style="background: #f1c40f; color: #000;">
+                <i class="fas fa-qrcode"></i> Escanear
+            </button>
+            <button onclick="showSection('history-view')" class="nav-btn" style="background: #7f8c8d; color: white;">
+                <i class="fas fa-history"></i> Histórico
+            </button> 
+            <button onclick="showSection('clients-view')" style="background: #d81b60; color: white;">
+                <i class="fas fa-users"></i> Clientes
+            </button>
+            <button onclick="showSection('manifest-view'); loadManifest();" style="background: #e67e22; color: white;">
+                <i class="fas fa-clipboard-list"></i> Lista de Embarque
+            </button>
+            <button onclick="showSection('logs-view'); loadAccessLogs()" class="btn-menu" style="background: #111111; color: white;">
+                <i class="fas fa-user-shield"></i> Histórico de Acessos
+            </button>
+            <button onclick="logout()" style="color:#ff4d4d; font-weight: bold;">
+                <i class="fas fa-sign-out-alt"></i> Sair
+            </button>
+        </div> <button class="scroll-btn right" onclick="scrollNav(250)">
+            <i class="fas fa-chevron-right"></i>
+        </button>
+
+    </div> </nav>
+
+    <div class="container">
+        
+        <section id="schedule-view" class="hidden">
+    <div class="card" style="margin-bottom: 20px;">
+        <h3>Criar Vagas de Atendimento</h3>
+        <form onsubmit="createAvailability(event)" style="display:flex; gap:10px; flex-wrap:wrap; align-items: center;">
+            <select id="sched-lote" onclick="if(this.options.length <= 1) loadScheduleLots()" class="form-control" style="min-width: 150px;" required>
+                <option value="">📦 Clique para carregar Envios...</option>
+            </select>
+            
+            <input type="date" id="sched-start-date" class="form-control" title="Data de Início" required>
+            <span style="font-weight:bold; color:#0284C7;">até</span>
+            <input type="date" id="sched-end-date" class="form-control" title="Data Final" required>
+            
+            <input type="time" id="sched-start" class="form-control" title="Hora Inicial" required>
+            <input type="time" id="sched-end" class="form-control" title="Hora Final" required>
+            <input type="number" id="sched-slots" class="form-control" placeholder="Vagas" style="width:80px;" required>
+            <button type="submit" class="btn" style="background-color: #0284C7; color: white; width:auto;">Abrir Vagas</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3>Solicitações de Agendamento</h3>
+        
+        <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 15px;">
+            
+            <input type="text" id="search-schedule" onkeyup="filterSchedule()" placeholder="🔍 Pesquisar por cliente, telefone, data ou status..." style="width: 100%; padding: 10px; border-radius: 5px; border: 1px solid #ccc; font-size: 16px; box-sizing: border-box;">
+            
+            <button onclick="baixarPDFAgendamentos()" class="btn" style="background-color: #d4af37; color: #0284C7; width: fit-content; align-self: flex-end; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-file-pdf"></i> Baixar PDF de Agendamentos
+            </button>
+            
+        </div>
+        
+        <table class="data-table">
+            <thead>
+                <tr><th>Data</th><th>Horário</th><th>Cliente</th><th>Tel</th><th>Status</th></tr>
+            </thead>
+            <tbody id="admin-schedule-list"></tbody>
+        </table>
+    </div>
+</section>
+        
+        <style>
+    /* Animações e Estilos Premium Específicos do Admin da Loja */
+    .admin-store-tab { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+    .admin-store-tab:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0,0,0,0.1); }
+    .admin-store-card { background: white; border-radius: 16px; padding: 25px; box-shadow: 0 4px 20px rgba(0,0,0,0.04); border: 1px solid rgba(0,0,0,0.02); }
+    .form-group-modern label { font-size: 13px; font-weight: 700; color: #4a5568; margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: 0.5px; }
+    .form-control-modern { width: 100%; padding: 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-size: 14px; transition: 0.3s; color: #1e293b; font-weight: 500; }
+    .form-control-modern:focus { border-color: #dfaf12; background: #fff; box-shadow: 0 0 0 3px rgba(223, 175, 18, 0.15); outline: none; }
+    .pulse-btn { animation: pulse-promo 2s infinite; }
+    @keyframes pulse-promo { 0% { box-shadow: 0 0 0 0 rgba(211, 47, 47, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(211, 47, 47, 0); } 100% { box-shadow: 0 0 0 0 rgba(211, 47, 47, 0); } }
+</style>
+
+<section id="store-admin-view" class="painel-view hidden" style="background: #f1f5f9; min-height: 100vh; padding-bottom: 50px;">
+    
+    <div style="background: linear-gradient(135deg, #0284C7 0%, #172a46 100%); padding: 35px 30px; border-radius: 0 0 25px 25px; margin-bottom: 30px; box-shadow: 0 10px 30px rgba(10, 25, 49, 0.15); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 20px;">
+        <div>
+            <h2 style="color: #fff; margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -0.5px;">
+                <i class="fas fa-store" style="color: #dfaf12; margin-right: 10px;"></i>Gestão da Loja Mané Cargo
+            </h2>
+            <p style="color: #94a3b8; font-size: 15px; margin: 8px 0 0 0;">Controle o seu stock, adicione novidades e faça a gestão das vendas num só lugar.</p>
+        </div>
+        <button onclick="carregarPedidosLojaAdmin(); carregarProdutosAdmin(); carregarEstatisticasLoja();" style="background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2); padding: 12px 20px; border-radius: 12px; cursor: pointer; font-weight: bold; backdrop-filter: blur(5px); transition: 0.3s;" onmouseover="this.style.background='rgba(255,255,255,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.1)'">
+            <i class="fas fa-sync-alt" style="margin-right: 5px;"></i> Sincronizar Dados
+        </button>
+    </div>
+
+    <div style="padding: 0 20px;">
+        <div style="display: flex; gap: 12px; overflow-x: auto; padding-bottom: 15px; scrollbar-width: none; align-items: center;">
+            
+            <button onclick="abrirSubAbaLoja('aba-pedidos-loja', this); carregarPedidosLojaAdmin();" class="sub-aba-btn admin-store-tab" style="background: #0284C7; color: #dfaf12; border: none; padding: 14px 24px; border-radius: 12px; cursor: pointer; font-weight: 800; font-size: 14px; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-shopping-bag"></i> Pedidos
+            </button>
+            
+            <button onclick="abrirSubAbaLoja('aba-vitrine', this); carregarProdutosAdmin();" class="sub-aba-btn admin-store-tab" style="background: white; color: #475569; border: 1px solid #e2e8f0; padding: 14px 24px; border-radius: 12px; cursor: pointer; font-weight: 700; font-size: 14px; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-eye"></i> Minha Vitrine
+            </button>
+            
+            <button onclick="abrirSubAbaLoja('aba-add-produto', this)" class="sub-aba-btn admin-store-tab" style="background: white; color: #475569; border: 1px solid #e2e8f0; padding: 14px 24px; border-radius: 12px; cursor: pointer; font-weight: 700; font-size: 14px; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-plus-circle"></i> Novo Produto
+            </button>
+
+            <button onclick="abrirSubAbaLoja('aba-produtos-loja', this); carregarEstatisticasLoja();" class="sub-aba-btn admin-store-tab" style="background: white; color: #475569; border: 1px solid #e2e8f0; padding: 14px 24px; border-radius: 12px; cursor: pointer; font-weight: 700; font-size: 14px; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-chart-pie"></i> Estoque & Gráficos
+            </button>
+
+            <button onclick="abrirSubAbaLoja('aba-cupons-loja', this); carregarCuponsAdmin();" class="sub-aba-btn admin-store-tab" style="background: white; color: #475569; border: 1px solid #e2e8f0; padding: 14px 24px; border-radius: 12px; cursor: pointer; font-weight: 700; font-size: 14px; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-ticket-alt"></i> Cupons
+            </button>
+
+            <button onclick="dispararPromoçaoEstoque()" class="sub-aba-btn admin-store-tab pulse-btn" style="background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; padding: 14px 24px; border-radius: 12px; cursor: pointer; font-weight: 800; font-size: 14px; white-space: nowrap; flex-shrink: 0; display: flex; align-items: center; gap: 8px; margin-left: auto;">
+                <i class="fas fa-bolt"></i> Promoção Relâmpago
+            </button>
+            
+        </div>
+    </div>
+
+    <div style="padding: 0 20px;">
+
+        <div id="aba-pedidos-loja" class="sub-aba-loja" style="display: block; animation: fadeIn 0.4s;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 15px; margin-bottom: 25px;">
+                <div style="background: white; padding: 20px; border-radius: 15px; border-left: 5px solid #16a34a; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <p style="margin: 0; color: #64748b; font-size: 12px; font-weight: 800; text-transform: uppercase;">Faturamento Total</p>
+                        <h3 id="dash-faturamento" style="margin: 5px 0 0 0; color: #0284C7; font-size: 22px;">R$ 0,00</h3>
+                    </div>
+                    <div style="background: #dcfce7; padding: 12px; border-radius: 50%; color: #16a34a; font-size: 20px;"><i class="fas fa-dollar-sign"></i></div>
+                </div>
+                
+                <div style="background: white; padding: 20px; border-radius: 15px; border-left: 5px solid #3b82f6; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <p style="margin: 0; color: #64748b; font-size: 12px; font-weight: 800; text-transform: uppercase;">Pedidos Pagos</p>
+                        <h3 id="dash-pagos" style="margin: 5px 0 0 0; color: #0284C7; font-size: 22px;">0</h3>
+                    </div>
+                    <div style="background: #dbeafe; padding: 12px; border-radius: 50%; color: #3b82f6; font-size: 20px;"><i class="fas fa-check-circle"></i></div>
+                </div>
+
+                <div style="background: white; padding: 20px; border-radius: 15px; border-left: 5px solid #f59e0b; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <p style="margin: 0; color: #64748b; font-size: 12px; font-weight: 800; text-transform: uppercase;">Aguardando Pagto</p>
+                        <h3 id="dash-pendentes" style="margin: 5px 0 0 0; color: #0284C7; font-size: 22px;">0</h3>
+                    </div>
+                    <div style="background: #fef3c7; padding: 12px; border-radius: 50%; color: #f59e0b; font-size: 20px;"><i class="fas fa-clock"></i></div>
+                </div>
+            </div>
+
+            <div style="background: white; padding: 15px; border-radius: 15px; margin-bottom: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); display: flex; flex-wrap: wrap; gap: 15px; align-items: center;">
+    
+    <div style="position: relative; flex: 1; min-width: 250px;">
+        <input type="text" id="admin-search-order" oninput="filtrarPedidosAdminPainel()" placeholder="🔍 Buscar por Nº ou Nome..." style="width: 100%; padding: 12px 15px 12px 40px; border-radius: 10px; border: 1px solid #e2e8f0; font-size: 14px; outline: none; transition: 0.3s;" onfocus="this.style.borderColor='#dfaf12'">
+        <i class="fas fa-search" style="position: absolute; left: 15px; top: 14px; color: #94a3b8; font-size: 14px;"></i>
+    </div>
+
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <select id="filtro-mes-loja" onchange="filtrarPedidosAdminPainel()" style="padding: 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-weight: bold; font-size: 13px; cursor: pointer; outline: none;">
+            <option value="Todos">📅 Todos os Meses</option>
+            <option value="01">01 - Janeiro</option>
+            <option value="02">02 - Fevereiro</option>
+            <option value="03">03 - Março</option>
+            <option value="04">04 - Abril</option>
+            <option value="05">05 - Maio</option>
+            <option value="06">06 - Junho</option>
+            <option value="07">07 - Julho</option>
+            <option value="08">08 - Agosto</option>
+            <option value="09">09 - Setembro</option>
+            <option value="10">10 - Outubro</option>
+            <option value="11">11 - Novembro</option>
+            <option value="12">12 - Dezembro</option>
+        </select>
+
+        <select id="filtro-ano-loja" onchange="filtrarPedidosAdminPainel()" style="padding: 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-weight: bold; font-size: 13px; cursor: pointer; outline: none;">
+            <option value="Todos">Ano Todo</option>
+            <option value="2026">2026</option>
+            <option value="2025">2025</option>
+            <option value="2024">2024</option>
+            <option value="2023">2023</option>
+        </select>
+    </div>
+
+    <div style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; width: 100%;">
+        <button class="btn-filtro-admin active" onclick="mudarFiltroAdmin('Todos', this)" style="background: var(--primary-orange, #ea580c); color: white; border: none; padding: 8px 16px; border-radius: 8px; font-weight: bold; font-size: 13px; cursor: pointer; white-space: nowrap;">Todos</button>
+        <button class="btn-filtro-admin" onclick="mudarFiltroAdmin('Aguardando Pagamento', this)" style="background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; padding: 8px 16px; border-radius: 8px; font-weight: bold; font-size: 13px; cursor: pointer; white-space: nowrap;">⏳ Pendentes</button>
+        <button class="btn-filtro-admin" onclick="mudarFiltroAdmin('Pago', this)" style="background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; padding: 8px 16px; border-radius: 8px; font-weight: bold; font-size: 13px; cursor: pointer; white-space: nowrap;">✅ Pagos</button>
+        <button class="btn-filtro-admin" onclick="mudarFiltroAdmin('Enviado', this)" style="background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; padding: 8px 16px; border-radius: 8px; font-weight: bold; font-size: 13px; cursor: pointer; white-space: nowrap;">✈️ Enviados</button>
+    </div>
+</div>
+
+            <div id="admin-orders-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px;"></div>
+        </div>
+
+        <div id="aba-vitrine" class="sub-aba-loja" style="display: none; animation: fadeIn 0.4s;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h3 style="color: #0284C7; margin: 0; font-size: 20px;"><i class="fas fa-tags" style="color: #dfaf12;"></i> Catálogo Online</h3>
+            </div>
+            <div id="admin-products-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px;"></div>
+        </div>
+
+        <div id="aba-add-produto" class="sub-aba-loja" style="display: none; animation: fadeIn 0.4s;">
+            <form id="form-new-product" onsubmit="adicionarProdutoLoja(event)">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 25px;">
+                    <div class="admin-store-card">
+                        <h4 style="margin-top: 0; color: #0284C7; font-size: 16px; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 20px;"><i class="fas fa-info-circle text-gray-400"></i> Informações do Produto</h4>
+                        
+                        <div class="form-group-modern" style="margin-bottom: 15px;">
+                            <label>Nome do Produto</label>
+                            <input type="text" id="prod-name" class="form-control-modern" required placeholder="Ex: iPhone 15 Pro Max">
+                        </div>
+                        
+                        <div class="form-group-modern" style="margin-bottom: 15px;">
+                            <label>Categoria</label>
+                            <select id="prod-category" class="form-control-modern" required>
+                                <option value="Eletrônicos">Eletrônicos</option>
+                                <option value="Cabelos/Perucas">Cabelos / Perucas</option>
+                                <option value="Cosméticos">Cosméticos</option>
+                                <option value="Perfumes">Perfumes</option>
+                                <option value="Roupas">Roupas</option>
+                                <option value="Roupas Íntimas">Roupas Íntimas</option>
+                                <option value="Alimentos">Alimentos</option>
+                                <option value="Outros">Outros</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group-modern">
+                            <label>Descrição Detalhada</label>
+                            <textarea id="prod-desc" class="form-control-modern" rows="4" placeholder="Destaque as qualidades do produto..." style="resize: vertical;"></textarea>
+                        </div>
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; gap: 25px;">
+                        <div class="admin-store-card">
+                            <h4 style="margin-top: 0; color: #0284C7; font-size: 16px; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 20px;"><i class="fas fa-money-bill-wave"></i> Preço e Estoque</h4>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                                <div class="form-group-modern">
+                                    <label>Preço Base (R$)</label>
+                                    <div style="position: relative;">
+                                        <span style="position: absolute; left: 15px; top: 14px; color: #64748b; font-weight: bold;">R$</span>
+                                        <input type="number" id="prod-price" class="form-control-modern" step="0.01" required placeholder="0.00" style="padding-left: 45px;">
+                                    </div>
+                                </div>
+                                <div class="form-group-modern">
+                                    <label>Stock Inicial</label>
+                                    <input type="number" id="prod-stock" class="form-control-modern" required placeholder="Qtd. unidades">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="admin-store-card">
+                            <h4 style="margin-top: 0; color: #0284C7; font-size: 16px; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 20px;"><i class="fas fa-camera"></i> Mídia</h4>
+                            <div class="form-group-modern">
+                                <div style="border: 2px dashed #cbd5e1; border-radius: 12px; padding: 20px; text-align: center; background: #f8fafc; transition: 0.3s;" onmouseover="this.style.borderColor='#dfaf12'" onmouseout="this.style.borderColor='#cbd5e1'">
+                                    <i class="fas fa-cloud-upload-alt" style="font-size: 30px; color: #94a3b8; margin-bottom: 10px;"></i>
+                                    <p style="margin: 0 0 10px 0; font-size: 13px; color: #64748b;">Faça upload da foto principal (Obrigatório)</p>
+                                    <input type="file" id="prod-image" accept="image/*" required style="width: 100%; font-size: 13px; cursor: pointer;">
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" style="background: #0284C7; color: #dfaf12; border: none; padding: 18px; border-radius: 12px; font-weight: 900; font-size: 16px; cursor: pointer; box-shadow: 0 10px 20px rgba(10, 25, 49, 0.2); transition: 0.3s;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'">
+                            <i class="fas fa-check-circle" style="margin-right: 8px;"></i> PUBLICAR PRODUTO
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div id="aba-produtos-loja" class="sub-aba-loja" style="display: none; animation: fadeIn 0.4s;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 20px;">
+                <div class="admin-store-card">
+                    <h3 style="color: #0284C7; margin-top: 0; font-size: 18px;"><i class="fas fa-chart-bar" style="color: #dfaf12;"></i> Produtos com mais Estoque</h3>
+                    <canvas id="stockChart" style="width: 100%; height: 250px;"></canvas>
+                </div>
+                
+                <div class="admin-store-card" style="border-top: 5px solid #ef4444;">
+                    <h3 style="color: #ef4444; margin-top: 0; font-size: 18px;"><i class="fas fa-exclamation-triangle"></i> Alertas de Estoque Crítico</h3>
+                    <p style="font-size: 13px; color: #64748b; margin-bottom: 15px;">Produtos com menos de 5 unidades. Faça reposição!</p>
+                    <div id="low-stock-list" style="max-height: 250px; overflow-y: auto; padding-right: 5px;"></div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    
+        <div id="aba-cupons-loja" class="sub-aba-loja" style="display: none; animation: fadeIn 0.4s;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px;">
+                <div class="admin-store-card" style="background: white; padding: 22px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.04);">
+                    <h3 style="color: #0284C7; margin-top: 0; font-size: 18px;"><i class="fas fa-ticket-alt" style="color: #dfaf12;"></i> Criar Cupom de Desconto</h3>
+                    <form onsubmit="criarCupomAdmin(event)" style="display: grid; gap: 12px; margin-top: 14px;">
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700; color: #475569;">Código do Cupom</label>
+                            <input type="text" id="cp-code" required placeholder="Ex: MANE15" style="width: 100%; padding: 11px; border: 1px solid #cbd5e1; border-radius: 10px; text-transform: uppercase; font-weight: 800;">
+                        </div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div>
+                                <label style="font-size: 12px; font-weight: 700; color: #475569;">Desconto (%)</label>
+                                <input type="number" id="cp-percent" required min="1" max="90" value="10" style="width: 100%; padding: 11px; border: 1px solid #cbd5e1; border-radius: 10px;">
+                            </div>
+                            <div>
+                                <label style="font-size: 12px; font-weight: 700; color: #475569;">Pedido Mínimo (R$)</label>
+                                <input type="number" id="cp-min" min="0" step="0.01" value="0" style="width: 100%; padding: 11px; border: 1px solid #cbd5e1; border-radius: 10px;">
+                            </div>
+                        </div>
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700; color: #475569;">Limite de Usos</label>
+                            <input type="number" id="cp-max" min="1" value="100" style="width: 100%; padding: 11px; border: 1px solid #cbd5e1; border-radius: 10px;">
+                        </div>
+                        <button type="submit" style="background: #0284C7; color: #fff; border: none; padding: 13px; border-radius: 10px; font-weight: 800; cursor: pointer;">
+                            <i class="fas fa-plus"></i> Ativar Cupom na Loja
+                        </button>
+                    </form>
+                </div>
+
+                <div class="admin-store-card" style="background: white; padding: 22px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.04);">
+                    <h3 style="color: #0284C7; margin-top: 0; font-size: 18px;"><i class="fas fa-list-check" style="color: #16a34a;"></i> Cupons Ativos na Vitrine</h3>
+                    <div id="admin-coupons-list" style="margin-top: 14px; display: grid; gap: 10px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL EDITAR PRODUTO DA LOJA -->
+        <div id="modal-edit-store-product" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(6px); z-index: 50000; justify-content: center; align-items: center; padding: 16px;">
+            <div style="background: #fff; width: 100%; max-width: 540px; border-radius: 20px; overflow: hidden; max-height: 92vh; display: flex; flex-direction: column;">
+                <div style="background: #0284C7; color: #fff; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center;">
+                    <h3 style="margin: 0; font-size: 18px;"><i class="fas fa-edit"></i> Editar Produto #<span id="edit-prod-id-label"></span></h3>
+                    <button type="button" onclick="document.getElementById('modal-edit-store-product').style.display='none'" style="background: none; border: none; color: #fff; font-size: 22px; cursor: pointer;">&times;</button>
+                </div>
+                <form onsubmit="salvarEdicaoProduto(event)" style="padding: 20px; overflow-y: auto; display: grid; gap: 12px;">
+                    <input type="hidden" id="edit-prod-id">
+                    <div>
+                        <label style="font-size: 12px; font-weight: 700;">Nome do Produto</label>
+                        <input type="text" id="edit-prod-name" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700;">Categoria</label>
+                            <input type="text" id="edit-prod-category" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                        </div>
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700;">Selo / Etiqueta</label>
+                            <input type="text" id="edit-prod-badge" placeholder="Ex: Oferta do Dia" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700;">Preço Atual (R$)</label>
+                            <input type="number" id="edit-prod-price" step="0.01" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                        </div>
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700;">Preço Antigo (R$)</label>
+                            <input type="number" id="edit-prod-old-price" step="0.01" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700;">Estoque (un.)</label>
+                            <input type="number" id="edit-prod-stock" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                        </div>
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700;">Peso (kg)</label>
+                            <input type="number" id="edit-prod-weight" step="0.05" required style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                        </div>
+                        <div>
+                            <label style="font-size: 12px; font-weight: 700;">Status</label>
+                            <select id="edit-prod-active" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;">
+                                <option value="1">Ativo na Loja</option>
+                                <option value="0">Pausado</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: 700;">Descrição</label>
+                        <textarea id="edit-prod-desc" rows="3" style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px;"></textarea>
+                    </div>
+                    <div>
+                        <label style="font-size: 12px; font-weight: 700;">Trocar Foto (Opcional)</label>
+                        <input type="file" id="edit-prod-image" accept="image/*" style="width: 100%; font-size: 12px;">
+                    </div>
+                    <button type="submit" style="background: #16a34a; color: #fff; border: none; padding: 13px; border-radius: 10px; font-weight: 800; cursor: pointer;">
+                        <i class="fas fa-save"></i> Salvar Alterações
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    <div id="modal-store-order-details" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(8px); z-index: 50000; justify-content: center; align-items: center; padding: 20px;">
+        <div style="background: #fff; width: 100%; max-width: 550px; border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; max-height: 90vh; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);">
+            <div style="background: #f8fafc; padding: 25px 30px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0;">
+                <div>
+                    <span style="background: #0284C7; color: #dfaf12; font-size: 11px; font-weight: 900; padding: 4px 10px; border-radius: 20px; text-transform: uppercase; letter-spacing: 1px;">Gestão de Pedido</span>
+                    <h2 style="margin: 8px 0 0 0; color: #0f172a; font-size: 24px;">Pedido #<span id="modal-order-id"></span></h2>
+                </div>
+                <button onclick="document.getElementById('modal-store-order-details').style.display='none'" style="background: #f1f5f9; border: none; color: #64748b; width: 40px; height: 40px; border-radius: 50%; font-size: 20px; cursor: pointer; transition: 0.3s;" onmouseover="this.style.background='#e2e8f0'"><i class="fas fa-times"></i></button>
+            </div>
+
+            <div style="padding: 30px; overflow-y: auto; flex-grow: 1;">
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 20px; border-radius: 16px; margin-bottom: 25px;">
+                    <div style="display: flex; gap: 15px; margin-bottom: 15px; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px;">
+                        <div style="flex: 1;">
+                            <p style="margin: 0 0 4px 0; color: #64748b; font-size: 11px; text-transform: uppercase; font-weight: 700;">👤 Cliente</p>
+                            <h4 id="modal-order-client" style="margin: 0; color: #0f172a; font-size: 15px;"></h4>
+                        </div>
+                        <div style="flex: 1;">
+                            <p style="margin: 0 0 4px 0; color: #64748b; font-size: 11px; text-transform: uppercase; font-weight: 700;">📱 Telefone</p>
+                            <h4 id="modal-order-phone" style="margin: 0; color: #0f172a; font-size: 15px;"></h4>
+                        </div>
+                    </div>
+                    <div>
+                        <p style="margin: 0 0 4px 0; color: #64748b; font-size: 11px; text-transform: uppercase; font-weight: 700;">📍 Endereço de Entrega</p>
+                        <h4 id="modal-order-address" style="margin: 0; color: #0f172a; font-size: 14px; line-height: 1.4;"></h4>
+                    </div>
+                </div>
+
+                <h4 style="color: #0f172a; margin-bottom: 15px; font-size: 16px;"><i class="fas fa-box-open" style="color: #dfaf12;"></i> Itens do Pacote</h4>
+                <div id="modal-order-items" style="display: flex; flex-direction: column; gap: 10px;"></div>
+            </div>
+
+            <div style="padding: 25px 30px; background: #fff; border-top: 1px solid #e2e8f0;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; background: #f8fafc; padding: 15px 20px; border-radius: 12px; border: 1px solid #e2e8f0;">
+                    <span style="font-size: 15px; color: #475569; font-weight: bold;">Total Recebido:</span>
+                    <span id="modal-order-total" style="font-size: 24px; color: #16a34a; font-weight: 900;"></span>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 15px;">
+                    <div style="display: flex; align-items: center; gap: 15px;">
+                        <span style="font-size: 13px; font-weight: 700; color: #64748b; text-transform: uppercase; white-space: nowrap;">Ação:</span>
+                        <select id="modal-order-status" style="width: 100%; padding: 12px 15px; border-radius: 10px; border: 2px solid #e2e8f0; font-weight: bold; font-size: 14px; color: #0f172a; cursor: pointer; outline: none; transition: 0.3s;" onfocus="this.style.borderColor='#0284C7'">
+                            <option value="Aguardando Pagamento">⏳ Aguardando Pagamento</option>
+                            <option value="Pago">✅ Pago / Preparando</option>
+                            <option value="Enviado">✈️ Enviado (Em Trânsito)</option>
+                            <option value="Entregue">🎉 Entregue ao Cliente</option>
+                        </select>
+                    </div>
+
+                    <div style="display: flex; gap: 10px;">
+                        <button onclick="salvarStatusPedido()" style="flex: 1; background: #0284C7; color: white; border: none; padding: 14px; border-radius: 10px; font-weight: bold; font-size: 14px; cursor: pointer; transition: 0.3s; box-shadow: 0 4px 10px rgba(10, 25, 49, 0.2);" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
+                            <i class="fas fa-save"></i> Salvar Status
+                        </button>
+                        <button onclick="enviarReciboAylaNoZap()" style="flex: 1; background: #25D366; color: white; border: none; padding: 14px; border-radius: 10px; font-weight: bold; font-size: 14px; cursor: pointer; transition: 0.3s; box-shadow: 0 4px 10px rgba(37, 211, 102, 0.3);" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
+                            <i class="fab fa-whatsapp"></i> Notificar Cliente
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+        <section id="dashboard-home">
+            <div class="header-flex">
+                <h2>📊 Visão Geral do Negócio</h2>
+                <button onclick="loadDashboardStats()" class="btn btn-primary" style="width: auto;">
+                    <i class="fas fa-sync-alt"></i> Atualizar
+                </button>
+            </div>
+
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon" style="background: #d4af37;"><i class="fas fa-coins"></i></div>
+                    <div class="kpi-info">
+                        <h3>Faturamento Total</h3>
+                        <p id="kpi-revenue">R$ 0,00</p>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon" style="background: #0284C7;"><i class="fas fa-weight-hanging"></i></div>
+                    <div class="kpi-info">
+                        <h3>Peso Total</h3>
+                        <p id="kpi-weight">0 kg</p>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon" style="background: #28a745;"><i class="fas fa-box-open"></i></div>
+                    <div class="kpi-info">
+                        <h3>Encomendas</h3>
+                        <p id="kpi-orders">0</p>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon" style="background: #17a2b8;"><i class="fas fa-users"></i></div>
+                    <div class="kpi-info">
+                        <h3>Clientes Ativos</h3>
+                        <p id="kpi-clients">0</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="charts-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%;">
+                <div class="chart-container">
+                    <h3>📈 Movimentação Financeira (Últimos 6 Meses)</h3>
+                    <canvas id="revenueChart"></canvas>
+                </div>
+                <div class="chart-container">
+                    <h3>📦 Status das Encomendas</h3>
+                    <div style="height: 250px; display: flex; justify-content: center;">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="orders-view">
+    <div class="card">
+        
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 15px; margin-bottom: 15px;">
+            <h3 style="margin: 0;">Gestão de Encomendas</h3>
+            
+            <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap; width: 100%; justify-content: flex-end;">
+                <label style="cursor: pointer; color: #555; font-size: 14px; margin-bottom: 15px; display: inline-block;">
+    <input type="checkbox" id="toggle-orders" onclick="loadOrders()"> 
+    👀 Mostrar encomendas já entregues
+</label>
+                <div id="bulk-action-container" style="display: none; background: #fff3cd; padding: 8px 10px; border-radius: 6px; border: 1px solid #ffe69c; gap: 10px; align-items: center; flex-wrap: wrap; width: 100%; justify-content: space-between;">
+                    <span style="font-size: 13px; font-weight: bold; color: #664d03; white-space: nowrap;">
+                        <i class="fas fa-check-square"></i> <span id="bulk-count">0</span> selecionados
+                    </span>
+                    <div style="display:flex; gap: 5px; flex-grow: 1;">
+                        <select id="bulk-status-select" style="padding: 6px; border-radius: 4px; border: 1px solid #ccc; font-size: 13px; flex-grow: 1; min-width: 140px;">
+    <option value="">Alterar status para...</option>
+    <option value="Recebido na Agência">Recebido na Agência 📦</option>
+    <option value="Em Trânsito Fortaleza">Em Transito Fortaleza 🛫</option>
+    <option value="Em Trânsito Lisboa">Em Transito Lisboa 🛬</option>
+    <option value="Chegou a Bissau">Chegou a Bissau 📍</option>
+    <option value="Entregue">Entregue ✅</option>
+      </select>
+            <button onclick="applyBulkStatus()" style="background: #0d6efd; color: white; border: none; padding: 6px 15px; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: bold;">
+                            Aplicar
+                        </button>
+                    </div>
+                </div>
+
+                <button class="btn" onclick="alternarSelecaoEncomendas()" style="background-color: #3b82f6; color: white; font-weight: bold; flex-grow: 1; text-align: center; justify-content: center; min-width: 150px; border: none;">
+                    <i class="fas fa-check-square"></i> Selecionar Todas
+                </button>
+                     <button class="btn" onclick="apagarEncomendasSelecionadas()" style="background-color: #ef4444; color: white; font-weight: bold; flex-grow: 1; text-align: center; justify-content: center; min-width: 150px; border: none;">
+                    <i class="fas fa-trash-alt"></i> Apagar Selecionadas
+                </button>
+                <button class="btn" onclick="exportOrdersToExcel()" style="background-color: #217346; color: white; flex-grow: 1; text-align: center; justify-content: center; min-width: 140px;">
+                    <i class="fas fa-file-excel"></i> Baixar Excel
+                </button>
+
+                <button class="btn btn-accent" onclick="prepareNewOrder()" style="flex-grow: 1; text-align: center; justify-content: center; min-width: 160px;">
+                    <i class="fas fa-plus"></i> Nova Encomenda
+                </button>
+            </div>
+        </div>
+
+        <div style="margin: 15px 0; display: flex; gap: 10px;">
+            <select id="filter-envio" onchange="renderizarTabelaEncomendas()" style="padding: 10px; border-radius: 4px; border: 1px solid #ddd; font-size: 14px; min-width: 150px; background-color: #f8f9fa; font-weight: bold;">
+                <option value="Todos">📦 Todos os Envios</option>
+                </select>
+
+            <div style="position: relative; flex-grow: 1;">
+                <i class="fas fa-search" style="position: absolute; left: 12px; top: 12px; color: #888;"></i>
+                <input type="text" id="search-orders" onkeyup="searchTable('search-orders', 'orders-list')" 
+                       placeholder="Buscar por código, cliente ou status..." 
+                       style="width: 100%; padding: 10px 10px 10px 35px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px;">
+            </div>
+        </div>
+
+        <div style="overflow-x: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width: 40px; text-align: center;">
+                            <input type="checkbox" id="selectAllOrders" onclick="toggleAllOrderCheckboxes(this)">
+                        </th>
+                        <th>Código</th>
+                        <th>Cliente</th>
+                        <th>Descrição</th>
+                        <th>Peso</th>
+                        <th>Valor</th>
+                        <th>Status</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="orders-list"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="modal-order" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modal-order-title">📦 Nova Encomenda</h3>
+                <button class="btn-close" onclick="closeModal('modal-order')">&times;</button>
+            </div>
+            
+            <form id="new-order-form" onsubmit="handleOrderSubmit(event)">
+                <input type="hidden" id="editing-order-id">
+               <div class="form-group">
+                    <label>Lote / Qual Envio?</label>
+                    <input type="text" id="order-lote" class="form-control" list="lista-lotes" placeholder="Ex: 1º Envio, 5º Envio, Navio..." required style="font-weight: bold; color: #0284C7;">
+                    <datalist id="lista-lotes">
+                        <option value="1º Envio">
+                        <option value="2º Envio">
+                        <option value="3º Envio">
+                        <option value="Sem Lote">
+                    </datalist>
+                </div>
+                <div class="form-group">
+                    <label>Cliente</label>
+                    <input type="text" id="order-client-search" class="form-control" placeholder="🔍 Digite para buscar cliente..." onkeyup="filtrarClientesDropdown()" style="margin-bottom: 8px;">
+                    
+                    <select id="order-client-select" class="form-control" required></select>
+                </div>
+                <div class="form-group">
+                    <label>Código</label>
+                    <input type="text" id="order-code" class="form-control" placeholder="Ex: ENC-1234" required>
+                </div>
+                <div class="form-group">
+                    <label>Descrição</label>
+                    <input type="text" id="order-desc" class="form-control" placeholder="Ex: Roupas">
+                </div>
+                <div class="form-group">
+                    <label>Peso (Kg)</label>
+                    <input type="number" id="order-weight" class="form-control" step="0.01" required>
+                </div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select id="order-status" class="form-control">
+                        <option value="Processando">Processando</option>
+                        <option value="Pendente Pagamento">Pendente Pagamento</option>
+                        <option value="Pago">Pago</option>
+                        <option value="Enviado">Enviado</option>
+                        <option value="Entregue">Entregue</option>
+                    </select>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn" onclick="closeModal('modal-order')" style="background:#ccc; width:auto;">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" style="width:auto;">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</section>
+
+<section id="delivery-view" class="hidden">
+    <div class="header-flex" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2>🚚 Central de Entrega de Cargas</h2>
+    </div>
+
+    <label style="cursor: pointer; color: #555; font-size: 14px; margin-bottom: 15px; display: inline-block;">
+        <input type="checkbox" id="toggle-deliveries" onclick="loadDeliveryList()"> 
+        👀 Mostrar encomendas já entregues
+    </label>
+
+    <div class="card">
+        <div style="margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+            <select id="delivery-lot-filter" onchange="loadDeliveryList()" class="form-control" style="flex: 1; min-width: 200px; padding: 12px; border: 2px solid #0284C7; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; color: #0284C7;">
+                <option value="">📦 Todos os Envios/Lotes</option>
+            </select>
+
+            <div style="position: relative; flex: 2; min-width: 250px;">
+                <i class="fas fa-search" style="position: absolute; left: 12px; top: 16px; color: #888;"></i>
+                <input type="text" id="search-delivery" onkeyup="searchTable('search-delivery', 'delivery-list')" 
+                       placeholder="Digite o código ou cliente..." 
+                       style="width: 100%; height: 100%; padding: 12px 12px 12px 40px; border: 2px solid #0284C7; border-radius: 8px; font-size: 16px;">
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr style="background: #f8f9fa;">
+                        <th>Código</th>
+                        <th>Cliente</th>
+                        <th>Volumes</th>
+                        <th>Status Atual</th>
+                        <th style="text-align: center;">Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="delivery-list">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="delivery-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; justify-content:center; align-items:center;">
+        <div style="background:white; padding:20px; border-radius:10px; width:90%; max-width:400px; text-align:center;">
+            <h3 style="margin-top:0;">📸 Tirar Comprovante</h3>
+            <p style="font-size:14px; color:#666;">Tire uma foto do recibo assinado ou da caixa no local.</p>
+            
+            <input type="file" accept="image/*" capture="environment" id="camera-input" style="display:none;" onchange="previewDeliveryImage(event)">
+            
+            <button onclick="document.getElementById('camera-input').click()" style="background:#0284C7; color:white; border:none; padding:12px 20px; border-radius:5px; width:100%; font-size:16px; margin-bottom:15px; cursor:pointer;">
+                <i class="fas fa-camera"></i> Abrir Câmera
+            </button>
+
+            <div id="preview-container" style="display:none; margin-bottom:15px;">
+                <img id="image-preview" src="" style="width:100%; max-height:200px; object-fit:cover; border-radius:5px; border:1px solid #ddd;">
+                <button onclick="discardDeliveryImage()" style="margin-top:10px; background:#dc3545; color:white; border:none; padding:10px; border-radius:5px; width:100%; cursor:pointer; font-weight:bold;">
+                    <i class="fas fa-trash"></i> Descartar Foto
+                </button>
+            </div>
+
+            <div style="display:flex; gap:10px;">
+                <button onclick="closeDeliveryModal()" style="flex:1; background:#ccc; border:none; padding:10px; border-radius:5px; cursor:pointer;">Cancelar</button>
+                <button id="btn-submit-delivery" onclick="submitDelivery()" style="flex:1; background:#27ae60; color:white; border:none; padding:10px; border-radius:5px; cursor:pointer;" disabled>Confirmar Entrega</button>
+            </div>
+        </div>
+    </div>
+</section> 
+       <section id="clients-view" class="hidden">
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
+            <h3 style="margin:0;">Base de Clientes</h3>
+            <button onclick="openModal('modal-new-client-admin')" class="btn btn-primary" style="display: flex; align-items: center; gap: 5px;">
+                <i class="fas fa-user-plus"></i> Novo Cliente
+            </button>
+        </div>
+        <div style="margin-bottom: 15px; position: relative;">
+            <i class="fas fa-search" style="position: absolute; left: 10px; top: 10px; color: #888;"></i>
+            <input type="text" id="search-client-admin" onkeyup="searchTable('search-client-admin', 'clients-list')" 
+                   placeholder="Buscar cliente por Nome, Email ou Documento..." 
+                   style="width: 100%; padding: 8px 10px 8px 35px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;">
+        </div>
+
+        <div style="overflow-x:auto;">
+            <table class="data-table">
+                <thead>
+    <tr>
+        <th>Foto</th>
+        <th>Nome</th>
+        <th>Email</th>
+        <th>Telefone</th>
+        <th>País</th>
+        <th>Data de Cadastro</th> <th>Status</th>
+        <th>Ações</th>
+    </tr>
+</thead>
+                <tbody id="clients-list"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="modal-new-client-admin" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <h3>👤 Cadastrar Novo Cliente</h3>
+                <button class="btn-close" onclick="closeModal('modal-new-client-admin')">&times;</button>
+            </div>
+            
+            <form id="admin-register-client-form" onsubmit="adminRegisterClient(event)">
+                <div class="form-group">
+                    <label>País de Origem do Documento</label>
+                    <select id="admin-reg-country" class="form-control" onchange="updateAdminMasks()" required>
+                        <option value="" disabled selected>Selecione um país...</option>
+                        <option value="GW">Guiné-Bissau</option>
+                        <option value="BR">Brasil</option>
+                        <option value="PT">Portugal</option>
+                        <option value="SN">Senegal</option>
+                        <option value="MA">Marrocos</option>
+                        <option value="US">Estados Unidos</option>
+                        <option value="FR">França</option>
+                        <option value="ES">Espanha</option>
+                        <option value="UK">Inglaterra</option>
+                        <option value="BE">Bélgica</option>
+                        <option value="CV">Cabo Verde</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Nome Completo</label>
+                    <input type="text" id="admin-reg-name" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label>E-mail (Login)</label>
+                    <input type="email" id="admin-reg-email" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label>Telefone / WhatsApp</label>
+                    <input type="text" id="admin-reg-phone" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label>Documento (ID/CPF/NIF)</label>
+                    <input type="text" id="admin-reg-doc" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label>Senha Inicial para o Cliente</label>
+                    <input type="text" id="admin-reg-pass" class="form-control" placeholder="Mínimo 6 caracteres" required minlength="6">
+                    <small style="color:#666; display:block; margin-top:3px;">O cliente poderá alterar essa senha depois.</small>
+                </div>
+
+                <div class="modal-actions" style="margin-top: 20px;">
+                    <button type="button" class="btn" onclick="closeModal('modal-new-client-admin')" style="background:#ccc;">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" id="btn-admin-save-client">Salvar Cliente</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</section>
+
+     <section id="logs-view" class="hidden">
+    <h2>🛡️ Monitoramento de Segurança</h2>
+    <p>Veja quem acessou o sistema, tentativas de invasão e dispositivos usados.</p>
+
+    <div class="table-container" style="margin-top: 20px; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.1);">
+        <button onclick="loadAccessLogs()" class="btn" style="background: #6c757d; color: white; margin-bottom: 15px;">
+            <i class="fas fa-sync-alt"></i> Atualizar Lista
+        </button>
+
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background: #f4f4f4; text-align: left;">
+                    <th style="padding: 10px;">Data/Hora</th>
+                    <th style="padding: 10px;">Quem (Input)</th>
+                    <th style="padding: 10px;">Status</th>
+                    <th style="padding: 10px;">Dispositivo</th>
+                    <th style="padding: 10px;">IP</th>
+                    <th style="padding: 10px;">Detalhe</th>
+                </tr>
+            </thead>
+            <tbody id="logs-table-body">
+                </tbody>
+        </table>
+    </div>
+</section>
+        <section id="box-view" class="hidden">
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
+            <h3 style="margin:0;">Gestão de Box</h3>
+            
+            <label style="cursor: pointer; color: #555; font-size: 14px; display: flex; align-items: center; margin: 0;">
+                <input type="checkbox" id="toggle-boxes" onclick="loadBoxes()" style="margin-right: 8px;"> 
+                👀 Mostrar boxes já enviadas/entregues
+            </label>
+
+            <select id="filter-box-lote" onchange="loadBoxes()" style="padding: 10px; border-radius: 4px; border: 1px solid #ddd; font-size: 14px; min-width: 150px; background-color: #f8f9fa; font-weight: bold;">
+                <option value="Todos">📦 Todos os Envios</option>
+            </select>
+                
+            <div style="display:flex; gap: 10px;">
+                <button onclick="exportBoxPDF()" class="btn" style="background:#dc3545; color:white; border:none; display: flex; align-items: center; gap: 5px;">
+                    <i class="fas fa-file-pdf"></i>Baixar PDF
+                </button>
+                <button onclick="exportBoxExcel()" class="btn" style="background:#28a745; color:white; border:none; display: flex; align-items: center; gap: 5px;">
+                    <i class="fas fa-file-excel"></i>Baixar Excel
+                </button>
+                <button onclick="openModal('modal-box')" class="btn btn-primary" style="display: flex; align-items: center; gap: 5px;">
+                    <i class="fas fa-box-open"></i>Criar Novo Box
+                </button>
+            </div>
+        </div>
+
+        <div id="box-summary-container" style="display: flex; gap: 15px; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 20px; padding-bottom: 10px; scrollbar-width: thin;">
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table" id="box-table">
+                <thead>
+                    <tr>
+                        <th>Box</th>
+                        <th>Cliente</th>
+                        <th>Ref. Pedido</th>
+                        <th>Peso</th>
+                        <th>Total (Frete + NF)</th>
+                        <th>Produtos</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="box-table-body">
+                    <tr>
+                        <td colspan="7" style="text-align: center;">Carregando caixas...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        </div>
+        
+    <div id="modal-box" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>📦 Criar Novo Box</h3>
+                <button class="btn-close" onclick="closeModal('modal-box')">&times;</button>
+            </div>
+            <form id="new-box-form" onsubmit="createBox(event)">
+                <div class="form-group">
+                    <label>Cliente</label>
+                    <input type="text" id="box-client-search" class="form-control" placeholder="🔍 Digite para buscar cliente..." onkeyup="filtrarClientesBoxDropdown()" style="margin-bottom: 8px;">
+                    <select id="box-client-select" class="form-control" required onchange="loadClientOrdersInBox(this.value)"></select>
+                </div>
+                <div class="form-group">
+                    <label>Vincular Encomenda</label>
+                    <select id="box-order-select" class="form-control" disabled onchange="autoFillBoxData(this)">
+                        <option value="">Selecione o Cliente Primeiro...</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Número Box</label>
+                    <input type="text" id="box-code" class="form-control" required placeholder="Ex: BOX-001">
+                </div>
+                <div class="form-group">
+                    <label>Lote / Qual Envio?</label>
+                    <input type="text" id="box-lote" class="form-control" list="lista-lotes-box" placeholder="Ex: 1º Envio, 5º Envio, Navio..." required style="font-weight: bold; color: #0284C7;">
+                    <datalist id="lista-lotes-box">
+                        <option value="1º Envio">
+                        <option value="2º Envio">
+                        <option value="3º Envio">
+                        <option value="Sem Lote">
+                    </datalist>
+                </div>
+                <div class="form-group">
+                    <label>Produtos</label>
+                    <textarea id="box-products" class="form-control" rows="3"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Valor (opcional)</label>
+                    <input type="number" id="box-amount" class="form-control" step="0.01">
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn" onclick="closeModal('modal-box')" style="background:#ccc; width:auto;">Cancelar</button>
+                    <button type="submit" class="btn btn-primary" style="width:auto;">Criar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</section>
+<section id="manifest-view" class="hidden">
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
+            
+            <div style="display:flex; align-items:center; gap: 15px; flex-wrap: wrap;">
+                <h3 style="margin:0;">📋 Lista de Embarque</h3>
+                <select id="manifest-lote-filter" onchange="loadManifest()" style="padding: 8px; border-radius: 5px; border: 1px solid #ccc; font-weight: bold; color: #0284C7; background: #fff; cursor: pointer;">
+                    <option value="Todos">📦 Todos os Envios</option>
+                </select>
+            </div>
+            
+            <div style="display:flex; gap: 10px;">
+                <button onclick="printManifestPDF()" class="btn" style="background:#dc3545; color:white; border:none; display: flex; align-items: center; gap: 5px; font-weight: bold;">
+                    <i class="fas fa-file-pdf"></i> Baixar PDF
+                </button>
+                <button onclick="exportManifestExcel()" class="btn" style="background:#0cb634; color:white; border:none; display: flex; align-items: center; gap: 5px; font-weight: bold;">
+                    <i class="fas fa-file-excel"></i> Baixar Excel
+                </button>
+            </div>
+        </div>
+        
+        <p style="font-size: 13px; color: #666; margin-bottom: 15px;">
+            Esta lista soma automaticamente as quantidades de produtos de todas as caixas e encomendas ativas. 
+            <em>Dica: Selecione o envio no botão acima para ver apenas os itens daquele lote.</em>
+        </p>
+
+        <div id="print-manifest-area" style="overflow-x:auto;">
+            <table class="data-table" id="manifest-table">
+                <thead>
+                    <tr style="background-color: #0284C7; color: white;">
+                        <th style="width: 100px; text-align: center;">Quantidade</th>
+                        <th>Descrição do Item</th>
+                    </tr>
+                </thead>
+                <tbody id="manifest-list">
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div style="margin-bottom: 15px;">
+    <label style="display: block; font-size: 13px; font-weight: bold; color: #475569; margin-bottom: 5px;">
+        <i class="fas fa-video" style="color: #ea580c;"></i> Link do Mini-Vídeo (Opcional)
+    </label>
+    <input type="text" id="product-video-url" placeholder="Ex: https://meuservidor.com/video.mp4" style="width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px;">
+    <p style="font-size: 11px; color: #94a3b8; margin-top: 5px;">Cole um link direto para o vídeo (formato .mp4).</p>
+</div>
+</section>
+        <section id="billing-view" class="hidden">
+    <div class="card" id="admin-billing-panel" style="background: #e8f0fe; border-left: 5px solid #0284C7;">
+        <h3><i class="fas fa-file-invoice-dollar"></i> Gerar Nova Cobrança</h3>
+        <p style="font-size:13px; color:#666; margin-bottom:15px;">Selecione um cliente e um box para gerar o QR Code Pix e link de pagamento.</p>
+        
+        <form onsubmit="verificarConflitoDeValor(event)" style="display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end;">
+            <div class="form-group" style="flex: 1 1 250px; min-width: 250px;">
+                <label>1. Selecione o Cliente</label>
+                <input type="text" id="bill-client-search" class="form-control" placeholder="🔍 Digite para buscar cliente..." onkeyup="filtrarClientesFinanceiroDropdown()" style="margin-bottom: 8px;">
+                <select id="bill-client-select" class="form-control" onchange="loadClientBoxesForBilling(this.value)" required>
+                    <option value="">Carregando...</option>
+                </select>
+            </div>
+            
+            <div class="form-group" style="flex: 1 1 200px; min-width: 200px;">
+                <label>2. Selecione o Box</label>
+                <select id="bill-box-select" class="form-control" onchange="calculateBillAmount(this)" required disabled>
+                    <option value="">Selecione Cliente...</option>
+                </select>
+            </div>
+            
+            <div class="form-group" style="flex: 1 1 150px; min-width: 150px;">
+                <label>Frete</label>
+                <input type="number" id="bill-freight-amount" class="form-control" step="0.01" readonly style="background: #f8f9fa;">
+            </div>
+            
+            <div class="form-group" style="flex: 1 1 150px; min-width: 150px;">
+                <label>Nota Fiscal</label>
+                <input type="number" id="bill-nf-amount" class="form-control" step="0.01" value="0.00" oninput="updateTotalAmount()" required>
+            </div>
+            
+            <div class="form-group" style="flex: 1 1 150px; min-width: 150px;">
+                <label style="font-weight: bold; color: #d32f2f;">Valor Total </label>
+                <input type="number" id="bill-amount" class="form-control" step="0.01" readonly style="font-weight: bold; color: #d32f2f;">
+            </div>
+            
+            <div style="flex: 1 1 100%; margin-top: 5px;">
+                <button type="submit" class="btn btn-primary" style="width: 100%; height: 45px; font-weight:bold; font-size: 16px;">
+                    <i class="fas fa-qrcode"></i> Gerar Fatura
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card" style="margin-top: 20px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px;">
+        <h3 style="margin: 0;">Status de Pagamentos</h3>
+        
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; width: 100%;">
+            
+            <select id="invoice-lot-filter" onchange="loadInvoices()" class="form-control" style="flex: 1; min-width: 180px; padding: 8px 12px; border-radius: 5px; border: 1px solid #ccc; font-weight: bold; cursor: pointer; background-color: #fff;">
+                <option value="">📦 Todos os Envios/Lotes</option>
+            </select>
+
+            <input type="text" id="search-invoices" placeholder="🔍 Buscar cliente, ref ou box..." onkeyup="filterInvoices()" style="flex: 2; min-width: 200px; padding: 8px 12px; border-radius: 5px; border: 1px solid #ccc; outline: none;">
+            
+            <button onclick="loadInvoices()" class="btn-secondary" style="flex-shrink: 0; margin: 0; white-space: nowrap;">🔄 Atualizar</button>
+            <button onclick="downloadInvoicesPDF()" class="btn-primary" style="background-color: #d32f2f; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; flex-shrink: 0; white-space: nowrap;">📄 Baixar PDF</button>
+            
+            <button onclick="alternarSelecaoFaturas()" class="btn" style="background-color: #3b82f6; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; white-space: nowrap;">
+                <i class="fas fa-check-square"></i> Selecionar Todas
+            </button>
+            <button onclick="apagarFaturasSelecionadas()" class="btn" style="background-color: #ef4444; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; font-weight: bold; white-space: nowrap;">
+                <i class="fas fa-trash-alt"></i> Apagar Selecionadas
+            </button>
+        </div>
+    </div>
+
+    <div style="margin-top: 20px; background: rgba(0, 0, 255, 0.05); padding: 15px; border-radius: 10px; border-left: 5px solid blue;">
+        <h4 style="color: blue; margin-top: 0; margin-bottom: 10px;"><i class="fas fa-eye"></i> 👀 Em Análise (Aguardando sua conferência)</h4>
+        <table class="data-table" style="width: 100%;">
+            <thead>
+                <tr>
+                    <th style="width: 40px;"><input type="checkbox" onclick="alternarSelecaoFaturas(this)"></th>
+                    <th>Ref. Encomenda</th> <th>Cliente</th> <th>Box Ref</th> <th>Valor</th> <th>Status</th> <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody id="invoices-review-list"></tbody>
+        </table>
+    </div>
+
+    <div style="margin-top: 20px; background: rgba(255, 165, 0, 0.05); padding: 15px; border-radius: 10px; border-left: 5px solid orange;">
+        <h4 style="color: orange; margin-top: 0; margin-bottom: 10px;"><i class="fas fa-hourglass-half"></i> ⏳ Pendentes (Não Pagos)</h4>
+        <table class="data-table" style="width: 100%;">
+            <thead>
+                <tr>
+                    <th style="width: 40px;"><input type="checkbox" onclick="alternarSelecaoFaturas(this)"></th>
+                    <th>Ref. Encomenda</th> <th>Cliente</th> <th>Box Ref</th> <th>Valor</th> <th>Status</th> <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody id="invoices-pending-list"></tbody>
+        </table>
+    </div>
+
+    <div style="margin-top: 20px; background: rgba(0, 128, 0, 0.05); padding: 15px; border-radius: 10px; border-left: 5px solid green;">
+        <h4 style="color: green; margin-top: 0; margin-bottom: 10px;"><i class="fas fa-check-circle"></i> ✅ Pagos (Finalizados)</h4>
+        <table class="data-table" style="width: 100%;">
+            <thead>
+                <tr>
+                    <th style="width: 40px;"><input type="checkbox" onclick="alternarSelecaoFaturas(this)"></th>
+                    <th>Ref. Encomenda</th> <th>Cliente</th> <th>Box Ref</th> <th>Valor</th> <th>Data</th> <th>Status</th> <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody id="invoices-paid-list"></tbody>
+        </table>
+    </div>
+</div>
+</section>
+
+        <section id="expenses-view" class="hidden">
+            <div class="kpi-grid" style="margin-bottom: 30px;">
+                <div class="kpi-card" style="border-left-color: #28a745;">
+                    <div class="kpi-info">
+                        <h3>Entradas (Faturamento)</h3>
+                        <p id="fin-revenue" style="color: #28a745;">R$ 0,00</p>
+                    </div>
+                </div>
+                <div class="kpi-card" style="border-left-color: #dc3545;">
+                    <div class="kpi-info">
+                        <h3>Saídas (Despesas)</h3>
+                        <p id="fin-expenses" style="color: #dc3545;">R$ 0,00</p>
+                    </div>
+                </div>
+                <div class="kpi-card" style="border-left-color: #0284C7;">
+                    <div class="kpi-info">
+                        <h3>Lucro Líquido</h3>
+                        <p id="fin-profit" style="color: #0284C7;">R$ 0,00</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>Cadastrar Nova Despesa</h3>
+                <form onsubmit="addExpense(event)" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end;">
+                    <div class="form-group">
+                        <label>Descrição</label>
+                        <input type="text" id="exp-desc" class="form-control" placeholder="Ex: Aluguel Galpão" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Categoria</label>
+                        <select id="exp-cat" class="form-control">
+                            <option value="Operacional">Operacional</option>
+                            <option value="Frete">Frete Aéreo/Marítimo</option>
+                            <option value="Salário">Salário/Pessoal</option>
+                            <option value="Outros">Outros</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Valor (R$)</label>
+                        <input type="number" id="exp-amount" class="form-control" step="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Data</label>
+                        <input type="date" id="exp-date" class="form-control" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="background: #dc3545; height: 45px; margin-bottom: 2px;">
+                        <i class="fas fa-minus-circle"></i> Registrar Saída
+                    </button>
+                </form>
+            </div>
+
+            <div class="card" style="margin-top: 20px;">
+                <h3>Histórico de Gastos</h3>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Descrição</th>
+                            <th>Categoria</th>
+                            <th>Valor</th>
+                            <th>Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="expenses-list"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="logs-view" class="hidden">
+            <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <h3>🛡️ Auditoria e Segurança</h3>
+                    <button onclick="loadSystemLogs()" class="btn-secondary" style="font-size: 12px;">🔄 Atualizar</button>
+                </div>
+                <p style="color:#666; font-size:13px; margin-bottom:15px;">Monitoramento de ações sensíveis no sistema (Últimos 100 registros).</p>
+                
+                <div style="overflow-x:auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Data/Hora</th>
+                                <th>Usuário</th>
+                                <th>Ação</th>
+                                <th>Detalhes</th>
+                                <th>IP</th>
+                            </tr>
+                        </thead>
+                        <tbody id="logs-list"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="shipments-view" class="hidden">
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 20px;">
+                
+                <div>
+                    <div class="card">
+                        <h3>✈️ Gerenciar Embarques</h3>
+                        <form onsubmit="createShipment(event)" style="display: flex; gap: 10px; margin-bottom: 20px; align-items: flex-end;">
+                            <div class="form-group">
+                                <label>Código do Lote</label>
+                                <input type="text" id="ship-code" class="form-control" placeholder="Ex: LOTE-500" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Tipo</label>
+                                <select id="ship-type" class="form-control">
+                                    <option value="Aéreo">Aéreo</option>
+                                    <option value="Marítimo">Marítimo</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label>Data Saída</label>
+                                <input type="date" id="ship-date" class="form-control" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary" style="height: 45px; margin-bottom: 2px;">Criar</button>
+                        </form>
+
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Lote</th>
+                                    <th>Tipo</th>
+                                    <th>Saída</th>
+                                    <th>Qtd. Caixas</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="shipments-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card" style="background: #fff3cd; border: 1px solid #ffeeba;">
+                    <h3>📦 Caixas Pendentes</h3>
+                    <p style="font-size: 12px; margin-bottom: 10px;">Selecione um lote abaixo e clique na caixa para adicionar.</p>
+                    
+                    <div class="form-group">
+                        <label>Selecionar Lote de Destino:</label>
+                        <select id="target-shipment" class="form-control" style="background: white;">
+                            <option value="">-- Escolha um Lote --</option>
+                        </select>
+                    </div>
+
+                    <div style="max-height: 400px; overflow-y: auto; margin-top: 10px;">
+                        <ul id="pending-boxes-list" style="list-style: none; padding: 0;">
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="labels-view" class="hidden">
+    <div class="header-flex" style="flex-wrap: wrap; gap: 10px;">
+        <h2 style="margin: 0;">🏷️ Gerador de Etiquetas</h2>
+        
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; width: 100%;">
+            <button onclick="alternarSelecaoTodas()" class="btn" style="background: #3b82f6; color: white; font-weight: bold; border: none; flex-grow: 1;">
+                <i class="fas fa-check-square"></i> Selecionar Todas
+            </button>
+
+            <button onclick="printSelectedLabels()" class="btn btn-primary" style="background: #d4af37; color: #000; font-weight: bold; border: none; flex-grow: 1;">
+                <i class="fas fa-print"></i> Imprimir
+            </button>
+            
+            <button onclick="apagarEtiquetasSelecionadas()" class="btn" style="background: #ef4444; color: white; font-weight: bold; border: none; flex-grow: 1;">
+                <i class="fas fa-trash-alt"></i> Apagar
+            </button>
+        </div>
+    </div>
+
+            <div class="card" style="margin-bottom: 20px; display: flex; gap: 10px; flex-wrap: wrap;">
+                <select id="label-lot-filter" onchange="loadLabels()" class="form-control" style="flex: 1; min-width: 200px; font-weight: bold; cursor: pointer;">
+                    <option value="">📦 Todos os Envios/Lotes</option>
+                </select>
+
+                <input type="text" id="label-search" onkeyup="filterLabels()" placeholder="Pesquisar por cliente ou código..." class="form-control" style="flex: 2; min-width: 200px;">
+            </div>
+
+            <div class="card">
+                <div style="overflow-x:auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 50px;"><input type="checkbox" onclick="toggleAllLabels(this)"></th>
+                                <th>Data</th>
+                                <th>Código</th>
+                                <th>Cliente</th>
+                                <th>Descrição</th>
+                                <th>Peso</th>
+                            </tr>
+                        </thead>
+                        <tbody id="labels-list"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="price-section" class="hidden">
+            <div class="card">
+                <h3>💰 Definição de Preço por Kg</h3>
+                <p>Defina o valor base cobrado por cada Quilograma para o cálculo automático.</p>
+                <div class="form-group">
+                    <label>Preço por Kg (R$):</label>
+                    <input type="number" id="price-input" class="form-control" step="0.01" placeholder="Ex: 5.50">
+                </div>
+                <button onclick="savePrice()" class="btn btn-primary" style="width:auto;">Salvar Novo Preço</button>
+            </div>
+        </section>
+
+        <section id="videos-section" class="hidden">
+    <div class="card">
+        <h3>🎥 Nova Gravação</h3>
+        
+        <div class="form-group">
+            <label>🔍 Buscar Encomenda/Cliente:</label>
+            <input type="text" id="video-client-search" class="form-control" placeholder="Digite nome, ref ou box..." onkeyup="filterVideoClients()" style="margin-bottom: 10px; border: 1px solid #0284C7; border-radius: 5px;">
+        </div>
+
+        <div class="form-group">
+            <label>1. Selecione a Encomenda para vincular:</label>
+            <select id="video-client-select" class="form-control" onchange="checkVideoPermission()">
+                <option value="">Carregando lista...</option>
+            </select>
+        </div>
+
+        <div id="video-order-info" style="margin-bottom: 20px; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+            <small>Resumo: <span id="info-desc" style="font-weight:bold;">-</span></small>
+        </div>
+
+        <button id="btn-open-fullscreen" onclick="openFullscreenCamera()" class="btn-primary" style="width: 100%; padding: 15px; font-size: 18px; background: #2c3e50;" disabled>
+            <i class="fas fa-camera"></i> ABRIR CÂMERA
+        </button>
+    </div>
+
+            <div id="fullscreen-camera-overlay" class="hidden">
+                
+                <button onclick="closeFullscreenCamera()" style="position: absolute; top: 20px; right: 20px; z-index: 10001; background: none; border: none; color: white; font-size: 30px;">&times;</button>
+                
+                <video id="camera-feed" autoplay playsinline muted></video>
+                <video id="video-preview" controls style="display: none;"></video>
+
+                <div class="camera-floating-controls">
+                    
+                    <div id="record-ui">
+                        <p id="recording-timer" class="hidden">00:00</p>
+                        
+                        <div style="display: flex; align-items: center; gap: 30px;">
+                            <button onclick="switchCamera()" class="btn-icon">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+
+                            <button id="btn-start-rec" onclick="startRecording()" class="btn-record-circle"></button>
+                            
+                            <button id="btn-stop-rec" onclick="stopRecording()" class="btn-stop-square hidden"></button>
+                            
+                            <div style="width: 40px;"></div> 
+                        </div>
+                    </div>
+
+                    <div id="upload-ui" class="hidden" style="width: 100%; padding: 20px;">
+                        <div style="display: flex; gap: 10px; justify-content: center;">
+                            <button onclick="retakeVideo()" class="btn-secondary" style="background: white; color: black; border: none;">Descartar</button>
+                            <button onclick="confirmUpload()" class="btn-primary" style="background: #28a745; border: none; flex: 1;">Enviar Vídeo 🚀</button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+            
+            <div class="card" style="margin-top: 20px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px;">
+        <h3 style="margin: 0;">Histórico de Vídeos Enviados</h3>
+        
+        <select id="video-lot-filter" onchange="loadAdminVideos()" class="form-control" style="flex: 1; min-width: 180px; padding: 8px 12px; border-radius: 5px; border: 1px solid #ccc; font-weight: bold; cursor: pointer; background-color: #fff;">
+            <option value="">📦 Todos os Envios/Lotes</option>
+        </select>
+
+        <input type="text" id="search-video-history" placeholder="🔍 Buscar ID, cliente ou data..." onkeyup="filterVideoHistory()" style="flex: 2; min-width: 200px; padding: 8px 12px; border-radius: 5px; border: 1px solid #ccc; outline: none;">
+    </div>
+<div style="margin-bottom: 15px;">
+    <button id="btn-bulk-delete" onclick="deleteSelectedVideos()" style="display: none; background-color: #dc3545; color: white; border: none; padding: 12px 20px; border-radius: 8px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 10px rgba(220,53,69,0.3); font-size: 14px; transition: 0.3s;">
+        <i class="fas fa-trash-alt"></i> Apagar <span id="count-selected">0</span> vídeos selecionados
+    </button>
+</div>
+
+<table class="data-table" style="width: 100%;">
+    <thead>
+        <tr>
+            <th style="width: 40px; text-align: center;">
+                <input type="checkbox" id="selectAllVideos" onclick="toggleSelectAllVideos(this)" style="transform: scale(1.3); cursor: pointer; accent-color: #dc3545;">
+            </th>
+            <th>ID</th>
+            <th>Cliente</th>
+            <th>Data</th>
+            <th>Ação</th>
+        </tr>
+    </thead>
+    <tbody id="admin-video-list"></tbody>
+</table>
+</div>
+        </section>
+
+        <section id="receipts-view" class="hidden">
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+            <h3><i class="fas fa-file-invoice"></i> Recibos e Comprovantes</h3>
+        </div>
+        <p style="color:#666; font-size:13px; margin-bottom:15px;">
+            Recibos gerados automaticamente a partir das Boxes cadastradas.
+        </p>
+
+        <div style="margin-bottom: 15px;">
+            <select id="receipts-lot-filter" onchange="loadReceipts()" class="form-control" style="width: 100%; max-width: 400px; padding: 10px; border: 2px solid #0284C7; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; color: #0284C7;">
+                <option value="">📦 Todos os Envios/Lotes</option>
+            </select>
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <div style="position: relative; width: 100%;">
+                <i class="fas fa-search" style="position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: #6c757d;"></i>
+                <input type="text" id="inputPesquisaRecibo" oninput="filtrarRecibos()" placeholder="Pesquisar número do Box, descrição ou lote..." 
+                       style="width: 100%; padding: 12px 12px 12px 40px; border-radius: 25px; border: 1px solid #e1e8ed; font-size: 14px; outline: none; box-shadow: 0 2px 5px rgba(0,0,0,0.05); box-sizing: border-box;">
+            </div>
+        </div>
+
+                <div style="overflow-x:auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>N° Box</th>
+                                <th id="rec-col-client">Cliente</th> 
+                                <th>Conteúdo</th>
+                                <th>Peso</th>
+                                <th>Valor</th>
+                                <th>Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody id="receipts-list"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+     
+        <section id="employees-view" class="hidden">
+            <div class="header-flex">
+                <h2>👷 Gestão de Funcionários</h2>
+            </div>
+
+            <div class="card">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Nome</th>
+                            <th>Email</th>
+                            <th>Status</th>
+                            <th>Ação</th>
+                        </tr>
+                    </thead>
+                    <tbody id="employees-list"></tbody>
+                </table>
+                <p style="margin-top: 15px; font-size: 12px; color: #666; text-align: center;">
+                    * Funcionários desativados perdem acesso imediato ao sistema.
+                </p>
+            </div>
+        </section>
+ <div id="broadcast-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>📢 Enviar Comunicado em Massa</h3>
+            <button class="btn-close" onclick="closeModal('broadcast-modal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            
+            <div id="qr-container" style="text-align: center; display: none; margin-bottom: 15px;">
+                <img id="zap-qr-img" style="width: 200px; border: 1px solid #ddd; border-radius: 8px;">
+                <p style="font-size: 12px; color: #666; margin-top: 5px;">Escaneie para conectar o WhatsApp</p>
+            </div>
+
+            <div class="form-group" style="display: flex; gap: 10px; margin-bottom: 15px; align-items: center;">
+                <button onclick="getZapQR()" class="btn btn-secondary" style="font-size: 12px; padding: 5px 10px;">🔗 Conectar WhatsApp</button>
+                <label style="display: flex; align-items: center; gap: 5px; cursor: pointer; font-size: 14px;">
+                    <input type="checkbox" id="check-send-zap"> Enviar também pelo Zap
+                </label>
+            </div>
+
+            <div class="form-group">
+                <label>Assunto (E-mail e Título Zap)</label>
+                <input type="text" id="broadcast-subject" class="form-control" placeholder="Ex: Aviso de Voo">
+            </div>
+            
+            <div class="form-group">
+                <label>Mensagem</label>
+                <textarea id="broadcast-message" class="form-control" rows="5" placeholder="Escreva o comunicado aqui..."></textarea>
+            </div>
+            
+            <button onclick="sendBroadcast()" class="btn btn-primary" style="width: 100%;">ENVIAR AGORA 🚀</button>
+        </div>
+    </div>
+</div>
+        <section id="history-view" class="hidden">
+            <div class="header-flex">
+                <h2>📜 Histórico Global de Envios</h2>
+                <input type="text" id="history-search" onkeyup="filterHistory()" placeholder="Filtrar por código ou nome..." class="form-control" style="max-width: 300px;"> 
+            </div>
+
+            <div class="card-table">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Data</th>
+                            <th>Código</th>
+                            <th id="hist-col-client">Cliente</th> 
+                            <th>Descrição</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-list"></tbody>
+                </table>
+            </div>
+        </section>
+        
+<div id="print-area" class="hidden-print-area"></div>
+
+    <div id="scanner-modal" class="modal-overlay hidden">
+        <div class="modal-content" style="max-width: 500px; text-align: center;">
+            <h3>📱 Leitor de Encomendas</h3>
+            <p>Aponte a câmera para o QR Code da etiqueta</p>
+            <div id="reader" style="width: 100%; border-radius: 8px; overflow: hidden;"></div>
+            <div class="modal-actions" style="justify-content: center; margin-top: 15px;">
+                <button class="btn btn-secondary" onclick="stopScanner()">Fechar Leitor</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="delivery-photo-modal" class="modal-overlay hidden">
+    <div class="modal-content" style="text-align:center; max-width: 400px;">
+        <h3>📸 Comprovante de Entrega</h3>
+        <p>Tire uma foto do pacote com o cliente.</p>
+        
+        <div style="position: relative; width: 100%; height: 250px; background: #000; margin-bottom: 15px; border-radius: 8px; overflow: hidden;">
+            <video id="delivery-video" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+            <canvas id="delivery-canvas" style="display:none;"></canvas>
+            <img id="delivery-preview" style="display:none; width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0;">
+        </div>
+
+        <div class="modal-actions" style="justify-content: center; gap: 10px;">
+            <button class="btn btn-secondary" onclick="DeliveryProof.close()">Cancelar</button>
+            <button id="btn-snap-photo" class="btn btn-primary" onclick="DeliveryProof.snap()">📷 Tirar Foto</button>
+            <button id="btn-confirm-delivery" class="btn btn-success hidden" onclick="DeliveryProof.confirm()">✅ Confirmar Entrega</button>
+        </div>
+    </div>
+</div>
+
+<div id="view-proof-modal" class="modal-overlay hidden" onclick="this.classList.add('hidden')">
+    <div class="modal-content" style="background: transparent; box-shadow: none; text-align: center;">
+        <img id="proof-image-full" src="" style="max-width: 100%; border-radius: 10px; border: 4px solid white;">
+        <br>
+        <button class="btn btn-secondary" style="margin-top: 10px;">Fechar</button>
+    </div>
+</div>
+<section id="finances-view" class="hidden">
+    <div class="header-flex" style="display: flex; justify-content: space-between; align-items: center;">
+        <h2>💰 Faturas Pagas e Pendentes</h2>
+        <label style="cursor: pointer; color: #555; font-size: 14px; margin-bottom: 15px; display: inline-block;">
+    <input type="checkbox" id="toggle-finances" onclick="loadFinances()"> 
+    👀 Mostrar faturas já pagas
+</label>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="exportFinancesPDF()" class="btn btn-primary" style="background: #e74c3c;"><i class="fas fa-file-pdf"></i> Baixar PDF</button>
+            <button onclick="exportFinancesExcel()" class="btn btn-primary" style="background: #27ae60;"><i class="fas fa-file-excel"></i> Abrir no Excel</button>
+        </div>
+    </div>
+    <<div class="card">
+                <div style="margin: 15px 0; display: flex; gap: 10px; flex-wrap: wrap;">
+                    <select id="finances-lot-filter" onchange="loadFinances()" class="form-control" style="flex: 1; min-width: 200px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; font-weight: bold; cursor: pointer; color: #0284C7;">
+                        <option value="">📦 Todos os Envios/Lotes</option>
+                    </select>
+
+                    <div style="position: relative; flex: 2; min-width: 250px;">
+                        <i class="fas fa-search" style="position: absolute; left: 10px; top: 10px; color: #888;"></i>
+                        <input type="text" id="search-finances" onkeyup="searchTable('search-finances', 'finances-list')" placeholder="Buscar faturas..." style="width: 100%; padding: 8px 10px 8px 35px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;">
+                    </div>
+                </div>
+
+        <div class="table-responsive">
+            <table class="data-table" id="finances-table">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Tipo</th>
+                        <th>Cliente</th>
+                        <th>Descrição</th>
+                        <th style="text-align: center;">Peso</th>
+                        <th style="text-align: center;">Volumes</th>
+                        <th style="text-align: center;">Status</th>
+                    </tr>
+                </thead>
+                <tbody id="finances-list"></tbody>
+            </table>
+        </div>
+</section>
+
+
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => { 
+            if(typeof initDashboard === 'function') initDashboard(); 
+            
+            // Inicia o carregamento dos clientes para a aba financeira
+            if(typeof loadClientsForBilling === 'function') {
+                loadClientsForBilling();
+                if(typeof loadDashboardStats === 'function') loadDashboardStats();
+            }
+        });
+        
+    </script>
+    <script>
+    function aplicarFiltroLimpeza() {
+        // IDs dos botões de 'olho' e as respetivas tabelas que eles limpam
+        const sessoes = [
+            { checkboxId: 'toggle-orders', tabelaId: 'orders-list' },
+            { checkboxId: 'toggle-boxes', tabelaId: 'box-table-body' },
+            { checkboxId: 'toggle-deliveries', tabelaId: 'delivery-list' }
+        ];
+
+        // PALAVRAS MÁGICAS: 
+        // Oculta tudo o que tiver esta palavra. 
+        // Se no futuro quiser ocultar também as que estão em viagem, 
+        // basta mudar para: ['entregue', 'enviado', 'em trânsito']
+        const palavrasParaOcultar = ['entregue'];
+
+        sessoes.forEach(sessao => {
+            const checkbox = document.getElementById(sessao.checkboxId);
+            const tabela = document.getElementById(sessao.tabelaId);
+            
+            if (checkbox && tabela) {
+                const mostrarTudo = checkbox.checked; // Verifica se o utilizador clicou no "👀"
+                const linhas = tabela.getElementsByTagName('tr');
+
+                for (let i = 0; i < linhas.length; i++) {
+                    // Pega em todo o texto da linha (Nome, Status, Código) e transforma em minúsculas
+                    const textoDaLinha = linhas[i].innerText.toLowerCase();
+                    
+                    // Verifica se a linha tem a palavra "entregue"
+                    const linhaFinalizada = palavrasParaOcultar.some(palavra => textoDaLinha.includes(palavra));
+                    
+                    // Se a encomenda está concluída e o botão de mostrar NÃO está marcado -> Esconde a linha!
+                    if (linhaFinalizada && !mostrarTudo) {
+                        linhas[i].style.display = 'none';
+                    } else {
+                        linhas[i].style.display = ''; // Mostra a linha normalmente
+                    }
+                }
+            }
+        });
+    }
+
+    // O VIGILANTE: Fica a monitorizar as tabelas. 
+    // Assim que o seu código antigo puxar os dados do servidor, ele aplica a limpeza na mesma hora!
+    window.addEventListener('load', () => {
+        const tabelasParaVigiar = ['orders-list', 'box-table-body', 'delivery-list'];
+        
+        tabelasParaVigiar.forEach(idTabela => {
+            const tabela = document.getElementById(idTabela);
+            if (tabela) {
+                const observer = new MutationObserver(() => {
+                    aplicarFiltroLimpeza();
+                });
+                observer.observe(tabela, { childList: true }); // Vigia qualquer nova linha adicionada
+            }
+        });
+    });
+</script>
+    <script>
+    window.exportSmartPDF = function() {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+
+        // 1. Detecta qual aba está visível e define qual tabela usar
+        let activeTableId = '';
+        let title = '';
+        let columns = [];
+
+        // Verifica se a aba de Encomendas está visível
+        const ordersView = document.getElementById('orders-view');
+        const financeView = document.getElementById('finance-view');
+
+        if (ordersView && !ordersView.classList.contains('hidden')) {
+            activeTableId = 'orders-list';
+            title = 'Relatório Geral de Encomendas';
+            // Cabeçalhos para Encomendas
+            columns = [['Código', 'Cliente', 'Desc.', 'Peso', 'Status', 'Data']];
+        } 
+        else if (financeView && !financeView.classList.contains('hidden')) {
+            activeTableId = 'finance-list';
+            title = 'Relatório Financeiro Individual';
+            // Cabeçalhos para Financeiro
+            columns = [['Cliente / Encomenda', 'Peso (kg)', 'Valor (XOF)', 'Status']];
+        } else {
+            alert("⚠️ Navegue para a aba 'Encomendas' ou 'Financeiro' antes de gerar o PDF.");
+            return;
+        }
+
+        // 2. Busca os dados da tabela ativa
+        let tableBody = document.getElementById(activeTableId);
+        
+        if (!tableBody || tableBody.rows.length === 0) {
+            alert(`⚠️ A tabela de ${title.split(' ')[1]} está vazia na tela!\n\n👉 DICA: Se for Financeiro, selecione um cliente primeiro.`);
+            return;
+        }
+
+        // 3. Monta o PDF
+        doc.setFillColor(10, 25, 49); // Azul Mané Cargo
+        doc.rect(0, 0, 210, 20, 'F');
+        
+        doc.setFontSize(16);
+        doc.setTextColor(255, 255, 255);
+        doc.text(`Mané Cargo - ${title}`, 14, 13);
+
+        doc.setFontSize(10);
+        doc.setTextColor(0, 0, 0);
+        doc.text("Gerado em: " + new Date().toLocaleString('pt-BR'), 14, 30);
+
+        // Extrai dados das linhas (Ignorando botões)
+        let rows = [];
+        for (let row of tableBody.rows) {
+            let rowData = [];
+            for (let i = 0; i < row.cells.length; i++) {
+                let cellText = row.cells[i].innerText.trim();
+                // Pula coluna de Ações (botões) se for a última
+                if (activeTableId === 'orders-list' && i === row.cells.length - 1) continue;
+                rowData.push(cellText);
+            }
+            rows.push(rowData);
+        }
+
+        doc.autoTable({
+            head: columns,
+            body: rows,
+            startY: 35,
+            theme: 'striped',
+            headStyles: { fillColor: [10, 25, 49] },
+            styles: { fontSize: 9 }
+        });
+
+        doc.save(`Mané Cargo_Relatorio_${Date.now()}.pdf`);
+    }
+</script>
+<script>
+    function filtrarRecibos() {
+        const input = document.getElementById('inputPesquisaRecibo');
+        if (!input) return;
+        
+        const termo = input.value.toLowerCase().trim();
+        const listaRecibos = document.getElementById('receipts-list'); 
+        if (!listaRecibos) return;
+
+        const linhas = listaRecibos.getElementsByTagName('tr');
+
+        for (let i = 0; i < linhas.length; i++) {
+            const textoDaLinha = linhas[i].textContent || linhas[i].innerText;
+            
+            if (textoDaLinha.toLowerCase().includes(termo)) {
+                linhas[i].style.display = ""; 
+            } else {
+                linhas[i].style.display = "none"; 
+            }
+        }
+    }
+</script>
+
+<script>
+// Função que trava a geração da fatura se o valor for repetido
+async function verificarConflitoDeValor(event) {
+    event.preventDefault();
+
+    const valorTotal = document.getElementById('bill-amount').value;
+    if (!valorTotal || parseFloat(valorTotal) <= 0) return;
+
+    const form = event.target;
+    const btnSubmit = form.querySelector('button[type="submit"]');
+    const textoOriginal = btnSubmit ? btnSubmit.innerHTML : '';
+    if (btnSubmit) {
+        btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Verificando...';
+        btnSubmit.disabled = true;
+    }
+
+    let temConflito = false;
+    try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        const resposta = await fetch(`/api/invoices/check_amount?amount=${encodeURIComponent(valorTotal)}`, {
+            signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (resposta.ok) {
+            const dados = await resposta.json();
+            temConflito = !!dados.conflito;
+        }
+    } catch (erro) {
+        console.warn("Verificação rápida ignorada (timeout/rede):", erro);
+    } finally {
+        if (btnSubmit) {
+            btnSubmit.innerHTML = textoOriginal;
+            btnSubmit.disabled = false;
+        }
+    }
+
+    if (temConflito) {
+        alert(`⚠️ ALERTA DA CICÍ!\n\nJá existe uma fatura PENDENTE com o valor exato de R$ ${valorTotal}.\n\nPara a baixa automática do Pix funcionar, altere alguns centavos na Nota Fiscal.`);
+        document.getElementById('bill-amount').style.color = "red";
+        document.getElementById('bill-nf-amount').style.borderColor = "red";
+        document.getElementById('bill-nf-amount').focus();
+        return;
+    }
+
+    document.getElementById('bill-amount').style.color = "#d32f2f";
+    document.getElementById('bill-nf-amount').style.borderColor = "#ccc";
+    await createInvoice(event);
+}
+</script>
+<script src="script.js?v=5.0"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="cici.js"></script>
+  <script src="/admin-store-manager.js"></script>
+<script src="/mc-tabs-carousel.js?v=1"></script>
+</body>
+</html>

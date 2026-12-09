@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>Mané Cargo — Global Logistics & Trade</title>
+  <link rel="icon" type="image/png" href="/logo.png?v=3" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0284C7" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Mané Cargo" />
+
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script defer src="https://unpkg.com/@simplewebauthn/browser/dist/bundle/index.umd.min.js"></script>
+  <script defer src="https://unpkg.com/imask"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/css/flag-icons.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="cici.css" />
+
+  <style>
+    :root {
+      --aqua-primary: #0284C7;
+      --aqua-cyan: #06B6D4;
+      --aqua-deep: #0C4A6E;
+      --aqua-soft: #E0F7FA;
+      --aqua-bg: #F0F9FF;
+      --glass-surface: rgba(255, 255, 255, 0.82);
+      --glass-border: rgba(255, 255, 255, 0.95);
+      --text-main: #0F172A;
+      --text-muted: #475569;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 12% 18%, rgba(6, 182, 212, 0.24) 0%, transparent 42%),
+        radial-gradient(circle at 88% 82%, rgba(2, 132, 199, 0.22) 0%, transparent 46%),
+        linear-gradient(135deg, #E0F7FA 0%, #F0F9FF 50%, #E0F2FE 100%);
+      overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    /* Bolhas decorativas translúcidas */
+    .water-orb {
+      position: fixed;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(255,255,255,0.85), rgba(6,182,212,0.18));
+      border: 1px solid rgba(255,255,255,0.8);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .orb-1 { width: 320px; height: 320px; top: -90px; left: -80px; }
+    .orb-2 { width: 260px; height: 260px; bottom: -70px; right: -60px; }
+
+    /* LAYOUT DESKTOP EM DUAS COLUNAS */
+    .portal-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 1240px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding: 28px 20px;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    /* Cabeçalho exclusivo mobile (oculto no desktop) */
+    .mobile-brand-header {
+      display: none;
+    }
+
+    /* COLUNA ESQUERDA: VITRINE DA MARCA + RASTREIO + LOJA */
+    .brand-showcase {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1.5px solid var(--glass-border);
+      border-radius: 28px;
+      padding: 34px;
+      box-shadow: 0 20px 50px rgba(2, 132, 199, 0.12), inset 0 1px 0 rgba(255,255,255,0.95);
+    }
+
+    .brand-top-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    .logo-glass-frame {
+      background: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 20px;
+      border: 1.5px solid rgba(2, 132, 199, 0.25);
+      box-shadow: 0 10px 25px rgba(2, 132, 199, 0.14);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .logo-glass-frame img {
+      height: 76px;
+      width: auto;
+      max-width: 190px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .brand-heading h1 {
+      font-size: 32px;
+      font-weight: 900;
+      color: var(--aqua-deep);
+      letter-spacing: -0.5px;
+      line-height: 1.1;
+    }
+
+    .brand-heading span {
+      display: inline-block;
+      margin-top: 6px;
+      background: linear-gradient(90deg, #0284C7, #06B6D4);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    .hero-copy {
+      font-size: 15px;
+      color: var(--text-muted);
+      line-height: 1.55;
+      margin-bottom: 22px;
+    }
+
+    /* Rastreio Rápido na Tela Inicial */
+    .quick-track-box {
+      background: rgba(255, 255, 255, 0.90);
+      border: 1px solid rgba(2, 132, 199, 0.25);
+      border-radius: 20px;
+      padding: 16px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(2, 132, 199, 0.08);
+    }
+
+    .quick-track-box label {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--aqua-deep);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+    }
+
+    .track-input-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .track-input-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1.5px solid #BAE6FD;
+      background: #F8FAFC;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--aqua-deep);
+      outline: none;
+    }
+
+    .track-input-row input:focus {
+      border-color: var(--aqua-primary);
+      background: #fff;
+    }
+
+    .track-input-row button {
+      padding: 12px 18px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, var(--aqua-primary), var(--aqua-cyan));
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .active-package-info {
+      background: #F0F9FF;
+      border: 1px solid #7DD3FC;
+      border-radius: 14px;
+      padding: 14px;
+      margin-top: 12px;
+    }
+    .package-status-header { display: flex; justify-content: space-between; gap: 8px; font-weight: 800; color: var(--aqua-deep); font-size: 13px; margin-bottom: 8px; }
+    .pkg-status { color: var(--aqua-primary); text-align: right; }
+    .progress-container { width: 100%; height: 7px; background: #BAE6FD; border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
+    .progress-bar { height: 100%; background: linear-gradient(90deg, #0284C7, #06B6D4); transition: width 0.8s ease; }
+    .package-route { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+
+    .feature-pills {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .f-pill {
+      background: rgba(255,255,255,0.85);
+      border: 1px solid rgba(186, 230, 253, 0.9);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--aqua-deep);
+      line-height: 1.25;
+    }
+    .f-pill i {
+      width: 32px;
+      height: 32px;
+      min-width: 32px;
+      border-radius: 10px;
+      background: #E0F2FE;
+      color: var(--aqua-primary);
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+    }
+
+    .store-cta-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: linear-gradient(135deg, #0C4A6E 0%, #0284C7 100%);
+      color: #fff;
+      padding: 15px 18px;
+      border-radius: 18px;
+      text-decoration: none;
+      box-shadow: 0 12px 28px rgba(2, 132, 199, 0.25);
+      transition: transform 0.2s ease;
+    }
+    .store-cta-banner:hover { transform: translateY(-2px); }
+
+    /* COLUNA DIREITA: CARD VIDRO DE LOGIN E CADASTRO */
+    .auth-glass-card {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1.5px solid var(--glass-border);
+      border-radius: 28px;
+      padding: 32px 28px;
+      box-shadow: 0 24px 55px rgba(2, 132, 199, 0.15), inset 0 1px 0 #FFFFFF;
+    }
+
+    .auth-header {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+    .auth-header h2 {
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--aqua-deep);
+    }
+    .auth-header p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    #role-selector {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: #E0F2FE;
+      padding: 5px;
+      border-radius: 14px;
+      margin-bottom: 18px;
+    }
+
+    #role-selector .btn {
+      border: none;
+      background: transparent;
+      padding: 10px 4px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--aqua-deep);
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    #role-selector .btn.active-role {
+      background: linear-gradient(135deg, var(--aqua-primary), var(--aqua-cyan));
+      color: #FFFFFF;
+      box-shadow: 0 6px 16px rgba(2, 132, 199, 0.30);
+    }
+
+    .input-icon-wrapper {
+      position: relative;
+      margin-bottom: 12px;
+      width: 100%;
+    }
+    .input-icon-wrapper i.left-ico {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--aqua-primary);
+      font-size: 15px;
+      pointer-events: none;
+    }
+
+    .form-control-glass {
+      width: 100%;
+      padding: 13px 40px 13px 42px;
+      border-radius: 14px;
+      border: 1.5px solid #CBD5E1;
+      background: #FFFFFF;
+      color: var(--text-main);
+      font-size: 15px;
+      font-weight: 500;
+      transition: all 0.2s ease;
+    }
+    .form-control-glass:focus {
+      outline: none;
+      border-color: var(--aqua-primary);
+      box-shadow: 0 0 0 4px rgba(6, 182, 212, 0.18);
+    }
+
+    .btn-pill-premium {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: none;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .btn-login {
+      background: linear-gradient(135deg, #0284C7 0%, #06B6D4 100%);
+      color: #FFFFFF;
+      box-shadow: 0 10px 24px rgba(2, 132, 199, 0.30);
+      margin-top: 4px;
+    }
+    .btn-login:hover { filter: brightness(1.06); transform: translateY(-1px); }
+
+    .btn-bio {
+      background: #F0F9FF;
+      color: var(--aqua-deep);
+      border: 1.5px solid #7DD3FC;
+      margin-top: 10px;
+    }
+    .btn-bio:hover { background: #E0F2FE; }
+
+    .btn-register {
+      background: #FFFFFF;
+      color: var(--aqua-primary);
+      border: 1.5px solid var(--aqua-primary);
+      margin-top: 10px;
+    }
+    .btn-register:hover { background: #F0F9FF; }
+
+    .btn-link {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 12px;
+      padding: 6px;
+      text-align: center;
+    }
+    .btn-link:hover { color: var(--aqua-primary); text-decoration: underline; }
+
+    .hidden { display: none !important; }
+
+    /* Botão Instalar PWA */
+    #btn-install-fab {
+      display: none;
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      padding: 0 20px;
+      height: 48px;
+      border-radius: 50px;
+      background: linear-gradient(135deg, #0C4A6E, #0284C7);
+      border: 2px solid #fff;
+      box-shadow: 0 8px 24px rgba(2, 132, 199, 0.35);
+      z-index: 9990;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: #fff;
+      font-weight: 800;
+      font-size: 13.5px;
+    }
+
+    /* =========================================================================
+       OTIMIZAÇÃO COMPLETA PARA CELULAR (ANDROID & IPHONE)
+       ========================================================================= */
+    @media (max-width: 960px) {
+      .portal-shell {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        padding: 12px 12px 92px;
+        gap: 14px;
+      }
+
+      /* 1. Barra de Identidade Compacta no Topo */
+      .mobile-brand-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(18px);
+        border: 1.5px solid #FFFFFF;
+        border-radius: 20px;
+        padding: 12px 14px;
+        box-shadow: 0 8px 24px rgba(2, 132, 199, 0.10);
+        order: 1;
+      }
+      .mobile-brand-header img {
+        width: 48px;
+        height: 48px;
+        object-fit: contain;
+        background: #fff;
+        border-radius: 12px;
+        padding: 3px;
+        border: 1px solid #BAE6FD;
+        flex-shrink: 0;
+      }
+      .mobile-brand-header h1 {
+        font-size: 19px;
+        font-weight: 900;
+        color: var(--aqua-deep);
+        line-height: 1.1;
+      }
+      .mobile-brand-header span {
+        display: inline-block;
+        margin-top: 3px;
+        background: linear-gradient(90deg, #0284C7, #06B6D4);
+        color: #fff;
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        padding: 2px 9px;
+        border-radius: 999px;
+      }
+
+      /* 2. Portal de Acesso (Login) logo no topo para uso imediato no celular */
+      .auth-glass-card {
+        order: 2;
+        padding: 22px 16px;
+        border-radius: 22px;
+      }
+      .auth-header {
+        margin-bottom: 14px;
+      }
+      .auth-header h2 {
+        font-size: 20px;
+      }
+      .auth-header p {
+        font-size: 12.5px;
+      }
+
+      /* 3. Rastreio Rápido, Loja e Diferenciais logo abaixo do Login */
+      .brand-showcase {
+        order: 3;
+        padding: 20px 16px;
+        border-radius: 22px;
+      }
+      .brand-showcase .brand-top-row {
+        display: none;
+      }
+      .hero-copy {
+        font-size: 13.5px;
+        margin-bottom: 16px;
+      }
+
+      .track-input-row {
+        flex-direction: column;
+        gap: 8px;
+      }
+      .track-input-row input,
+      .track-input-row button {
+        width: 100%;
+        min-height: 46px;
+      }
+
+      .feature-pills {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      .f-pill {
+        padding: 10px;
+        font-size: 11.5px;
+        gap: 8px;
+      }
+      .f-pill i {
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+        font-size: 13px;
+      }
+
+      .store-cta-banner {
+        padding: 14px;
+        border-radius: 16px;
+      }
+
+      /* Evita zoom automático no iOS Safari */
+      input, select, textarea {
+        font-size: 16px !important;
+      }
+      .btn-pill-premium {
+        min-height: 48px;
+        font-size: 13.5px;
+      }
+
+      /* Botão Instalar App alinhado à esquerda sem colidir com Ayla IA */
+      #btn-install-fab {
+        bottom: 14px !important;
+        left: 12px !important;
+        right: 78px !important;
+        width: auto !important;
+        height: 46px !important;
+        padding: 0 14px !important;
+        font-size: 12.5px !important;
+      }
+    }
+
+    @media (max-width: 370px) {
+      .feature-pills {
+        grid-template-columns: 1fr;
+      }
+      #role-selector .btn {
+        font-size: 11px;
+        padding: 9px 2px;
+      }
+    }
+  </style>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+  </script>
+</head>
+<body>
+  <div class="water-orb orb-1"></div>
+  <div class="water-orb orb-2"></div>
+
+  <div class="portal-shell">
+    <!-- CABEÇALHO COMPACTO MOBILE -->
+    <header class="mobile-brand-header">
+      <img src="/logo.png?v=3" alt="Mané Cargo Logo" />
+      <div>
+        <h1>Mané Cargo</h1>
+        <span>Global Logistics &amp; Trade</span>
+      </div>
+    </header>
+
+    <!-- LADO ESQUERDO (DESKTOP) / ABAIXO DO LOGIN (MOBILE): RASTREIO + LOJA + RECURSOS -->
+    <section class="brand-showcase">
+      <div class="brand-top-row">
+        <div class="logo-glass-frame">
+          <img src="/logo.png?v=3" alt="Mané Cargo Logo" />
+        </div>
+        <div class="brand-heading">
+          <h1>Mané Cargo</h1>
+          <span>Global Logistics &amp; Trade</span>
+        </div>
+      </div>
+
+      <p class="hero-copy">
+        Plataforma inteligente de logística internacional, despacho aéreo e marítimo e comércio eletrônico integrado com rastreamento em tempo real.
+      </p>
+
+      <div class="quick-track-box">
+        <label><i class="fa-solid fa-location-crosshairs"></i> Rastreamento Rápido de Encomenda</label>
+        <div class="track-input-row">
+          <input type="text" id="quick-track-code" placeholder="Digite o código (ex: MC-1024)..." onkeyup="if(event.key==='Enter') rastrearRapidoPortal()" />
+          <button type="button" onclick="rastrearRapidoPortal()"><i class="fa-solid fa-magnifying-glass"></i> Rastrear</button>
+        </div>
+
+        <div id="active-package" class="active-package-info" style="display: none;">
+          <div class="package-status-header">
+            <span class="pkg-code" id="resultado-codigo">MC-1024</span>
+            <span class="pkg-status" id="status-texto">Em trânsito ✈️</span>
+          </div>
+          <div class="progress-container">
+            <div class="progress-bar" id="barra-progresso" style="width: 50%;"></div>
+          </div>
+          <div class="package-route">
+            <span>🌍 Origem Internacional</span>
+            <i class="fa-solid fa-arrow-right"></i>
+            <span>🇬🇼 Guiné-Bissau</span>
+          </div>
+          <p id="status-data" style="font-size: 11px; color: #475569; text-align: center; margin-top: 8px;">Última atualização: Hoje</p>
+        </div>
+      </div>
+
+      <div class="feature-pills">
+        <div class="f-pill"><i class="fa-solid fa-plane-up"></i> Envio Aéreo &amp; Marítimo</div>
+        <div class="f-pill"><i class="fa-solid fa-shield-halved"></i> Carga 100% Rastreada</div>
+        <div class="f-pill"><i class="fa-solid fa-robot"></i> Assistente Virtual Ayla</div>
+        <div class="f-pill"><i class="fa-solid fa-coins"></i> BRL • EUR • USD • XOF</div>
+      </div>
+
+      <a href="/store.html" class="store-cta-banner">
+        <div>
+          <strong style="font-size:15px; display:block;"><i class="fa-solid fa-bag-shopping"></i> Acessar Mané Cargo Store</strong>
+          <small style="opacity:0.92; font-size:12px; display:block; margin-top:2px;">Compre produtos selecionados com cálculo automático de frete internacional</small>
+        </div>
+        <i class="fa-solid fa-arrow-right" style="font-size:18px; flex-shrink:0;"></i>
+      </a>
+    </section>
+
+    <!-- LADO DIREITO (DESKTOP) / PRINCIPAL NO TOPO (MOBILE): LOGIN & CADASTRO -->
+    <section class="auth-glass-card">
+      <div class="auth-header">
+        <h2 id="auth-main-title">Portal de Acesso</h2>
+        <p id="auth-sub-title">Selecione seu perfil e entre na plataforma Mané Cargo</p>
+      </div>
+
+      <div id="role-selector">
+        <button type="button" onclick="mudarVisualRole(this); setRole('client'); if(typeof limparCamposLogin==='function') limparCamposLogin();" class="btn active-role" id="btn-client">Cliente</button>
+        <button type="button" onclick="mudarVisualRole(this); setRole('employee'); if(typeof limparCamposLogin==='function') limparCamposLogin();" class="btn" id="btn-employee">Equipe</button>
+        <button type="button" onclick="mudarVisualRole(this); setRole('admin'); if(typeof limparCamposLogin==='function') limparCamposLogin();" class="btn" id="btn-admin">Admin</button>
+      </div>
+
+      <!-- FORMULÁRIO DE LOGIN -->
+      <form id="login-form" autocomplete="off">
+        <div class="input-icon-wrapper">
+          <i class="fas fa-user left-ico"></i>
+          <input type="text" id="login-user" class="form-control-glass" placeholder="E-mail, Nome ou Celular" required autocomplete="off" value="" />
+        </div>
+
+        <div class="input-icon-wrapper">
+          <i class="fas fa-lock left-ico"></i>
+          <input type="password" id="login-pass" class="form-control-glass" placeholder="Sua Senha" required autocomplete="new-password" value="" />
+          <i class="fas fa-eye" onclick="togglePassword('login-pass', this)" style="position:absolute; right:14px; top:50%; transform:translateY(-50%); color:#64748B; cursor:pointer; padding:4px;"></i>
+        </div>
+
+        <button type="submit" class="btn-pill-premium btn-login">
+          Entrar na Plataforma <i class="fas fa-arrow-right"></i>
+        </button>
+
+        <button id="btn-biometria-login" type="button" onclick="loginComBiometria()" class="btn-pill-premium btn-bio">
+          <i class="fas fa-fingerprint" style="font-size:18px;"></i> Acesso Biométrico
+        </button>
+
+        <div id="client-links">
+          <button type="button" class="btn-pill-premium btn-register" onclick="showRegister(); document.getElementById('auth-main-title').textContent='Criar Conta Grátis';">
+            <i class="fas fa-user-plus"></i> Criar Conta de Cliente
+          </button>
+          <button type="button" class="btn-link" onclick="openRecoverModal()">Esqueci minha senha</button>
+        </div>
+      </form>
+
+      <!-- FORMULÁRIO DE CADASTRO -->
+      <form id="register-form" class="hidden">
+        <div class="input-icon-wrapper">
+          <i class="fas fa-globe left-ico"></i>
+          <select id="reg-country" class="form-control-glass" onchange="updateMasks()" required>
+            <option value="" disabled selected>Selecione seu país...</option>
+            <option value="GW">Guiné-Bissau</option>
+            <option value="BR">Brasil</option>
+            <option value="PT">Portugal</option>
+            <option value="SN">Senegal</option>
+            <option value="MA">Marrocos</option>
+            <option value="US">Estados Unidos</option>
+            <option value="FR">França</option>
+            <option value="ES">Espanha</option>
+            <option value="UK">Inglaterra</option>
+            <option value="BE">Bélgica</option>
+            <option value="CV">Cabo Verde</option>
+          </select>
+        </div>
+
+        <div class="input-icon-wrapper">
+          <i class="fas fa-id-card left-ico"></i>
+          <input type="text" id="reg-name" class="form-control-glass" placeholder="Nome Completo" required autocomplete="name" />
+        </div>
+        <div class="input-icon-wrapper">
+          <i class="fas fa-envelope left-ico"></i>
+          <input type="email" id="reg-email" class="form-control-glass" placeholder="Seu E-mail" required autocomplete="email" />
+        </div>
+        <div class="input-icon-wrapper">
+          <i class="fas fa-phone left-ico"></i>
+          <input type="text" id="reg-phone" class="form-control-glass" placeholder="Celular / WhatsApp" required autocomplete="tel" />
+        </div>
+        <div class="input-icon-wrapper">
+          <i class="fas fa-passport left-ico"></i>
+          <input type="text" id="reg-doc" class="form-control-glass" placeholder="Documento (BI / Passaporte / CPF)" required autocomplete="off" />
+        </div>
+        <div class="input-icon-wrapper">
+          <i class="fas fa-lock left-ico"></i>
+          <input type="password" id="reg-pass" class="form-control-glass" placeholder="Crie uma Senha" required autocomplete="new-password" />
+          <i class="fas fa-eye" onclick="togglePassword('reg-pass', this)" style="position:absolute; right:14px; top:50%; transform:translateY(-50%); color:#64748B; cursor:pointer; padding:4px;"></i>
+        </div>
+        <div class="input-icon-wrapper">
+          <i class="fas fa-check-circle left-ico"></i>
+          <input type="password" id="reg-pass2" class="form-control-glass" placeholder="Confirme a Senha" required autocomplete="new-password" />
+        </div>
+
+        <button type="submit" class="btn-pill-premium btn-login">
+          <i class="fas fa-check"></i> Finalizar Cadastro
+        </button>
+        <button type="button" class="btn-link" onclick="showLogin(); document.getElementById('auth-main-title').textContent='Portal de Acesso';">
+          <i class="fa-solid fa-arrow-left"></i> Já tenho conta. Voltar ao Login
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <!-- MODAL RECUPERAÇÃO DE SENHA -->
+  <div id="modal-recover" class="modal-overlay hidden" style="position:fixed; inset:0; background:rgba(12,74,110,0.55); backdrop-filter:blur(8px); z-index:9999; display:flex; justify-content:center; align-items:center; padding:16px;">
+    <div style="background:rgba(255,255,255,0.97); padding:24px 20px; border-radius:22px; max-width:360px; width:100%; text-align:center; border:1.5px solid #BAE6FD; box-shadow:0 20px 50px rgba(2,132,199,0.25);">
+      <h3 style="color:#0C4A6E; margin-bottom:8px; font-weight:800;"><i class="fas fa-unlock-alt"></i> Recuperar Senha</h3>
+      <p style="color:#475569; font-size:13px; margin-bottom:16px;">Informe seu E-mail ou Celular cadastrado na Mané Cargo.</p>
+      <input type="text" id="recover-input" class="form-control-glass" placeholder="ex: seuemail@gmail.com" style="margin-bottom:14px; text-align:center; padding-left:14px; padding-right:14px;" />
+      <button id="btn-send-recover" class="btn-pill-premium btn-login" onclick="sendRecoveryRequest()" style="margin-bottom:8px;">Enviar Link</button>
+      <button type="button" class="btn-pill-premium btn-bio" onclick="closeRecoverModal()">Cancelar</button>
+    </div>
+  </div>
+
+  <button id="btn-install-fab">
+    <i class="fas fa-download"></i> Instalar App Mané Cargo
+  </button>
+
+  <div id="modal-ios-install" style="display:none; position:fixed; bottom:74px; left:12px; right:12px; max-width:320px; margin:0 auto; background:rgba(255,255,255,0.97); backdrop-filter:blur(12px); padding:18px; border-radius:18px; box-shadow:0 12px 30px rgba(2,132,199,0.25); z-index:9998; text-align:center; border:1.5px solid #0284C7;">
+    <h4 style="color:#0C4A6E; margin-bottom:8px; font-size:15px; font-weight:800;">Instalar no iPhone</h4>
+    <p style="font-size:13px; color:#334155; margin-bottom:12px;">Toque em <strong>Compartilhar</strong> <i class="fa-solid fa-arrow-up-from-bracket"></i> e selecione <strong>"Adicionar à Tela de Início"</strong>.</p>
+    <button onclick="document.getElementById('modal-ios-install').style.display='none'" class="btn-pill-premium btn-bio" style="padding:10px;">Entendi</button>
+  </div>
+
+  <script src="cici.js"></script>
+  <script src="script.js?v=3.0"></script>
+  <script>
+    function mudarVisualRole(btnClicado) {
+      document.querySelectorAll('#role-selector .btn').forEach(b => b.classList.remove('active-role'));
+      btnClicado.classList.add('active-role');
+    }
+    function togglePassword(inputId, iconElement) {
+      const input = document.getElementById(inputId);
+      if (input.type === "password") {
+        input.type = "text";
+        iconElement.classList.replace('fa-eye', 'fa-eye-slash');
+        iconElement.style.color = '#0284C7';
+      } else {
+        input.type = "password";
+        iconElement.classList.replace('fa-eye-slash', 'fa-eye');
+        iconElement.style.color = '#64748B';
+      }
+    }
+    async function rastrearRapidoPortal() {
+      const code = (document.getElementById('quick-track-code').value || '').trim().toUpperCase();
+      if (!code) return;
+      const box = document.getElementById('active-package');
+      box.style.display = 'block';
+      document.getElementById('resultado-codigo').textContent = code;
+      document.getElementById('status-texto').textContent = 'Consultando...';
+      try {
+        const res = await fetch('/api/orders').then(r => r.json());
+        const list = Array.isArray(res) ? res : (res.orders || []);
+        const found = list.find(o => (o.code || '').toUpperCase() === code);
+        if (found) {
+          document.getElementById('status-texto').textContent = found.status || 'Em processamento';
+          document.getElementById('barra-progresso').style.width = (found.status || '').toLowerCase().includes('entregue') ? '100%' : '65%';
+          document.getElementById('status-data').textContent = `Destino: ${found.destino || 'Guiné-Bissau'} • Peso: ${found.weight || 0} kg`;
+        } else {
+          document.getElementById('status-texto').textContent = 'Faça login para detalhes';
+          document.getElementById('barra-progresso').style.width = '35%';
+        }
+      } catch (_) {
+        document.getElementById('status-texto').textContent = 'Faça login para visualizar';
+      }
+    }
+  </script>
+</body>
+</html>

@@ -953,4 +953,126 @@ module.exports = function registerManeCargoStore(app, db) {
             res.status(500).json({ success: false, msg: 'Erro ao aplicar promoção relâmpago.' });
         }
     });
+
+    // ==================================================================
+    // ETAPA 2: ROTAS DE COMPATIBILIDADE (VITRINE CLIENTE, FATURAS E MORADAS)
+    // ==================================================================
+    db.serialize(() => {
+        db.run("ALTER TABLE invoices ADD COLUMN receipt_url TEXT", () => {});
+        db.run(`CREATE TABLE IF NOT EXISTS client_addresses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id INTEGER NOT NULL,
+            label TEXT NOT NULL,
+            recipient_name TEXT NOT NULL,
+            phone TEXT,
+            street TEXT NOT NULL,
+            city TEXT,
+            country TEXT,
+            zip_code TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )`);
+    });
+
+    // 1. Vitrine de produtos para Painel Cliente e Painel VIP
+    app.get('/api/loja/produtos-clientes', async (_req, res) => {
+        try {
+            const products = await dbAll(
+                "SELECT * FROM products WHERE active = 1 ORDER BY featured DESC, id DESC"
+            );
+            res.json({ success: true, products: products || [] });
+        } catch (err) {
+            console.error('Erro em /api/loja/produtos-clientes:', err.message);
+            res.status(500).json({ success: false, products: [], message: 'Erro ao carregar produtos.' });
+        }
+    });
+
+    // 2. Upload de comprovante de fatura logística (Ecobank / Transferência)
+    app.post('/api/invoices/:id/upload-receipt', requireClientAuth, receiptUpload.single('receipt'), async (req, res) => {
+        try {
+            const invoiceId = Number(req.params.id);
+            if (!req.file) {
+                return res.status(400).json({ success: false, message: 'Selecione o arquivo do comprovante.' });
+            }
+
+            const invoice = await dbGet(
+                "SELECT id, client_id FROM invoices WHERE id = ? AND client_id = ?",
+                [invoiceId, req.session.userId]
+            );
+            if (!invoice) {
+                fs.unlink(req.file.path, () => {});
+                return res.status(404).json({ success: false, message: 'Fatura não encontrada para esta conta.' });
+            }
+
+            const receiptPath = '/uploads/receipts/' + req.file.filename;
+            await dbRun(
+                "UPDATE invoices SET status = 'in_review', receipt_url = ? WHERE id = ?",
+                [receiptPath, invoiceId]
+            );
+
+            res.json({
+                success: true,
+                receipt_url: receiptPath,
+                message: 'Comprovante enviado com sucesso! Aguarde a conferência.'
+            });
+        } catch (err) {
+            console.error('Erro em /api/invoices/:id/upload-receipt:', err.message);
+            res.status(500).json({ success: false, message: 'Erro interno ao anexar comprovante.' });
+        }
+    });
+
+    // 3. Listar moradas/endereços salvos do cliente
+    app.get('/api/store/my-addresses', requireClientAuth, async (req, res) => {
+        try {
+            const addresses = await dbAll(
+                "SELECT * FROM client_addresses WHERE client_id = ? ORDER BY id DESC",
+                [req.session.userId]
+            );
+            res.json({ success: true, addresses: addresses || [] });
+        } catch (err) {
+            res.status(500).json({ success: false, addresses: [], message: 'Erro ao listar moradas.' });
+        }
+    });
+
+    // 4. Salvar nova morada/endereço do cliente
+    app.post('/api/store/save-address', requireClientAuth, async (req, res) => {
+        try {
+            const { label, recipient_name, phone, street, city, country, zip_code } = req.body || {};
+            if (!label || !recipient_name || !street) {
+                return res.status(400).json({ success: false, message: 'Título, destinatário e rua são obrigatórios.' });
+            }
+
+            const result = await dbRun(
+                `INSERT INTO client_addresses (client_id, label, recipient_name, phone, street, city, country, zip_code)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    req.session.userId,
+                    String(label).trim(),
+                    String(recipient_name).trim(),
+                    String(phone || '').trim(),
+                    String(street).trim(),
+                    String(city || '').trim(),
+                    String(country || '').trim(),
+                    String(zip_code || '').trim()
+                ]
+            );
+
+            res.json({ success: true, id: result.lastID, message: 'Morada guardada com sucesso!' });
+        } catch (err) {
+            res.status(500).json({ success: false, message: 'Erro ao guardar morada.' });
+        }
+    });
+
+    // 5. Eliminar morada/endereço salvo
+    app.delete('/api/store/delete-address/:id', requireClientAuth, async (req, res) => {
+        try {
+            const addrId = Number(req.params.id);
+            await dbRun(
+                "DELETE FROM client_addresses WHERE id = ? AND client_id = ?",
+                [addrId, req.session.userId]
+            );
+            res.json({ success: true, message: 'Morada removida.' });
+        } catch (err) {
+            res.status(500).json({ success: false, message: 'Erro ao remover morada.' });
+        }
+    });
 };

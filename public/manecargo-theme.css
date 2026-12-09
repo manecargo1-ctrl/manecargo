@@ -1,0 +1,68 @@
+/* MANE CARGO - CRYSTAL WATER & GLASS 2.0 */
+:root{--mc-primary:#0284C7;--mc-cyan:#06B6D4;--mc-deep:#0C4A6E;--mc-teal:#0D9488;--mc-glass:rgba(255,255,255,0.84);--mc-border:rgba(255,255,255,0.95);--primary-orange:#0284C7!important;--dark-orange:#0369A1!important;--hover-orange:#0369A1!important;--accent-gold:#06B6D4!important}
+body{font-family:"Segoe UI",system-ui,-apple-system,sans-serif!important;background:radial-gradient(circle at 8% 12%,rgba(6,182,212,0.18) 0%,transparent 42%),radial-gradient(circle at 92% 88%,rgba(2,132,199,0.16) 0%,transparent 46%),linear-gradient(135deg,#E0F7FA 0%,#F0F9FF 50%,#E0F2FE 100%)!important;color:#0F172A!important;min-height:100vh;margin:0}
+body.mc-role-employee{--mc-primary:#0891B2;--mc-cyan:#0D9488;background:radial-gradient(circle at 12% 15%,rgba(13,148,136,0.16) 0%,transparent 44%),linear-gradient(135deg,#CCFBF1 0%,#F0FDFA 48%,#E0F2FE 100%)!important}
+body.mc-role-vip{--mc-primary:#0369A1;--mc-cyan:#38BDF8;background:radial-gradient(circle at 15% 10%,rgba(56,189,248,0.24) 0%,transparent 45%),linear-gradient(135deg,#E0F2FE 0%,#F8FAFC 52%,#BAE6FD 100%)!important}
+/* BARRA SUPERIOR CRISTALINA */
+.dashboard-nav,nav.dashboard-nav,nav.top-nav{background:rgba(255,255,255,0.88)!important;backdrop-filter:blur(24px) saturate(180%)!important;-webkit-backdrop-filter:blur(24px) saturate(180%)!important;border-bottom:1.5px solid rgba(186,230,253,0.95)!important;box-shadow:0 10px 30px rgba(2,132,199,0.10)!important;color:#0C4A6E!important;padding:12px 20px!important;border-radius:0 0 22px 22px!important}
+/* DOCK MODERNO DAS ABAS DE NAVEGACAO */
+.nav-links{display:flex!important;align-items:center!important;gap:8px!important;background:rgba(224,242,254,0.68)!important;padding:6px 8px!important;border-radius:18px!important;border:1px solid rgba(186,230,253,0.95)!important}
+.nav-links button,.nav-links .nav-btn{background:rgba(255,255,255,0.90)!important;color:#0C4A6E!important;border:1px solid #BAE6FD!important;border-radius:12px!important;padding:9px 15px!important;font-size:13px!important;font-weight:700!important;box-shadow:0 3px 10px rgba(2,132,199,0.06)!important;transition:all 0.22s ease!important;display:inline-flex!important;align-items:center!important;gap:7px!important}
+.nav-links button:hover,.nav-links button.active,.nav-links .nav-btn:hover,.nav-links .nav-btn.active{background:linear-gradient(135deg,var(--mc-primary),var(--mc-cyan))!important;color:#FFFFFF!important;border-color:transparent!important;transform:translateY(-2px)!important;box-shadow:0 8px 20px rgba(2,132,199,0.28)!important}
+.scroll-btn{background:rgba(255,255,255,0.92)!important;color:#0284C7!important;border:1px solid #BAE6FD!important;border-radius:50%!important;width:34px!important;height:34px!important;box-shadow:0 4px 12px rgba(2,132,199,0.12)!important}
+/* JANELAS DAS ABAS EM VIDRO FOSCO TRANSLUCIDO */
+@keyframes mcTabWindowIn{from{opacity:0;transform:translateY(10px) scale(0.992)}to{opacity:1;transform:translateY(0) scale(1)}}
+.section,.view-section,.dashboard-section,.card,.dashboard-card,.stat-card,.glass-panel,.section-box,.card-table,.table-responsive{background:rgba(255,255,255,0.84)!important;backdrop-filter:blur(20px) saturate(165%)!important;-webkit-backdrop-filter:blur(20px) saturate(165%)!important;border:1.5px solid rgba(255,255,255,0.95)!important;border-radius:24px!important;box-shadow:0 16px 40px rgba(2,132,199,0.09),inset 0 1px 0 #FFFFFF!important;color:#0F172A!important;animation:mcTabWindowIn 0.32s ease-out}
+/* TABELAS MODERNAS */
+.data-table{width:100%!important;border-collapse:separate!important;border-spacing:0!important;border-radius:16px!important;overflow:hidden!important}
+.data-table thead tr{background:linear-gradient(90deg,#E0F2FE,#F0F9FF)!important}
+.data-table th{color:#0C4A6E!important;font-weight:800!important;font-size:12px!important;text-transform:uppercase!important;letter-spacing:0.5px!important;padding:14px 16px!important;border-bottom:1.5px solid #BAE6FD!important}
+.data-table td{padding:13px 16px!important;border-bottom:1px solid rgba(186,230,253,0.45)!important;color:#1E293B!important}
+.data-table tbody tr:hover{background:rgba(224,247,250,0.65)!important}
+/* MODAIS E JANELAS FLUTUANTES */
+.modal,.modal-overlay{background:rgba(12,74,110,0.45)!important;backdrop-filter:blur(10px)!important}
+.modal-content,.modal-card{background:rgba(255,255,255,0.95)!important;border:1.5px solid #BAE6FD!important;border-radius:26px!important;box-shadow:0 25px 60px rgba(2,132,199,0.24)!important;border-top:4px solid var(--mc-primary)!important}
+/* BOTOES E INPUTS CRISTALINOS */
+div[style*="#0a1931"],div[style*="10, 25, 49"]{background:linear-gradient(135deg,var(--mc-primary),var(--mc-cyan))!important;color:#FFFFFF!important;border-radius:20px!important}
+button[style*="#0a1931"],button[style*="#010203"],.btn-primary,.add-btn-premium{background:linear-gradient(135deg,var(--mc-primary),var(--mc-cyan))!important;color:#FFFFFF!important;border:none!important;border-radius:12px!important;font-weight:700!important;box-shadow:0 8px 20px rgba(2,132,199,0.24)!important}
+input,select,textarea{background:rgba(255,255,255,0.95)!important;border:1.5px solid #BAE6FD!important;border-radius:12px!important;color:#0F172A!important;transition:all 0.2s ease!important}
+input:focus,select:focus,textarea:focus{border-color:var(--mc-primary)!important;box-shadow:0 0 0 4px rgba(6,182,212,0.18)!important;outline:none!important}
+.mc-nav-brand{display:inline-flex;align-items:center;gap:10px;font-weight:900;font-size:18px;color:#0C4A6E;letter-spacing:-0.3px}
+.mc-nav-brand img{height:38px;width:auto;background:#FFFFFF;padding:3px 7px;border-radius:10px;border:1px solid #BAE6FD;box-shadow:0 4px 12px rgba(2,132,199,0.14)}
+.mc-role-chip{background:linear-gradient(135deg,var(--mc-primary),var(--mc-cyan));color:#FFFFFF;font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;letter-spacing:0.6px;text-transform:uppercase}
+.mc-floating-bar{position:fixed;bottom:18px;left:18px;z-index:9998;display:flex;gap:10px;flex-wrap:wrap}
+.mc-pill-btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:999px;background:rgba(255,255,255,0.94);color:#0C4A6E;border:1.5px solid #38BDF8;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;box-shadow:0 10px 25px rgba(2,132,199,0.16)}
+.mc-pill-btn.gold{background:linear-gradient(135deg,var(--mc-primary),var(--mc-cyan));color:#FFFFFF;border-color:#FFFFFF}
+/* CARROSSEL CIRCULAR DE ABAS + BOTAO PAUSAR */
+.nav-wrapper{display:flex!important;align-items:center!important;gap:8px!important;max-width:calc(100vw - 290px)!important;position:relative!important}
+.nav-links{overflow-x:auto!important;scrollbar-width:none!important;-ms-overflow-style:none!important;scroll-behavior:auto!important;white-space:nowrap!important;flex:1!important;mask-image:linear-gradient(to right,transparent 0%,#000 3%,#000 97%,transparent 100%);-webkit-mask-image:linear-gradient(to right,transparent 0%,#000 3%,#000 97%,transparent 100%)}
+.nav-links::-webkit-scrollbar{display:none!important}
+.nav-links button,.nav-links .nav-btn,.nav-links .btn,.nav-links .btn-menu{background:rgba(255,255,255,0.92)!important;color:#0C4A6E!important;border:1px solid #BAE6FD!important;border-radius:999px!important;padding:8px 16px!important;font-size:13px!important;font-weight:700!important;white-space:nowrap!important;flex-shrink:0!important;box-shadow:0 3px 10px rgba(2,132,199,0.07)!important;transition:all 0.2s ease!important}
+.nav-links button:hover,.nav-links button.active,.nav-links .nav-btn:hover,.nav-links .nav-btn.active{background:linear-gradient(135deg,#0284C7,#06B6D4)!important;color:#FFFFFF!important;border-color:transparent!important;transform:translateY(-1px)!important;box-shadow:0 6px 16px rgba(2,132,199,0.28)!important}
+.mc-carousel-toggle{display:inline-flex!important;align-items:center!important;gap:6px!important;padding:8px 14px!important;border-radius:999px!important;background:linear-gradient(135deg,#0284C7,#06B6D4)!important;color:#FFFFFF!important;border:1.5px solid #FFFFFF!important;font-size:12px!important;font-weight:800!important;cursor:pointer!important;white-space:nowrap!important;flex-shrink:0!important;box-shadow:0 6px 16px rgba(2,132,199,0.24)!important;transition:all 0.2s ease!important}
+.mc-carousel-toggle.is-paused{background:rgba(255,255,255,0.95)!important;color:#0C4A6E!important;border-color:#38BDF8!important}
+#cici-avatar{transform:none!important;animation:mcAylaFloat 3.5s ease-in-out infinite!important}
+@keyframes mcAylaFloat{0%,100%{margin-bottom:0px}50%{margin-bottom:6px}}
+/* POSICAO FIXA AYLA DIREITA & LOJA ESQUERDA */
+#cici-widget{position:fixed!important;bottom:24px!important;right:24px!important;left:auto!important;z-index:10000!important}
+#cici-chat-window{right:24px!important;left:auto!important;bottom:106px!important}
+.mc-floating-bar{position:fixed!important;bottom:24px!important;left:24px!important;right:auto!important;z-index:9998!important}
+
+/* MC-GLOBAL-MOBILE-RESPONSIVE */
+@media (max-width: 768px) {
+  .dashboard-nav { padding: 10px 12px !important; gap: 8px !important; }
+  .nav-wrapper { max-width: 100% !important; width: 100% !important; order: 3 !important; }
+  .mc-nav-brand span:first-of-type { font-size: 15px !important; }
+  .mc-carousel-toggle { padding: 6px 10px !important; font-size: 11px !important; }
+  .card, .glass-card, .stat-card { padding: 16px !important; border-radius: 16px !important; }
+  .stats-grid { grid-template-columns: 1fr 1fr !important; gap: 10px !important; }
+  table { display: block !important; width: 100% !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
+  .modal-content, .modal-box { width: 94vw !important; max-width: 94vw !important; margin: 16px auto !important; max-height: 88vh !important; overflow-y: auto !important; }
+  .mc-floating-bar { bottom: 12px !important; left: 12px !important; right: 76px !important; flex-wrap: wrap !important; gap: 6px !important; }
+  .mc-pill-btn { padding: 8px 12px !important; font-size: 11px !important; }
+  #cici-widget { bottom: 12px !important; right: 12px !important; left: auto !important; }
+  #cici-avatar { width: 52px !important; height: 52px !important; }
+}
+@media (max-width: 420px) {
+  .stats-grid { grid-template-columns: 1fr !important; }
+}
