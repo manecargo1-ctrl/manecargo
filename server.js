@@ -678,7 +678,6 @@ app.use([
     '/api/schedule/delete-availability',
     '/api/orders/create',
     '/api/manifest',
-    '/api/boxes',
     '/api/boxes/create',
     '/api/boxes/delete',
     '/api/update-volumes',
@@ -687,9 +686,10 @@ app.use([
     '/api/videos/upload',
     '/api/videos/delete',
     '/api/invoices/list',
-    '/api/invoices',
+    '/api/invoices/create',
+    '/api/invoices/delete',
+    '/api/invoices/bulk-delete',
     '/api/dashboard-stats',
-    '/api/history',
     '/api/shipments/list',
     '/api/shipments/pending-boxes',
     '/api/shipments/manifest',
@@ -698,15 +698,20 @@ app.use([
     '/api/add-lote-box'
 ], requireStaffApi);
 
+app.use(/^\/api\/invoices$/, requireStaffApi);
+app.use(/^\/api\/invoices\/[^/]+\/(force-pay|approve-receipt|link-shared-receipt)$/, requireStaffApi);
 app.use('/api/consertar-banco', requireAdminApi);
 app.use(/^\/api\/orders\/[^/]+\/(deliver|undo-delivery)$/, requireStaffApi);
 
-// Rotas de cliente autenticadas + proteção Anti-IDOR
+// Rotas de cliente autenticadas + proteção Anti-IDOR (filtram por req.session.userId)
 app.use([
     '/api/orders',
+    '/api/boxes',
+    '/api/history',
     '/api/full-receipt',
     '/api/print-receipt',
     '/api/receipt-data',
+    '/api/invoices/my_invoices',
     '/api/invoices/check_amount',
     '/api/invoices/check-status',
     '/receber-comprovante',

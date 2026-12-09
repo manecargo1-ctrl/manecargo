@@ -799,7 +799,8 @@ let boxLimit = 50; // Quantas caixas mostrar por vez
 async function loadBoxes() {
     try {
         const res = await fetch('/api/boxes');
-        let list = await res.json(); 
+        let list = await res.json();
+        if (!Array.isArray(list)) list = []; 
         const tbody = document.getElementById('box-table-body');
         const summaryContainer = document.getElementById('box-summary-container');
         const toggleBtn = document.getElementById('toggle-boxes');
