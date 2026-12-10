@@ -2253,6 +2253,100 @@ function closeFullscreenCamera() {
     if(btnStop) btnStop.classList.add('hidden');
 }
 
+window.adminVideoLimit = window.adminVideoLimit || 20;
+window.clientVideoLimit = window.clientVideoLimit || 20;
+
+// Gerenciador de Player Único na Memória (Facade Pattern — evita travamento no iPhone/Android)
+function releaseActiveVideoPlayers(exceptContainer) {
+    document.querySelectorAll('.lite-video-slot video').forEach(v => {
+        const slot = v.closest('.lite-video-slot');
+        if (exceptContainer && slot === exceptContainer) return;
+        try { v.pause(); } catch (_) {}
+        try {
+            v.removeAttribute('src');
+            v.innerHTML = '';
+            v.load();
+        } catch (_) {}
+        if (slot && slot.dataset.posterHtml) {
+            slot.innerHTML = slot.dataset.posterHtml;
+        }
+    });
+}
+
+function playLiteVideo(slotId, url, ext) {
+    const slot = document.getElementById(slotId);
+    if (!slot) return;
+
+    if (!slot.dataset.posterHtml) {
+        slot.dataset.posterHtml = slot.innerHTML;
+    }
+
+    // Libera qualquer outro player ativo na memória antes de abrir este
+    releaseActiveVideoPlayers(slot);
+
+    const safeExt = (ext === 'webm') ? 'webm' : 'mp4';
+    slot.innerHTML = `
+        <video controls autoplay playsinline webkit-playsinline preload="metadata" style="width:100%; border-radius:8px; background:#000; aspect-ratio:16/9; display:block;">
+            <source src="${url}" type="video/${safeExt}">
+            Seu navegador não suporta vídeos.
+        </video>
+    `;
+}
+
+function openAdminVideoModal(url, titleText) {
+    releaseActiveVideoPlayers(null);
+    let modal = document.getElementById('admin-lite-video-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'admin-lite-video-modal';
+        modal.style.cssText = 'position:fixed; inset:0; background:rgba(15,23,42,0.88); z-index:10050; display:flex; align-items:center; justify-content:center; padding:16px;';
+        modal.innerHTML = `
+            <div style="background:#0f172a; border:1px solid #334155; border-radius:14px; max-width:540px; width:100%; overflow:hidden; box-shadow:0 20px 45px rgba(0,0,0,0.6);">
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; background:#1e293b; color:#fff;">
+                    <strong id="admin-lite-video-title" style="font-size:14px; color:#f5c518;">🎥 Vídeo da Encomenda</strong>
+                    <button onclick="closeAdminVideoModal()" style="background:none; border:none; color:#fff; font-size:24px; cursor:pointer; line-height:1;">&times;</button>
+                </div>
+                <div id="admin-lite-video-body" style="background:#000; padding:0;"></div>
+                <div style="padding:10px 16px; display:flex; justify-content:space-between; align-items:center; background:#1e293b;">
+                    <a id="admin-lite-video-dl" href="#" download class="btn" style="background:#059669; color:#fff; padding:6px 12px; border-radius:6px; font-size:12px; text-decoration:none; font-weight:700;">
+                        <i class="fas fa-download"></i> Baixar MP4
+                    </a>
+                    <button onclick="closeAdminVideoModal()" class="btn" style="background:#475569; color:#fff; padding:6px 14px; border-radius:6px; font-size:12px; border:none; cursor:pointer;">Fechar</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    }
+
+    const titleEl = document.getElementById('admin-lite-video-title');
+    const bodyEl = document.getElementById('admin-lite-video-body');
+    const dlEl = document.getElementById('admin-lite-video-dl');
+    if (titleEl) titleEl.textContent = titleText || '🎥 Vídeo da Encomenda';
+    if (dlEl) dlEl.href = url;
+    if (bodyEl) {
+        bodyEl.innerHTML = `
+            <video id="admin-modal-player" controls autoplay playsinline webkit-playsinline preload="metadata" style="width:100%; max-height:72vh; display:block; background:#000;">
+                <source src="${url}" type="video/mp4">
+            </video>
+        `;
+    }
+    modal.style.display = 'flex';
+}
+
+function closeAdminVideoModal() {
+    const modal = document.getElementById('admin-lite-video-modal');
+    const player = document.getElementById('admin-modal-player');
+    if (player) {
+        try { player.pause(); } catch (_) {}
+        try {
+            player.removeAttribute('src');
+            player.innerHTML = '';
+            player.load();
+        } catch (_) {}
+    }
+    if (modal) modal.style.display = 'none';
+}
+
 async function startCamera(facingMode = 'environment') {
     const video = document.getElementById('camera-feed');
     if (!video) return;
@@ -2268,9 +2362,15 @@ async function startCamera(facingMode = 'environment') {
     video.setAttribute('webkit-playsinline', 'true');
     video.muted = true;
 
+    // Captura otimizada em 480p @ 24fps para baixo consumo de RAM e upload instantâneo
     const attempts = [
         {
-            video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            video: {
+                facingMode: { ideal: facingMode },
+                width: { ideal: 854, max: 1280 },
+                height: { ideal: 480, max: 720 },
+                frameRate: { ideal: 24, max: 30 }
+            },
             audio: { echoCancellation: true, noiseSuppression: true }
         },
         {
@@ -2278,8 +2378,8 @@ async function startCamera(facingMode = 'environment') {
             audio: true
         },
         {
-            video: true,
-            audio: true
+            video: { width: { ideal: 854 }, height: { ideal: 480 } },
+            audio: false
         },
         {
             video: true,
@@ -2301,7 +2401,7 @@ async function startCamera(facingMode = 'environment') {
 
     if (!stream) {
         console.error('Erro detalhado da câmera:', lastError);
-        alert('⚠️ Não foi possível abrir a câmera ao vivo neste navegador. Use o botão "CÂMERA DO CELULAR / GALERIA" ao lado para gravar diretamente pelo aparelho.');
+        alert('⚠️ Não foi possível abrir a câmera ao vivo neste navegador. Use o botão "CÂMERA DO CELULAR / GALERIA" ao lado.');
         return;
     }
 
@@ -2309,7 +2409,7 @@ async function startCamera(facingMode = 'environment') {
     video.srcObject = stream;
     try {
         await video.play();
-        console.log('✅ Câmera iniciada com sucesso!');
+        console.log('✅ Câmera iniciada em modo econômico (480p/24fps)!');
     } catch (playErr) {
         console.warn('Aviso ao iniciar reprodução da câmera:', playErr);
     }
@@ -2334,7 +2434,7 @@ function triggerNativeVideoCapture() {
 
 function handleNativeVideoSelected(event) {
     const file = event.target && event.target.files && event.target.files[0];
-    if (!file) return;
+    if (!file || file.size === 0) return;
 
     currentBlob = file;
     recordedMimeType = file.type || 'video/mp4';
@@ -2359,7 +2459,6 @@ function handleNativeVideoSelected(event) {
         previewEl.setAttribute('webkit-playsinline', 'true');
         previewEl.src = videoURL;
         previewEl.style.display = 'block';
-        previewEl.load();
     }
 }
 
@@ -2373,16 +2472,14 @@ function startRecording() {
     }
     recordedChunks = [];
 
+    const hasAudio = currentStream.getAudioTracks().length > 0;
     const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) && 'ontouchend' in document;
+
     const candidateTypes = isApple
-        ? ['video/mp4', 'video/webm']
-        : [
-            'video/webm;codecs=vp8,opus',
-            'video/webm;codecs=vp8',
-            'video/mp4;codecs=avc1,mp4a.40.2',
-            'video/mp4',
-            'video/webm'
-        ];
+        ? (hasAudio ? ['video/mp4', 'video/webm'] : ['video/mp4', 'video/webm'])
+        : (hasAudio
+            ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/mp4', 'video/webm']
+            : ['video/webm;codecs=vp8', 'video/webm', 'video/mp4']);
 
     let chosenType = '';
     if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
@@ -2394,14 +2491,20 @@ function startRecording() {
         }
     }
 
+    const recorderOptions = {
+        videoBitsPerSecond: 850000,
+        ...(hasAudio ? { audioBitsPerSecond: 64000 } : {}),
+        ...(chosenType ? { mimeType: chosenType } : {})
+    };
+
     try {
+        mediaRecorder = new MediaRecorder(currentStream, recorderOptions);
+        recordedMimeType = mediaRecorder.mimeType || chosenType || (isApple ? 'video/mp4' : 'video/webm');
+    } catch (e) {
         mediaRecorder = chosenType
             ? new MediaRecorder(currentStream, { mimeType: chosenType })
             : new MediaRecorder(currentStream);
         recordedMimeType = mediaRecorder.mimeType || chosenType || (isApple ? 'video/mp4' : 'video/webm');
-    } catch (e) {
-        mediaRecorder = new MediaRecorder(currentStream);
-        recordedMimeType = mediaRecorder.mimeType || (isApple ? 'video/mp4' : 'video/webm');
     }
 
     mediaRecorder.ondataavailable = (event) => {
@@ -2412,14 +2515,23 @@ function startRecording() {
 
     mediaRecorder.onstop = () => {
         const finalType = recordedMimeType || (isApple ? 'video/mp4' : 'video/webm');
-        currentBlob = new Blob(recordedChunks, { type: finalType });
+        const blobResult = new Blob(recordedChunks, { type: finalType });
 
+        // Libera o hardware da câmera imediatamente para economizar RAM
         if (currentStream) {
             try {
                 currentStream.getTracks().forEach(t => t.stop());
             } catch (_) {}
             currentStream = null;
         }
+
+        if (!blobResult || blobResult.size === 0) {
+            alert('⚠️ A gravação ficou muito curta (0 bytes). Grave por pelo menos 2 segundos.');
+            retakeVideo();
+            return;
+        }
+
+        currentBlob = blobResult;
 
         const previewEl = document.getElementById('video-preview');
         if (previewEl) {
@@ -2429,9 +2541,9 @@ function startRecording() {
             const videoURL = URL.createObjectURL(currentBlob);
             previewEl.setAttribute('playsinline', 'true');
             previewEl.setAttribute('webkit-playsinline', 'true');
+            // Sem previewEl.load() em Blob URL para evitar ERR_REQUEST_RANGE_NOT_SATISFIABLE
             previewEl.src = videoURL;
             previewEl.style.display = 'block';
-            previewEl.load();
         }
 
         const feedEl = document.getElementById('camera-feed');
@@ -2519,6 +2631,7 @@ function retakeVideo() {
 }
 
 function openFullscreenCamera() {
+    releaseActiveVideoPlayers(null);
     const overlay = document.getElementById('fullscreen-camera-overlay');
     if (overlay) overlay.classList.remove('hidden');
     discardVideo();
@@ -2634,7 +2747,7 @@ async function confirmUpload() {
     const btn = document.querySelector('#upload-ui .btn-primary') || document.getElementById('btn-confirm-upload');
     const oldHtml = btn ? btn.innerHTML : 'Enviar Vídeo 🚀';
     if (btn) {
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando e convertendo...';
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
         btn.disabled = true;
     }
 
@@ -2656,7 +2769,7 @@ async function confirmUpload() {
             throw new Error(data.msg || 'Erro ao salvar vídeo.');
         }
 
-        alert('✅ Vídeo enviado com sucesso! O cliente já recebeu no WhatsApp e no painel.');
+        alert('✅ Vídeo enviado com sucesso! O cliente já recebeu no WhatsApp, no Gmail e no painel.');
 
         if (currentUser && currentUser.role !== 'client') {
             if (typeof loadAdminVideos === 'function') loadAdminVideos();
@@ -2676,30 +2789,35 @@ async function confirmUpload() {
     }
 }
 
+function loadMoreAdminVideos() {
+    window.adminVideoLimit += 25;
+    loadAdminVideos();
+}
+
+function loadMoreClientVideos() {
+    window.clientVideoLimit += 20;
+    loadClientVideos();
+}
+
 async function loadAdminVideos() {
     const tbody = document.getElementById('admin-video-list');
-    if(!tbody) return;
+    if (!tbody) return;
 
-    // Aviso de carregamento
-    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">Carregando vídeos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">Carregando vídeos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
     try {
         const res = await fetch('/api/videos/list');
         const list = await res.json();
-        
-        if (list.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">Nenhum vídeo encontrado.</td></tr>';
+
+        if (!Array.isArray(list) || list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">Nenhum vídeo encontrado.</td></tr>';
             return;
         }
 
-        // ==========================================
-        // 🧠 CÉREBRO DO FILTRO DE LOTES (Aprende sozinho!)
-        // ==========================================
         const filterSelect = document.getElementById('video-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
 
         if (filterSelect) {
-            // Pega todos os nomes de lotes salvos nos vídeos (tira os vazios/nulos)
             const todosOsLotes = list.map(v => v.lote || v.shipment_id || 'Sem Lote');
             const lotesUnicos = [...new Set(todosOsLotes)];
 
@@ -2707,15 +2825,12 @@ async function loadAdminVideos() {
             lotesUnicos.sort().forEach(l => {
                 htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
             });
-            
+
             filterSelect.innerHTML = htmlFiltro;
-            
-            // Mantém selecionado o lote que estava antes
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
         }
-        // ==========================================
 
         let htmlBuffer = '';
         let renderizados = 0;
@@ -2723,16 +2838,13 @@ async function loadAdminVideos() {
 
         for (let i = 0; i < list.length; i++) {
             const v = list[i];
-
-            // MÁGICA DO FREIO: Se não for do lote escolhido, pula e oculta!
             const loteDesteVideo = v.lote || v.shipment_id || 'Sem Lote';
             if (loteSelecionado !== '' && String(loteDesteVideo) !== String(loteSelecionado)) continue;
 
             totalValidos++;
+            if (renderizados >= window.adminVideoLimit) continue;
 
-            if (renderizados >= adminVideoLimit) continue; // Trava de segurança 
-            
-            // A MÁGICA DOS BOTÕES E CAIXINHAS AQUI 👇
+            const safeTitle = String(v.description || ('Vídeo #' + v.id)).replace(/'/g, "\'");
             htmlBuffer += `
                 <tr>
                     <td style="text-align: center; padding: 15px; border-bottom: 1px solid #eee;">
@@ -2743,11 +2855,11 @@ async function loadAdminVideos() {
                     <td style="padding: 15px; border-bottom: 1px solid #eee;">${formatDate(v.created_at)}</td>
                     <td style="padding: 15px; border-bottom: 1px solid #eee;">
                         <div style="display: flex; gap: 8px; justify-content: flex-start;">
-                            <a href="/uploads/videos/${v.filename}" target="_blank" 
-                               style="background-color: #00b1ea; color: white; padding: 6px 12px; text-decoration: none; border-radius: 4px; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
-                                <i class="fas fa-eye"></i> Ver
-                            </a> 
-                            <button onclick="deleteVideo(${v.id}, '${v.filename}')" 
+                            <button type="button" onclick="openAdminVideoModal('/uploads/videos/${v.filename}', '${safeTitle}')"
+                                    style="background-color: #0b4da2; color: #f5c518; border: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+                                <i class="fas fa-play"></i> Ver
+                            </button>
+                            <button type="button" onclick="deleteVideo(${v.id}, '${v.filename}')"
                                     style="background-color: #dc3545; color: white; border: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; font-size: 13px; font-weight: bold; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
                                 <i class="fas fa-trash"></i>
                             </button>
@@ -2758,59 +2870,44 @@ async function loadAdminVideos() {
             renderizados++;
         }
 
-        // ADICIONA O BOTÃO "CARREGAR MAIS"
-        if (totalValidos > adminVideoLimit) {
+        if (totalValidos > window.adminVideoLimit) {
             htmlBuffer += `
             <tr>
-                <td colspan="4" style="text-align:center; padding: 20px;">
-                    <button onclick="loadMoreAdminVideos()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
+                <td colspan="5" style="text-align:center; padding: 16px;">
+                    <button onclick="loadMoreAdminVideos()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; font-weight:bold;">
                         <i class="fas fa-chevron-down"></i> Mostrar vídeos antigos...
                     </button>
                 </td>
             </tr>`;
         }
 
-        if (renderizados === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">Nenhum vídeo encontrado para este envio.</td></tr>';
-        } else {
-            tbody.innerHTML = htmlBuffer;
-        }
-
+        tbody.innerHTML = htmlBuffer || '<tr><td colspan="5" style="text-align:center;">Nenhum vídeo encontrado neste filtro.</td></tr>';
     } catch (error) {
-        console.error("Erro ao carregar vídeos admin:", error);
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:red;">Erro ao buscar vídeos.</td></tr>';
+        console.error('Erro ao carregar vídeos admin:', error);
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:red;">Erro ao carregar lista de vídeos.</td></tr>';
     }
-}
-
-// Função auxiliar para Admin ver mais vídeos
-function loadMoreAdminVideos() {
-    adminVideoLimit += 50;
-    loadAdminVideos();
 }
 
 async function loadClientVideos(loteFiltro = '') {
     const grid = document.getElementById('client-video-grid');
-    if(!grid) return; 
-    
+    if (!grid) return;
+
     grid.innerHTML = '<p style="text-align:center; width:100%;">Carregando seus vídeos...</p>';
 
     try {
         const res = await fetch('/api/videos/list');
         let list = await res.json();
-        
-        // 🧠 MÁGICA DO FILTRO: Puxa só os vídeos do envio selecionado!
+
+        if (!Array.isArray(list)) list = [];
+
         if (loteFiltro && loteFiltro !== '') {
-            // Nota: Se a sua tabela de vídeos tem a coluna 'order_code', assumimos que o lote
-            // está salvo nela ou relacionado. Se a rota `/api/videos/list` do backend retornar o `lote`, filtramos por ele:
             list = list.filter(v => (v.lote || v.order_code || 'Sem Lote') === loteFiltro);
         }
-        // 👇 AQUI ESTÁ A CORREÇÃO DA MÁGICA DO HISTÓRICO 👇
         if (!window.verHistoricoCompleto) {
-            // Nota: Confirme se a sua tabela de vídeos traz o status da encomenda! 
-            list = list.filter(v => v.status !== 'Entregue'); 
+            list = list.filter(v => v.status !== 'Entregue');
         }
-        
-        if(list.length === 0) {
+
+        if (list.length === 0) {
             grid.innerHTML = `<p style="text-align:center; color:#666; width:100%; margin-top:20px;">Nenhum vídeo disponível ${loteFiltro ? 'para este envio' : 'no momento'}.</p>`;
             return;
         }
@@ -2821,26 +2918,30 @@ async function loadClientVideos(loteFiltro = '') {
 
         for (let i = 0; i < list.length; i++) {
             totalValidos++;
-
-            if (renderizados >= clientVideoLimit) continue; 
+            if (renderizados >= window.clientVideoLimit) continue;
 
             const v = list[i];
             const dateStr = new Date(v.created_at).toLocaleDateString('pt-BR');
-            const descSafe = (v.description || 'Sem descrição').replace(/"/g, '&quot;');
-            const ext = v.filename.split('.').pop();
-            
+            const descSafe = (v.description || 'Vídeo de Conferência').replace(/"/g, '&quot;');
+            const ext = (v.filename || 'video.mp4').split('.').pop().toLowerCase();
+            const slotId = `lite-vid-slot-${v.id}`;
+            const videoUrl = `/uploads/videos/${v.filename}`;
+
+            // Facade Card Leve: carrega o decoder de vídeo somente quando o cliente clica em Assistir
             htmlBuffer += `
-                <div class="video-card" style="border:1px solid #ddd; padding:15px; border-radius:8px; background:white; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">
+                <div class="video-card" style="border:1px solid #e2e8f0; padding:14px; border-radius:10px; background:#fff; box-shadow: 0 2px 6px rgba(15,23,42,0.06);">
                     <div style="margin-bottom:10px; font-weight:bold; color:#0b4da2; font-size:14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${descSafe}">
                         📦 ${descSafe}
                     </div>
-                    <video controls playsinline webkit-playsinline preload="metadata" preload="metadata" style="width:100%; border-radius:5px; background:black; aspect-ratio: 16/9;">
-                        <source src="/uploads/videos/${v.filename}" type="video/${ext === 'mp4' ? 'mp4' : 'webm'}">
-                        Seu navegador não suporta vídeos.
-                    </video>
+                    <div id="${slotId}" class="lite-video-slot" style="width:100%; aspect-ratio:16/9; border-radius:8px; background:linear-gradient(135deg, #0f172a, #1e3a8a); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; position:relative; overflow:hidden;" onclick="playLiteVideo('${slotId}', '${videoUrl}', '${ext}')">
+                        <div style="width:54px; height:54px; border-radius:50%; background:rgba(245,197,24,0.95); color:#0b4da2; display:flex; align-items:center; justify-content:center; font-size:20px; box-shadow:0 4px 14px rgba(0,0,0,0.35);">
+                            <i class="fas fa-play" style="margin-left:3px;"></i>
+                        </div>
+                        <span style="color:#fff; font-size:12px; font-weight:700; letter-spacing:0.3px;">TOQUE PARA ASSISTIR</span>
+                    </div>
                     <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:12px; color:#666;">📅 ${dateStr}</span>
-                        <a href="/uploads/videos/${v.filename}" download="video-${v.id}.${ext}" class="btn-primary" style="padding:6px 12px; text-decoration:none; font-size:12px; border-radius:4px; font-weight:bold; display:inline-flex; align-items:center; gap:5px;">
+                        <span style="font-size:12px; color:#64748b;">📅 ${dateStr}</span>
+                        <a href="${videoUrl}" download="video-${v.id}.${ext}" class="btn-primary" style="padding:6px 12px; text-decoration:none; font-size:12px; border-radius:5px; font-weight:bold; display:inline-flex; align-items:center; gap:5px;">
                             <i class="fas fa-download"></i> Baixar
                         </a>
                     </div>
@@ -2849,7 +2950,7 @@ async function loadClientVideos(loteFiltro = '') {
             renderizados++;
         }
 
-        if (totalValidos > clientVideoLimit) {
+        if (totalValidos > window.clientVideoLimit) {
             htmlBuffer += `
             <div style="width: 100%; display: flex; justify-content: center; padding: 20px 0;">
                 <button onclick="loadMoreClientVideos()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
@@ -2859,9 +2960,8 @@ async function loadClientVideos(loteFiltro = '') {
         }
 
         grid.innerHTML = htmlBuffer;
-
     } catch (error) {
-        console.error("Erro ao carregar vídeos:", error);
+        console.error('Erro ao carregar vídeos:', error);
         grid.innerHTML = '<p style="color:red; text-align:center; width:100%;">Erro de conexão ao buscar vídeos.</p>';
     }
 }

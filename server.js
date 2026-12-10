@@ -2607,8 +2607,9 @@ app.post('/api/videos/upload', (req, res) => {
             return res.status(400).json({ success: false, msg: msgErro });
         }
 
-        if (!req.file) {
-            return res.status(400).json({ success: false, msg: 'Nenhum vídeo foi recebido pelo servidor.' });
+        if (!req.file || req.file.size === 0) {
+            if (req.file && req.file.path) { try { fs.unlinkSync(req.file.path); } catch (_) {} }
+            return res.status(400).json({ success: false, msg: 'O arquivo de vídeo veio vazio (0 bytes). Tente gravar novamente.' });
         }
 
         const { client_id, description, order_code } = req.body;
@@ -2644,25 +2645,60 @@ app.post('/api/videos/upload', (req, res) => {
                     // Responde imediatamente ao painel com sucesso
                     res.json({ success: true, filename: arquivoFinalNome });
 
-                    // Dispara automaticamente pelo WhatsApp + Gmail em segundo plano
+                    // Dispara automaticamente pelo Gmail (com anexo MP4) + WhatsApp em segundo plano
                     db.get("SELECT name, phone, email FROM users WHERE id = ?", [client_id], async (errU, user) => {
                         if (errU || !user) return;
 
                         const firstName = String(user.name || 'Cliente').split(' ')[0];
                         const descFinal = description || 'Vídeo de conferência';
                         const refText = order_code ? ` (Ref: *${order_code}*)` : '';
+                        const portalUrl = process.env.BASE_URL || 'https://manecargo.com';
+                        const videoDirectUrl = `${portalUrl}/uploads/videos/${arquivoFinalNome}`;
+                        const fileStats = fs.existsSync(caminhoFinalMp4) ? fs.statSync(caminhoFinalMp4) : null;
 
-                        // 1) Notificação por Gmail
-                        if (user.email && typeof sendEmailHtml === 'function') {
-                            sendEmailHtml(
-                                user.email,
-                                `🎥 Novo Vídeo da sua Encomenda${order_code ? ' — ' + order_code : ''}`,
-                                "Vídeo de Conferência Disponível",
-                                `Olá <strong>${user.name}</strong>,<br><br>Gravamos um novo vídeo da sua encomenda na <strong>Mané Cargo</strong>:<br>• <strong>Encomenda:</strong> ${order_code || '-'}<br>• <strong>Detalhes:</strong> ${descFinal}<br><br>Você também recebeu o vídeo diretamente no seu WhatsApp e pode assisti-lo a qualquer momento no seu painel.`
-                            );
+                        // 1) Envio automático pelo GMAIL do cliente (anexa o MP4 se <= 15MB)
+                        if (user.email && process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+                            try {
+                                const podeAnexarEmail = fileStats && fileStats.size > 0 && fileStats.size <= 15 * 1024 * 1024;
+                                const mailOptions = {
+                                    from: `"Mané Cargo Logística" <${process.env.EMAIL_USER}>`,
+                                    to: user.email,
+                                    subject: `🎥 Vídeo da sua Encomenda${order_code ? ' — ' + order_code : ''} | Mané Cargo`,
+                                    html: `
+                                    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+                                        <div style="background: #0b4da2; padding: 20px; text-align: center;">
+                                            <h1 style="color: #f5c518; margin: 0; font-size: 22px;">MANÉ CARGO</h1>
+                                            <p style="color: #fff; font-size: 11px; margin: 4px 0 0;">LOGÍSTICA INTERNACIONAL</p>
+                                        </div>
+                                        <div style="padding: 25px; background: #fff; color: #1e293b;">
+                                            <h2 style="color: #0b4da2; margin-top: 0;">Vídeo de Conferência Disponível</h2>
+                                            <p style="font-size: 15px; line-height: 1.6;">Olá <strong>${user.name}</strong>,</p>
+                                            <p style="font-size: 15px; line-height: 1.6;">Gravamos um novo vídeo mostrando os detalhes da sua encomenda:</p>
+                                            <div style="background: #f8fafc; border-left: 4px solid #0b4da2; padding: 12px 16px; margin: 16px 0; font-size: 14px;">
+                                                <strong>Encomenda:</strong> ${order_code || '-'}<br>
+                                                <strong>Detalhes:</strong> ${descFinal}
+                                            </div>
+                                            <p style="font-size: 14px; color: #475569;">
+                                                ${podeAnexarEmail ? 'O vídeo MP4 está anexado diretamente neste e-mail para você assistir ou baixar.' : 'Clique no botão abaixo para assistir ao vídeo em alta velocidade:'}
+                                            </p>
+                                            <div style="margin-top: 22px; text-align: center;">
+                                                <a href="${videoDirectUrl}" style="background: #059669; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block; margin-right: 8px;">▶ Assistir Vídeo Online</a>
+                                                <a href="${portalUrl}" style="background: #0b4da2; color: #f5c518; padding: 12px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Acessar Painel</a>
+                                            </div>
+                                        </div>
+                                    </div>`,
+                                    attachments: podeAnexarEmail
+                                        ? [{ filename: `Video_ManeCargo_${order_code || 'Encomenda'}.mp4`, path: caminhoFinalMp4, contentType: 'video/mp4' }]
+                                        : []
+                                };
+                                await transporter.sendMail(mailOptions);
+                                console.log(`📧 [VIDEO GMAIL] Vídeo enviado por e-mail para ${user.email}${podeAnexarEmail ? ' (com anexo MP4)' : ' (com link)'}`);
+                            } catch (mailVidErr) {
+                                console.error('❌ [VIDEO GMAIL] Erro ao enviar vídeo por Gmail:', mailVidErr.message);
+                            }
                         }
 
-                        // 2) Envio automático pelo WhatsApp
+                        // 2) Envio automático pelo WHATSAPP (Streaming direto do disco sem estourar RAM)
                         if (!user.phone) {
                             console.log(`⚠️ [VIDEO ZAP] Cliente ${user.name} não possui telefone cadastrado.`);
                             return;
@@ -2675,37 +2711,45 @@ app.post('/api/videos/upload', (req, res) => {
                             }
                             if (cleanPhone.length < 8) return;
 
-                            const captionText = `Olá *${firstName}*! 📦🎬\n\nSegue o vídeo da sua encomenda na *Mané Cargo*${refText}:\n\n_${descFinal}_\n\n🔗 ${process.env.BASE_URL || 'https://manecargo.com'}`;
+                            const captionText = `Olá *${firstName}*! 📦🎬\n\nSegue o vídeo da sua encomenda na *Mané Cargo*${refText}:\n\n_${descFinal}_\n\n🔗 ${portalUrl}`;
 
-                            if (fs.existsSync(caminhoFinalMp4)) {
-                                const stats = fs.statSync(caminhoFinalMp4);
-                                if (stats.size <= 25 * 1024 * 1024) {
-                                    const arquivoBase64 = fs.readFileSync(caminhoFinalMp4).toString('base64');
-                                    const zapRes = await fetch(`${ZAP_API_URL}/api/enviar`, {
-                                        method: 'POST',
-                                        headers: {
-                                            'Content-Type': 'application/json',
-                                            'Authorization': `Bearer ${ZAP_SECRET}`
-                                        },
-                                        body: JSON.stringify({
-                                            numero: cleanPhone,
-                                            tipo: 'video',
-                                            arquivoBase64: arquivoBase64,
-                                            fileName: arquivoFinalNome,
-                                            mimetype: 'video/mp4',
-                                            legenda: captionText
-                                        })
-                                    });
-                                    const zapData = await zapRes.json().catch(() => ({}));
-                                    if (zapRes.ok && zapData.success) {
-                                        console.log(`🎥 [VIDEO ZAP] Vídeo enviado com sucesso para ${cleanPhone} (${user.name})!`);
-                                    } else {
-                                        console.warn(`⚠️ [VIDEO ZAP] Falha imediata (${zapData.error || zapRes.status}). Enfileirando aviso com link...`);
-                                        enfileirarZapTexto(cleanPhone, `${captionText}\n\n▶️ Assista no seu painel: ${process.env.BASE_URL || 'https://manecargo.com'}`);
+                            if (fileStats && fileStats.size > 0 && fileStats.size <= 25 * 1024 * 1024) {
+                                const isLocalZap = /^http:\/\/(127\.0\.0\.1|localhost):3001/.test(ZAP_API_URL);
+                                const payloadZap = isLocalZap
+                                    ? {
+                                        numero: cleanPhone,
+                                        tipo: 'video',
+                                        arquivoPath: path.resolve(caminhoFinalMp4),
+                                        fileName: arquivoFinalNome,
+                                        mimetype: 'video/mp4',
+                                        legenda: captionText
                                     }
+                                    : {
+                                        numero: cleanPhone,
+                                        tipo: 'video',
+                                        arquivoBase64: fs.readFileSync(caminhoFinalMp4).toString('base64'),
+                                        fileName: arquivoFinalNome,
+                                        mimetype: 'video/mp4',
+                                        legenda: captionText
+                                    };
+
+                                const zapRes = await fetch(`${ZAP_API_URL}/api/enviar`, {
+                                    method: 'POST',
+                                    headers: {
+                                        'Content-Type': 'application/json',
+                                        'Authorization': `Bearer ${ZAP_SECRET}`
+                                    },
+                                    body: JSON.stringify(payloadZap)
+                                });
+                                const zapData = await zapRes.json().catch(() => ({}));
+                                if (zapRes.ok && zapData.success) {
+                                    console.log(`🎥 [VIDEO ZAP] Vídeo enviado com sucesso para ${cleanPhone} (${user.name})!`);
                                 } else {
-                                    enfileirarZapTexto(cleanPhone, `${captionText}\n\n▶️ Seu vídeo em alta qualidade já está disponível no painel: ${process.env.BASE_URL || 'https://manecargo.com'}`);
+                                    console.warn(`⚠️ [VIDEO ZAP] Falha imediata (${zapData.error || zapRes.status}). Enfileirando link...`);
+                                    enfileirarZapTexto(cleanPhone, `${captionText}\n\n▶️ Assista aqui: ${videoDirectUrl}`);
                                 }
+                            } else {
+                                enfileirarZapTexto(cleanPhone, `${captionText}\n\n▶️ Assista ao vídeo no painel: ${videoDirectUrl}`);
                             }
                         } catch (zapErr) {
                             console.error('❌ [VIDEO ZAP] Erro ao enviar vídeo no WhatsApp:', zapErr.message);
@@ -2715,19 +2759,21 @@ app.post('/api/videos/upload', (req, res) => {
             );
         };
 
-        // Conversão universal MP4 (H.264 Baseline/Main + AAC + faststart) — compatível com iPhone, Android e WhatsApp
+        // Conversão universal de alta velocidade e baixo peso (H.264 + AAC + faststart)
         ffmpeg(videoOriginal)
             .outputOptions([
                 '-threads 2',
                 '-preset veryfast',
-                '-crf 26',
-                "-vf scale='min(720,iw)':-2",
+                '-crf 27',
+                '-maxrate 900k',
+                '-bufsize 1800k',
+                "-vf scale='min(640,iw)':-2",
                 '-c:v libx264',
-                '-profile:v main',
+                '-profile:v baseline',
                 '-level 3.1',
                 '-pix_fmt yuv420p',
                 '-c:a aac',
-                '-b:a 96k',
+                '-b:a 64k',
                 '-ar 44100',
                 '-movflags +faststart'
             ])

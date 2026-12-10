@@ -158,25 +158,27 @@ app.post('/api/enviar', authMiddleware, async (req, res) => {
     });
   }
 
-  const { numero, tipo, texto, arquivoBase64, fileName, mimetype, legenda } = req.body;
+  const { numero, tipo, texto, arquivoBase64, arquivoPath, fileName, mimetype, legenda } = req.body;
   const jid = await resolveJid(numero);
   if (!jid) {
     return res.status(400).json({ success: false, error: 'Número de telefone inválido.' });
   }
 
   try {
-    if (tipo === 'video' && arquivoBase64) {
-      const buffer = Buffer.from(arquivoBase64, 'base64');
+    if (tipo === 'video' && (arquivoPath || arquivoBase64)) {
+      const mediaSource = (arquivoPath && fs.existsSync(arquivoPath))
+        ? { url: arquivoPath }
+        : Buffer.from(arquivoBase64, 'base64');
       try {
         await sock.sendMessage(jid, {
-          video: buffer,
+          video: mediaSource,
           mimetype: 'video/mp4',
           caption: legenda || texto || ''
         });
       } catch (videoSendErr) {
         console.warn('⚠️ [MOTOR ZAP] Fallback envio de vídeo como documento:', videoSendErr.message);
         await sock.sendMessage(jid, {
-          document: buffer,
+          document: mediaSource,
           mimetype: mimetype || 'video/mp4',
           fileName: fileName || 'Video_ManeCargo.mp4',
           caption: legenda || texto || ''
