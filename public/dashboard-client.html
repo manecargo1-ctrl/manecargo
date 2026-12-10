@@ -848,167 +848,515 @@
             </div>
 
 </section>
-        <div id="modal-payment" class="modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9999;">
-    <div class="modal-content" style="background:#fff; margin:10% auto; padding:25px; border-radius:8px; width:90%; max-width:450px; text-align:center; position:relative;">
-        <span onclick="closePaymentModal()" style="position:absolute; right:15px; top:10px; cursor:pointer; font-size:24px; color:#999;">&times;</span>
-        
-        <h3 style="color:#0284C7; margin-bottom:10px;">Pagamento via PIX </h3>
-        <p id="pay-desc" style="margin-bottom:20px; font-weight:bold; color:#0f0f0f;"></p>
-        
-       
-        <div style="margin-bottom: 20px; background: #e6f9f6; padding: 15px; border-radius: 8px; border: 1px solid #39dac4c7;">
-            <p style="font-size:14px; color:#013f35; margin-bottom:10px; font-weight:bold;">✨Aprovação na hora!</p>
-            <p style="font-size:12px; color:#141414; margin-bottom:10px;">Copie o código abaixo, pague no seu banco e o sistema aprova sozinho. Escolha o banco:</p>
-            
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-    <div style="display: flex; gap: 8px;">
-        <button onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'c6', event)" style="flex:1; background:#18181b; color:white; border:none; padding:12px 10px; border-radius:6px; cursor:pointer; font-weight:bold; font-size: 13px; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">
-            🏦 Pix C6 Bank
-        </button>
-        <button onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'mp', event)" style="flex:1; background:#009ee3; color:white; border:none; padding:12px 10px; border-radius:6px; cursor:pointer; font-weight:bold; font-size: 13px; box-shadow: 0 4px 6px rgba(0,158,227,0.25);">
-            💠 Pix Mercado Pago
-        </button>
-    </div>
-
-    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; text-align:left; font-size:11.5px; color:#1e293b; line-height:1.45;">
-        <div style="font-weight:800; color:#0b4da2; margin-bottom:3px;">🇧🇷 Dados Bancários — Banco C6 S.A. (336)</div>
-        <div><strong>Titular:</strong> MANE CARGO • <strong>CNPJ:</strong> 21.633.368/0001-67</div>
-        <div><strong>Agência:</strong> 0001 • <strong>Conta Corrente:</strong> 34002091-1</div>
-        <div style="margin-top:4px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
-            <span style="font-size:10.5px; word-break:break-all;"><strong>Chave Pix:</strong> 1ea4dfea-d7ed-424c-b8dc-d02fefe49687</span>
-            <button type="button" onclick="navigator.clipboard?.writeText('1ea4dfea-d7ed-424c-b8dc-d02fefe49687'); alert('Chave Pix C6 Bank copiada!');" style="background:#0b4da2; color:#fff; border:none; border-radius:4px; padding:4px 8px; font-size:10.5px; font-weight:bold; cursor:pointer; white-space:nowrap;">Copiar Chave</button>
-        </div>
-    </div>
-
-    <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:10px; text-align:left; font-size:11.5px; color:#1e3a8a; line-height:1.45;">
-        <div style="font-weight:800; color:#0b4da2; margin-bottom:3px;">🇪🇺 Pagamento Europa — Zona SEPA / Swift (EUR)</div>
-        <div><strong>Nome:</strong> BACAR MANE</div>
-        <div><strong>IBAN (Zona SEPA):</strong> BE10 9671 7344 9504</div>
-        <div><strong>Swift/BIC (Fora SEPA):</strong> TRWIBEB1XXX</div>
-        <button type="button" onclick="navigator.clipboard?.writeText('BE10967173449504'); alert('IBAN Europa (BE10 9671 7344 9504) copiado!');" style="margin-top:6px; width:100%; background:#0b4da2; color:#fff; border:none; border-radius:5px; padding:7px; font-size:12px; font-weight:bold; cursor:pointer;">
-            🇪🇺 Copiar IBAN Europa (SEPA)
-        </button>
-    </div>
-</div>
+        <div id="modal-payment" class="mc-pay-overlay" style="display:none;" onclick="if(event.target===this) closePaymentModal()">
+    <div class="mc-pay-dialog" role="dialog" aria-modal="true" aria-labelledby="mc-pay-title">
+        <!-- Cabeçalho Institucional -->
+        <div class="mc-pay-header">
+            <div class="mc-pay-badge">
+                <i class="fas fa-shield-alt"></i> Pagamento Seguro • Baixa Automática
+            </div>
+            <button type="button" class="mc-pay-close" onclick="closePaymentModal()" aria-label="Fechar">&times;</button>
+            <h3 id="mc-pay-title">Finalizar Pagamento</h3>
+            <div class="mc-pay-invoice-pill">
+                <span id="pay-desc">Carregando fatura...</span>
+            </div>
         </div>
 
-       <input type="hidden" id="pay-order-id">
-       <input type="hidden" id="pay-amount">
+        <!-- Toast de Confirmação de Cópia -->
+        <div id="pay-copy-toast" class="mc-pay-toast" style="display:none;"></div>
+
+        <!-- Seletor de Canal (3 Abas Limpas) -->
+        <div class="mc-pay-tabs" role="tablist">
+            <button type="button" class="mc-pay-tab active" data-tab="c6" onclick="switchPayTab('c6')">
+                <i class="fas fa-university"></i> C6 Bank
+            </button>
+            <button type="button" class="mc-pay-tab" data-tab="mp" onclick="switchPayTab('mp')">
+                <i class="fas fa-bolt"></i> Mercado Pago
+            </button>
+            <button type="button" class="mc-pay-tab" data-tab="europa" onclick="switchPayTab('europa')">
+                <i class="fas fa-globe-europe"></i> Europa (EUR)
+            </button>
+        </div>
+
+        <div class="mc-pay-body">
+            <!-- ABA 1: C6 BANK -->
+            <div id="pay-pane-c6" class="mc-pay-pane active">
+                <button type="button" class="mc-pay-cta mc-cta-c6" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'c6', event)">
+                    <i class="fas fa-copy"></i> Copiar Pix Copia e Cola (C6 Bank)
+                </button>
+                <p class="mc-pay-hint">Cole no aplicativo do seu banco. A Ayla identifica o valor exato e aprova automaticamente.</p>
+
+                <div class="mc-pay-card">
+                    <div class="mc-pay-card-title">Dados Bancários • Banco C6 S.A. (336)</div>
+                    <div class="mc-pay-row">
+                        <span>Favorecido</span>
+                        <strong>MANE CARGO</strong>
+                    </div>
+                    <div class="mc-pay-row">
+                        <span>CNPJ</span>
+                        <strong>21.633.368/0001-67</strong>
+                    </div>
+                    <div class="mc-pay-row">
+                        <span>Agência / Conta</span>
+                        <strong>Ag. 0001 • CC 34002091-1</strong>
+                    </div>
+                    <div class="mc-pay-key-box">
+                        <div class="mc-pay-key-info">
+                            <small>Chave Pix (Aleatória)</small>
+                            <code>1ea4dfea-d7ed-424c-b8dc-d02fefe49687</code>
+                        </div>
+                        <button type="button" class="mc-mini-copy" onclick="copyModalField('1ea4dfea-d7ed-424c-b8dc-d02fefe49687', 'Chave Pix C6 Bank copiada!', this)">
+                            Copiar
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABA 2: MERCADO PAGO -->
+            <div id="pay-pane-mp" class="mc-pay-pane" style="display:none;">
+                <button type="button" class="mc-pay-cta mc-cta-mp" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'mp', event)">
+                    <i class="fas fa-qrcode"></i> Copiar Pix Copia e Cola (Mercado Pago)
+                </button>
+                <p class="mc-pay-hint">Gera o código Pix oficial com o valor exato da sua fatura para compensação imediata.</p>
+
+                <div class="mc-pay-card">
+                    <div class="mc-pay-card-title">Como funciona a aprovação rápida</div>
+                    <div class="mc-pay-steps">
+                        <div><strong>1.</strong> Clique no botão azul acima para copiar o código Pix.</div>
+                        <div><strong>2.</strong> Abra o app do seu banco e escolha <em>Pix Copia e Cola</em>.</div>
+                        <div><strong>3.</strong> Após pagar, sua fatura muda para <strong>Pago</strong> automaticamente.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ABA 3: EUROPA (SEPA / SWIFT) -->
+            <div id="pay-pane-europa" class="mc-pay-pane" style="display:none;">
+                <div class="mc-pay-card">
+                    <div class="mc-pay-card-title">Transferência Internacional • Zona SEPA / Swift</div>
+                    <div class="mc-pay-row">
+                        <span>Beneficiário</span>
+                        <strong>BACAR MANE</strong>
+                    </div>
+                    <div class="mc-pay-key-box">
+                        <div class="mc-pay-key-info">
+                            <small>IBAN (Zona SEPA)</small>
+                            <code>BE10 9671 7344 9504</code>
+                        </div>
+                        <button type="button" class="mc-mini-copy" onclick="copyModalField('BE10967173449504', 'IBAN Europa copiado!', this)">
+                            Copiar
+                        </button>
+                    </div>
+                    <div class="mc-pay-key-box" style="margin-top:8px;">
+                        <div class="mc-pay-key-info">
+                            <small>Swift / BIC (Fora da Zona SEPA)</small>
+                            <code>TRWIBEB1XXX</code>
+                        </div>
+                        <button type="button" class="mc-mini-copy" onclick="copyModalField('TRWIBEB1XXX', 'Código Swift/BIC copiado!', this)">
+                            Copiar
+                        </button>
+                    </div>
+                </div>
+
+                <button type="button" class="mc-pay-cta mc-cta-eu" style="margin-top:12px;" onclick="copyModalField('BE10967173449504', 'IBAN Europa (BE10 9671 7344 9504) copiado!', this)">
+                    <i class="fas fa-copy"></i> Copiar IBAN Completo (SEPA)
+                </button>
+            </div>
+
+            <!-- Rodapé Discreto: Anexar Comprovante -->
+            <div class="mc-pay-receipt-box">
+                <div class="mc-pay-receipt-title">
+                    <i class="fas fa-paperclip"></i> Já realizou o pagamento ou transferência?
+                </div>
+                <div class="mc-pay-receipt-actions">
+                    <input type="file" id="pix-file-input" accept="image/*,.pdf" style="display:none;" onchange="document.getElementById('mc-file-label').innerText = this.files[0] ? this.files[0].name : 'Selecionar comprovante'">
+                    <button type="button" class="mc-file-pick" onclick="document.getElementById('pix-file-input').click()">
+                        <i class="fas fa-file-upload"></i> <span id="mc-file-label">Selecionar comprovante</span>
+                    </button>
+                    <button type="button" id="btn-auto-submit-pix" class="mc-file-send" onclick="submitPixReceipt()">
+                        <i class="fas fa-camera"></i> Enviar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <input type="hidden" id="pay-order-id">
+        <input type="hidden" id="pay-amount">
     </div>
 </div>
-
 
 <style>
-    @keyframes slideUp {
-        from { bottom: -100%; opacity: 0; }
-        to { bottom: 0; opacity: 1; }
+    .mc-pay-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.68);
+        backdrop-filter: blur(5px);
+        z-index: 9999;
+        overflow-y: auto;
+        padding: 16px;
+    }
+    .mc-pay-dialog {
+        background: #ffffff;
+        width: 100%;
+        max-width: 430px;
+        margin: 20px auto;
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35);
+        border: 1px solid #e2e8f0;
+        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+        text-align: left;
+        animation: mcModalPop 0.22s ease-out;
+    }
+    @keyframes mcModalPop {
+        from { opacity: 0; transform: translateY(12px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .mc-pay-header {
+        background: linear-gradient(135deg, #0b4da2 0%, #1d4ed8 100%);
+        color: #ffffff;
+        padding: 20px 20px 18px;
+        position: relative;
+        text-align: center;
+    }
+    .mc-pay-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+        margin-bottom: 8px;
+    }
+    .mc-pay-close {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(255, 255, 255, 0.18);
+        color: #ffffff;
+        font-size: 20px;
+        line-height: 1;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.15s;
+    }
+    .mc-pay-close:hover { background: rgba(255, 255, 255, 0.3); }
+    .mc-pay-header h3 {
+        margin: 0 0 10px;
+        font-size: 19px;
+        font-weight: 800;
+        color: #ffffff;
+        letter-spacing: -0.2px;
+    }
+    .mc-pay-invoice-pill {
+        background: rgba(15, 23, 42, 0.24);
+        border-radius: 10px;
+        padding: 8px 12px;
+        font-size: 14px;
+        font-weight: 700;
+        color: #f8fafc;
+    }
+    .mc-pay-toast {
+        background: #ecfdf5;
+        color: #065f46;
+        border-bottom: 1px solid #a7f3d0;
+        padding: 10px 16px;
+        font-size: 12.5px;
+        font-weight: 700;
+        text-align: center;
+    }
+    .mc-pay-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        background: #f1f5f9;
+        padding: 6px;
+        margin: 14px 16px 0;
+        border-radius: 12px;
+    }
+    .mc-pay-tab {
+        border: none;
+        background: transparent;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 9px 6px;
+        border-radius: 9px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        transition: all 0.15s ease;
+    }
+    .mc-pay-tab.active {
+        background: #ffffff;
+        color: #0b4da2;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+    .mc-pay-body {
+        padding: 16px;
+    }
+    .mc-pay-cta {
+        width: 100%;
+        border: none;
+        border-radius: 12px;
+        padding: 13px 16px;
+        font-size: 14px;
+        font-weight: 700;
+        color: #ffffff;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: transform 0.1s, opacity 0.15s;
+    }
+    .mc-pay-cta:active { transform: scale(0.99); }
+    .mc-cta-c6 { background: #18181b; box-shadow: 0 6px 14px rgba(24, 24, 27, 0.2); }
+    .mc-cta-mp { background: #009ee3; box-shadow: 0 6px 14px rgba(0, 158, 227, 0.25); }
+    .mc-cta-eu { background: #0b4da2; box-shadow: 0 6px 14px rgba(11, 77, 162, 0.22); }
+    .mc-pay-hint {
+        font-size: 12px;
+        color: #64748b;
+        text-align: center;
+        margin: 10px 0 14px;
+        line-height: 1.4;
+    }
+    .mc-pay-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 13px 14px;
+    }
+    .mc-pay-card-title {
+        font-size: 11.5px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: #0b4da2;
+        margin-bottom: 10px;
+    }
+    .mc-pay-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 6px 0;
+        border-bottom: 1px dashed #e2e8f0;
+        font-size: 12.5px;
+    }
+    .mc-pay-row span { color: #64748b; }
+    .mc-pay-row strong { color: #0f172a; font-weight: 700; }
+    .mc-pay-key-box {
+        margin-top: 10px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 8px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .mc-pay-key-info {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+    .mc-pay-key-info small {
+        font-size: 10.5px;
+        color: #64748b;
+        font-weight: 600;
+    }
+    .mc-pay-key-info code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        color: #0f172a;
+        word-break: break-all;
+        margin-top: 2px;
+    }
+    .mc-mini-copy {
+        background: #eff6ff;
+        color: #0b4da2;
+        border: 1px solid #bfdbfe;
+        border-radius: 8px;
+        padding: 6px 11px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s;
+    }
+    .mc-mini-copy:hover { background: #dbeafe; }
+    .mc-pay-steps {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        font-size: 12.5px;
+        color: #334155;
+        line-height: 1.4;
+    }
+    .mc-pay-receipt-box {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid #e2e8f0;
+    }
+    .mc-pay-receipt-title {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #475569;
+        margin-bottom: 8px;
+    }
+    .mc-pay-receipt-actions {
+        display: flex;
+        gap: 8px;
+    }
+    .mc-file-pick {
+        flex: 1;
+        background: #f1f5f9;
+        border: 1px dashed #94a3b8;
+        color: #334155;
+        border-radius: 10px;
+        padding: 9px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .mc-file-send {
+        background: #059669;
+        color: #ffffff;
+        border: none;
+        border-radius: 10px;
+        padding: 9px 14px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
     }
 </style>
 
 <script>
+function showPayToast(msg) {
+    var toast = document.getElementById('pay-copy-toast');
+    if (!toast) return;
+    toast.innerHTML = '<i class="fas fa-check-circle"></i> ' + msg;
+    toast.style.display = 'block';
+    clearTimeout(window._payToastTimer);
+    window._payToastTimer = setTimeout(function() {
+        toast.style.display = 'none';
+    }, 3500);
+}
+
+function switchPayTab(tabName) {
+    document.querySelectorAll('.mc-pay-tab').forEach(function(btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-tab') === tabName);
+    });
+    document.querySelectorAll('.mc-pay-pane').forEach(function(pane) {
+        pane.style.display = pane.id === ('pay-pane-' + tabName) ? 'block' : 'none';
+    });
+}
+
+window.togglePixKey = function() {
+    switchPayTab('c6');
+    var lbl = document.getElementById('mc-file-label');
+    if (lbl) lbl.innerText = 'Selecionar comprovante';
+};
+
+async function copyModalField(valor, mensagemToast, btnEl) {
+    var copiou = false;
+    if (navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(valor);
+            copiou = true;
+        } catch (e) {}
+    }
+    if (!copiou) {
+        var tmp = document.createElement('textarea');
+        tmp.value = valor;
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        try { copiou = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(tmp);
+    }
+
+    if (btnEl) {
+        var origHtml = btnEl.innerHTML;
+        var origBg = btnEl.style.background;
+        var origColor = btnEl.style.color;
+        btnEl.innerHTML = '✓ Copiado';
+        btnEl.style.background = '#059669';
+        btnEl.style.color = '#ffffff';
+        setTimeout(function() {
+            btnEl.innerHTML = origHtml;
+            btnEl.style.background = origBg;
+            btnEl.style.color = origColor;
+        }, 2000);
+    }
+    showPayToast(mensagemToast || 'Copiado para a área de transferência!');
+}
+
 async function copiarPixExato(idFatura, banco, eventoClique) {
     if (!idFatura) {
-        alert("❌ Erro: Fatura não identificada.");
+        showPayToast('Fatura não identificada.');
         return;
     }
 
-    const btnClicado = eventoClique ? eventoClique.currentTarget : null;
-    let textoOriginal = "";
-    
+    var btnClicado = eventoClique ? eventoClique.currentTarget : null;
+    var textoOriginal = '';
+
     if (btnClicado) {
         textoOriginal = btnClicado.innerHTML;
-        btnClicado.innerHTML = "⏳ Gerando...";
+        btnClicado.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Gerando código Pix...';
         btnClicado.disabled = true;
     }
 
     try {
-        const resposta = await fetch(`/api/gerar-pix/${banco}/${idFatura}`);
-        const dados = await resposta.json();
+        var resposta = await fetch('/api/gerar-pix/' + banco + '/' + idFatura);
+        var dados = await resposta.json();
 
         if (btnClicado) {
             btnClicado.innerHTML = textoOriginal;
             btnClicado.disabled = false;
         }
 
-        if (dados.sucesso) {
-            const textoPix = dados.pix_copia_cola;
-            let copiouComSucesso = false;
+        if (dados.sucesso && dados.pix_copia_cola) {
+            var nomeBanco = banco === 'mp' ? 'Mercado Pago' : (banco === 'c6' ? 'C6 Bank' : 'Mané Cargo');
+            await copyModalField(
+                dados.pix_copia_cola,
+                'Pix ' + nomeBanco + ' (R$ ' + dados.valor + ') copiado! Cole no app do seu banco.',
+                btnClicado
+            );
 
-            // 1. TENTA A CÓPIA MODERNA (Funciona no Android e PC)
-            if (navigator.clipboard && window.isSecureContext) {
-                try {
-                    await navigator.clipboard.writeText(textoPix);
-                    copiouComSucesso = true;
-                } catch (err) {
-                    console.warn("API moderna bloqueada pelo iPhone.");
-                }
-            }
-
-            if (copiouComSucesso) {
-                const nomeBanco = banco === 'mp' ? 'Mercado Pago' : (banco === 'c6' ? 'C6 Bank' : 'Mané Cargo');
-                alert(`✅ Código Pix do ${nomeBanco} copiado com sucesso!\n\n💳 Valor: R$ ${dados.valor}\n\nAbra o app do seu banco, escolha "Pix Copia e Cola" e realize o pagamento.`);
-                return; // Acaba aqui se deu certo
-            }
-
-            // ========================================================
-            // 2. O PULO DO GATO PARA IPHONE: Menu Nativo do iOS
-            // ========================================================
             if (navigator.share && /iPad|iPhone|iPod/.test(navigator.userAgent)) {
                 try {
-                    await navigator.share({
-                        title: 'Pagamento Mané Cargo',
-                        text: textoPix
-                    });
-                    // Se o menu abriu, o usuário pode clicar em "Copiar" lá dentro.
-                    return; 
-                } catch (err) {
-                    console.warn("Usuário fechou o menu de share ou falhou.");
-                }
+                    await navigator.share({ title: 'Pagamento ' + nomeBanco, text: dados.pix_copia_cola });
+                } catch (e) {}
             }
-
-            // ========================================================
-            // 3. PLANO C: Mostra na tela pro cliente copiar no dedo
-            // ========================================================
-            let fallbackDiv = document.getElementById("pix-fallback-area");
-            if (!fallbackDiv) {
-                fallbackDiv = document.createElement("div");
-                fallbackDiv.id = "pix-fallback-area";
-                fallbackDiv.style.marginTop = "20px";
-                fallbackDiv.style.padding = "15px";
-                fallbackDiv.style.background = "#fff3cd";
-                fallbackDiv.style.border = "2px dashed #ffeeba";
-                fallbackDiv.style.borderRadius = "8px";
-                fallbackDiv.innerHTML = `
-                    <p style="font-size:14px; color:#856404; margin-bottom:10px; font-weight:bold;">
-                        ⚠️ Pressione e segure o texto abaixo para copiar:
-                    </p>
-                    <textarea id="pix-texto-visivel" readonly style="width: 100%; padding: 12px; border-radius: 5px; border: 1px solid #ccc; font-size: 13px; resize: none; word-break: break-all; background: #fff;" rows="4"></textarea>
-                `;
-                
-                // Insere no modal, logo acima dos botões ocultos
-                const containerAvo = document.getElementById("pay-order-id").parentElement;
-                containerAvo.appendChild(fallbackDiv);
-            }
-            
-            const textAreaVisivel = document.getElementById("pix-texto-visivel");
-            textAreaVisivel.value = textoPix;
-            fallbackDiv.style.display = "block";
-            
-            // Foca e seleciona automaticamente para facilitar a vida do cliente
-            textAreaVisivel.focus();
-            textAreaVisivel.select();
-            textAreaVisivel.setSelectionRange(0, 99999);
-
         } else {
-            alert("❌ Erro ao gerar o Pix automático. O servidor recusou o pedido.");
+            showPayToast(dados.erro || 'Não foi possível gerar o código Pix agora.');
         }
     } catch (erro) {
-        console.error("Erro interno no cliente:", erro);
         if (btnClicado) {
             btnClicado.innerHTML = textoOriginal;
             btnClicado.disabled = false;
         }
-        alert("❌ Erro de conexão com o servidor. Tente novamente.");
+        showPayToast('Erro de conexão ao gerar o Pix.');
     }
 }
 </script>
@@ -1134,7 +1482,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=4.3"></script>
+    <script src="script.js?v=4.4"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar

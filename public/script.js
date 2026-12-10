@@ -7745,7 +7745,8 @@ async function iniciarAssistente() {
     // 2. Checar Faturas
     try {
         // ROTA CORRIGIDA DE VERDADE AGORA!
-        const res = await fetch('/api/invoices');
+        const invEndpoint = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client') ? '/api/invoices/my_invoices' : '/api/invoices';
+        const res = await fetch(invEndpoint);
         if (res.ok) {
             const invoices = await res.json();
             const pendentes = invoices.filter(i => i.status === 'pending');
