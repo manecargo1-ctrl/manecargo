@@ -585,6 +585,7 @@ document.getElementById('register-form')?.addEventListener('submit', async (e) =
     const oldText = btn.innerText;
     btn.innerText = "Verificando...";
     btn.disabled = true;
+        if (btnNative) btnNative.disabled = true;
 
     try {
         const res = await fetch('/api/register', { 
@@ -609,6 +610,7 @@ document.getElementById('register-form')?.addEventListener('submit', async (e) =
     } finally {
         btn.innerText = oldText;
         btn.disabled = false;
+        if (btnNative) btnNative.disabled = false;
     }
 });
 function showSection(sectionId) {
@@ -2177,6 +2179,7 @@ let currentFacingMode = 'environment'; // Começa com a câmera traseira
 function checkVideoPermission() {
     const sel = document.getElementById('video-client-select');
     const btn = document.getElementById('btn-open-fullscreen');
+    const btnNative = document.getElementById('btn-native-video');
     if(sel && btn) {
         btn.disabled = !sel.value;
         if(sel.value) {
@@ -2250,37 +2253,65 @@ function closeFullscreenCamera() {
     if(btnStop) btnStop.classList.add('hidden');
 }
 
-async function startCamera(facingMode) {
+async function startCamera(facingMode = 'environment') {
     const video = document.getElementById('camera-feed');
-    
-    // 1. Limpeza total de streams antigos
+    if (!video) return;
+
     if (currentStream) {
-        currentStream.getTracks().forEach(track => track.stop());
+        try {
+            currentStream.getTracks().forEach(track => track.stop());
+        } catch (_) {}
         currentStream = null;
     }
 
-    // 2. Configurações mais compatíveis para celular
-    const constraints = {
-        video: { 
-            facingMode: facingMode,
-            width: { ideal: 640 }, // Reduzi um pouco para garantir que abra em qualquer celular
-            height: { ideal: 480 }
-        }, 
-        audio: true 
-    };
+    video.setAttribute('playsinline', 'true');
+    video.setAttribute('webkit-playsinline', 'true');
+    video.muted = true;
 
+    const attempts = [
+        {
+            video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: { echoCancellation: true, noiseSuppression: true }
+        },
+        {
+            video: { facingMode: facingMode },
+            audio: true
+        },
+        {
+            video: true,
+            audio: true
+        },
+        {
+            video: true,
+            audio: false
+        }
+    ];
+
+    let stream = null;
+    let lastError = null;
+
+    for (const constraints of attempts) {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia(constraints);
+            if (stream) break;
+        } catch (err) {
+            lastError = err;
+        }
+    }
+
+    if (!stream) {
+        console.error('Erro detalhado da câmera:', lastError);
+        alert('⚠️ Não foi possível abrir a câmera ao vivo neste navegador. Use o botão "CÂMERA DO CELULAR / GALERIA" ao lado para gravar diretamente pelo aparelho.');
+        return;
+    }
+
+    currentStream = stream;
+    video.srcObject = stream;
     try {
-        // Importante: Isso DEVE ser disparado por um clique de botão
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        currentStream = stream;
-        video.srcObject = stream;
-        
-        // Garante que o vídeo comece a tocar
         await video.play();
-        console.log("✅ Câmera iniciada com sucesso!");
-    } catch (err) {
-        console.error("Erro detalhado da câmera:", err);
-        alert("Atenção: Ative a permissão de câmera no cadeado do navegador.");
+        console.log('✅ Câmera iniciada com sucesso!');
+    } catch (playErr) {
+        console.warn('Aviso ao iniciar reprodução da câmera:', playErr);
     }
 }
 
@@ -2289,26 +2320,69 @@ function switchCamera() {
     startCamera(currentFacingMode);
 }
 
-// Variáveis globais para controlar o tempo
-let recInterval; 
-let recSeconds = 0;
+function triggerNativeVideoCapture() {
+    const clientSelect = document.getElementById('video-client-select');
+    if (!clientSelect || !clientSelect.value) {
+        return alert('⚠️ Selecione primeiro a encomenda/cliente antes de gravar ou escolher o vídeo.');
+    }
+    const input = document.getElementById('native-video-input');
+    if (input) {
+        input.value = '';
+        input.click();
+    }
+}
 
-// 5. Gravação
+function handleNativeVideoSelected(event) {
+    const file = event.target && event.target.files && event.target.files[0];
+    if (!file) return;
+
+    currentBlob = file;
+    recordedMimeType = file.type || 'video/mp4';
+
+    const overlay = document.getElementById('fullscreen-camera-overlay');
+    const feedEl = document.getElementById('camera-feed');
+    const previewEl = document.getElementById('video-preview');
+    const recordUi = document.getElementById('record-ui');
+    const uploadUi = document.getElementById('upload-ui');
+
+    if (overlay) overlay.classList.remove('hidden');
+    if (feedEl) feedEl.style.display = 'none';
+    if (recordUi) recordUi.classList.add('hidden');
+    if (uploadUi) uploadUi.classList.remove('hidden');
+
+    if (previewEl) {
+        if (previewEl.src && previewEl.src.startsWith('blob:')) {
+            try { URL.revokeObjectURL(previewEl.src); } catch (_) {}
+        }
+        const videoURL = URL.createObjectURL(file);
+        previewEl.setAttribute('playsinline', 'true');
+        previewEl.setAttribute('webkit-playsinline', 'true');
+        previewEl.src = videoURL;
+        previewEl.style.display = 'block';
+        previewEl.load();
+    }
+}
+
+let recInterval;
+let recSeconds = 0;
 let recordedMimeType = 'video/webm';
 
 function startRecording() {
     if (!currentStream) {
-        return alert("⚠️ A câmera ainda não está pronta. Aguarde um segundo e tente novamente.");
+        return alert('⚠️ A câmera ainda não está pronta. Aguarde um segundo e tente novamente.');
     }
     recordedChunks = [];
 
-    const candidateTypes = [
-        'video/mp4;codecs=avc1,mp4a.40.2',
-        'video/mp4',
-        'video/webm;codecs=vp8,opus',
-        'video/webm;codecs=vp8',
-        'video/webm'
-    ];
+    const isApple = /iPad|iPhone|iPod|Macintosh/i.test(navigator.userAgent) && 'ontouchend' in document;
+    const candidateTypes = isApple
+        ? ['video/mp4', 'video/webm']
+        : [
+            'video/webm;codecs=vp8,opus',
+            'video/webm;codecs=vp8',
+            'video/mp4;codecs=avc1,mp4a.40.2',
+            'video/mp4',
+            'video/webm'
+        ];
 
     let chosenType = '';
     if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function') {
@@ -2321,435 +2395,287 @@ function startRecording() {
     }
 
     try {
-        mediaRecorder = chosenType ? new MediaRecorder(currentStream, { mimeType: chosenType }) : new MediaRecorder(currentStream);
-        recordedMimeType = mediaRecorder.mimeType || chosenType || 'video/webm';
+        mediaRecorder = chosenType
+            ? new MediaRecorder(currentStream, { mimeType: chosenType })
+            : new MediaRecorder(currentStream);
+        recordedMimeType = mediaRecorder.mimeType || chosenType || (isApple ? 'video/mp4' : 'video/webm');
     } catch (e) {
         mediaRecorder = new MediaRecorder(currentStream);
-        recordedMimeType = mediaRecorder.mimeType || 'video/webm';
+        recordedMimeType = mediaRecorder.mimeType || (isApple ? 'video/mp4' : 'video/webm');
     }
 
     mediaRecorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) recordedChunks.push(event.data);
+        if (event.data && event.data.size > 0) {
+            recordedChunks.push(event.data);
+        }
     };
 
     mediaRecorder.onstop = () => {
-        const finalType = recordedMimeType || 'video/webm';
+        const finalType = recordedMimeType || (isApple ? 'video/mp4' : 'video/webm');
         currentBlob = new Blob(recordedChunks, { type: finalType });
-        const videoURL = URL.createObjectURL(currentBlob);
+
+        if (currentStream) {
+            try {
+                currentStream.getTracks().forEach(t => t.stop());
+            } catch (_) {}
+            currentStream = null;
+        }
 
         const previewEl = document.getElementById('video-preview');
-        previewEl.src = videoURL;
-        previewEl.load();
+        if (previewEl) {
+            if (previewEl.src && previewEl.src.startsWith('blob:')) {
+                try { URL.revokeObjectURL(previewEl.src); } catch (_) {}
+            }
+            const videoURL = URL.createObjectURL(currentBlob);
+            previewEl.setAttribute('playsinline', 'true');
+            previewEl.setAttribute('webkit-playsinline', 'true');
+            previewEl.src = videoURL;
+            previewEl.style.display = 'block';
+            previewEl.load();
+        }
 
-        document.getElementById('camera-feed').style.display = 'none';
-        previewEl.style.display = 'block';
+        const feedEl = document.getElementById('camera-feed');
+        if (feedEl) feedEl.style.display = 'none';
 
-        document.getElementById('record-ui').classList.add('hidden');
-        document.getElementById('upload-ui').classList.remove('hidden');
+        const recUi = document.getElementById('record-ui');
+        const upUi = document.getElementById('upload-ui');
+        if (recUi) recUi.classList.add('hidden');
+        if (upUi) upUi.classList.remove('hidden');
     };
 
-    // Grava em fatias de 1s para não estourar memória do celular
-    mediaRecorder.start(1000);
+    if (isApple) {
+        mediaRecorder.start();
+    } else {
+        mediaRecorder.start(1000);
+    }
 
     const timerEl = document.getElementById('recording-timer');
     if (timerEl) {
         timerEl.classList.remove('hidden');
         recSeconds = 0;
-        timerEl.innerText = "00:00";
+        timerEl.innerText = '● 00:00';
     }
 
     if (typeof recInterval !== 'undefined') clearInterval(recInterval);
 
     recInterval = setInterval(() => {
         recSeconds++;
-        let m = Math.floor(recSeconds / 60).toString().padStart(2, '0');
-        let s = (recSeconds % 60).toString().padStart(2, '0');
-        if (timerEl) timerEl.innerText = `${m}:${s}`;
+        const m = Math.floor(recSeconds / 60).toString().padStart(2, '0');
+        const s = (recSeconds % 60).toString().padStart(2, '0');
+        if (timerEl) timerEl.innerText = `● ${m}:${s}`;
     }, 1000);
 
-    document.getElementById('btn-start-rec').classList.add('hidden');
-    document.getElementById('btn-stop-rec').classList.remove('hidden');
+    const btnStart = document.getElementById('btn-start-rec');
+    const btnStop = document.getElementById('btn-stop-rec');
+    if (btnStart) btnStart.classList.add('hidden');
+    if (btnStop) btnStop.classList.remove('hidden');
 }
 
 function stopRecording() {
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        try {
+            if (typeof mediaRecorder.requestData === 'function') {
+                mediaRecorder.requestData();
+            }
+        } catch (_) {}
         mediaRecorder.stop();
     }
-    document.getElementById('btn-start-rec').classList.remove('hidden');
-    document.getElementById('btn-stop-rec').classList.add('hidden');
-    document.getElementById('recording-timer').classList.add('hidden');
+    const btnStart = document.getElementById('btn-start-rec');
+    const btnStop = document.getElementById('btn-stop-rec');
+    const timerEl = document.getElementById('recording-timer');
+    if (btnStart) btnStart.classList.remove('hidden');
+    if (btnStop) btnStop.classList.add('hidden');
+    if (timerEl) timerEl.classList.add('hidden');
 
     if (typeof recInterval !== 'undefined') {
         clearInterval(recInterval);
     }
 }
-// 6. Refazer vídeo (Botão Descartar)
-function retakeVideo() {
+
+function discardVideo() {
     currentBlob = null;
-    document.getElementById('camera-feed').style.display = 'block';
-    document.getElementById('video-preview').style.display = 'none';
-    document.getElementById('video-preview').src = "";
-    
-    document.getElementById('record-ui').classList.remove('hidden');
-    document.getElementById('upload-ui').classList.add('hidden');
-}
-// --- FUNÇÃO CORRIGIDA: CARREGAR ENCOMENDAS NA ABA DE VÍDEO ---
-async function loadOrdersForVideo() {
-    const select = document.getElementById('video-client-select');
-    const infoBox = document.getElementById('video-order-info');
-    
-    // Se não estiver na tela de admin/funcionário, sai
-    if (!select || !infoBox) return;
-
-    // Reseta o botão da câmera
-    const btnCamera = document.getElementById('btn-open-fullscreen');
-    if(btnCamera) {
-        btnCamera.disabled = true;
-        btnCamera.style.background = '#2c3e50';
-        btnCamera.innerHTML = '<i class="fas fa-camera"></i> Selecione uma encomenda';
+    recordedChunks = [];
+    const previewEl = document.getElementById('video-preview');
+    if (previewEl) {
+        try { previewEl.pause(); } catch (_) {}
+        if (previewEl.src && previewEl.src.startsWith('blob:')) {
+            try { URL.revokeObjectURL(previewEl.src); } catch (_) {}
+        }
+        previewEl.removeAttribute('src');
+        previewEl.style.display = 'none';
     }
+    const feedEl = document.getElementById('camera-feed');
+    if (feedEl) feedEl.style.display = 'block';
 
-    try {
-        // 🔥 CORREÇÃO: Pegando o token salvo no login
-        const token = localStorage.getItem('token');
-        
-        // 🔥 CORREÇÃO: Enviando o cabeçalho de autorização para o servidor não bloquear
-        const res = await fetch('/api/orders', {
-            method: 'GET',
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-        
-        if (!res.ok) throw new Error('Falha na autorização ao buscar encomendas');
-        
-        const orders = await res.json();
+    const recUi = document.getElementById('record-ui');
+    const upUi = document.getElementById('upload-ui');
+    if (recUi) recUi.classList.remove('hidden');
+    if (upUi) upUi.classList.add('hidden');
+}
 
-        // Filtra para não mostrar encomendas já entregues
-        allVideoOrders = orders.filter(o => o.status !== 'Entregue');
+function retakeVideo() {
+    discardVideo();
+    startCamera(currentFacingMode);
+}
 
-        // Renderiza a lista inicial (completa)
-        renderVideoOrdersList(allVideoOrders);
+function openFullscreenCamera() {
+    const overlay = document.getElementById('fullscreen-camera-overlay');
+    if (overlay) overlay.classList.remove('hidden');
+    discardVideo();
+    startCamera(currentFacingMode);
+}
 
-        // --- EVENTO: QUANDO O USUÁRIO SELECIONA UMA ENCOMENDA ---
-        select.onchange = function() {
-            checkVideoPermission(); // Libera o botão da câmera
-            
-            const option = select.options[select.selectedIndex];
-            
-            // Se o usuário selecionou algo válido
-            if (select.value) {
-                const code = option.getAttribute('data-code');
-                const desc = option.getAttribute('data-desc');
-                const name = option.getAttribute('data-name');
-                const weight = option.getAttribute('data-weight');
-
-                // Atualiza o visual bonito
-                infoBox.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <div>
-                            <strong>${name}</strong><br>
-                            <span style="font-size:12px; color:#666;">${code}</span>
-                        </div>
-                        <div style="text-align:right;">
-                            <span style="font-weight:bold; color:#0b4da2;">${weight} kg</span><br>
-                            <span style="font-size:11px;">${desc}</span>
-                        </div>
-                    </div>
-                `;
-            } else {
-                // Se desmarcou, limpa
-                infoBox.innerHTML = `<small>Resumo: <span id="info-desc" style="font-weight:bold;">-</span></small>`;
-            }
-        };
-
-    } catch (error) {
-        console.error("Erro ao carregar encomendas para vídeo:", error);
-        select.innerHTML = '<option value="">Erro ao carregar lista</option>';
+function closeFullscreenCamera() {
+    if (typeof recInterval !== 'undefined') clearInterval(recInterval);
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        try { mediaRecorder.stop(); } catch (_) {}
     }
+    if (currentStream) {
+        try {
+            currentStream.getTracks().forEach(t => t.stop());
+        } catch (_) {}
+        currentStream = null;
+    }
+    discardVideo();
+    const overlay = document.getElementById('fullscreen-camera-overlay');
+    if (overlay) overlay.classList.add('hidden');
 }
 
-// --- FUNÇÃO AUXILIAR PARA DESENHAR AS OPÇÕES NO SELECT ---
-function renderVideoOrdersList(ordersToRender) {
-    const select = document.getElementById('video-client-select');
-    if (!select) return;
-
-    select.innerHTML = '<option value="">Selecione a Encomenda...</option>';
-
-    ordersToRender.forEach(o => {
-        const clientName = o.client_name || 'Cliente';
-        select.innerHTML += `
-            <option value="${o.client_id}" 
-                    data-code="${o.code}" 
-                    data-desc="${o.description || 'Sem descrição'}"
-                    data-name="${clientName}"
-                    data-weight="${o.weight || 0}">
-                ${o.code} - ${clientName}
-            </option>
-        `;
-    });
-}
-
-// --- FUNÇÃO DE BUSCA BLINDADA ---
 function filterVideoClients() {
-    const input = document.getElementById("video-client-search");
-    const filter = input.value.toLowerCase().trim();
-    
-    // Se o campo de busca estiver vazio, mostra tudo de novo
-    if (filter === "") {
-        renderVideoOrdersList(allVideoOrders);
-        return;
-    }
-
-    // Filtra a lista original na memória (procurando no nome ou no código)
-    const filteredOrders = allVideoOrders.filter(o => {
-        const clientName = (o.client_name || 'Cliente').toLowerCase();
-        const code = (o.code || '').toLowerCase();
-        
-        return clientName.includes(filter) || code.includes(filter);
-    });
-
-    // Redesenha o select SÓ com as opções encontradas
-    renderVideoOrdersList(filteredOrders);
-
-    // Limpa a seleção e reseta a área de informações
+    const input = document.getElementById('video-client-search');
     const select = document.getElementById('video-client-select');
-    select.value = "";
-    document.getElementById('video-order-info').innerHTML = `<small>Resumo: <span id="info-desc" style="font-weight:bold;">-</span></small>`;
-    checkVideoPermission(); // Trava a câmera até selecionar de novo
+    if (!input || !select) return;
+    const term = input.value.toLowerCase().trim();
+    Array.from(select.options).forEach((opt, idx) => {
+        if (idx === 0) return;
+        const txt = (opt.text || '').toLowerCase();
+        opt.style.display = txt.includes(term) ? '' : 'none';
+    });
 }
 
-// --- FUNÇÃO PARA LIBERAR O BOTÃO DA CÂMERA ---
 function checkVideoPermission() {
     const sel = document.getElementById('video-client-select');
     const btn = document.getElementById('btn-open-fullscreen');
-    
-    if(sel && btn) {
-        // Se tem valor selecionado, ativa o botão
-        if(sel.value) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-camera"></i> ABRIR CÂMERA';
-            btn.style.background = '#28a745'; // Verde
-            btn.style.cursor = 'pointer';
-        } else {
-            btn.disabled = true;
-            btn.innerHTML = 'Selecione uma encomenda acima';
-            btn.style.background = '#2c3e50'; // Cinza escuro
-            btn.style.cursor = 'not-allowed';
-        }
+    const btnNative = document.getElementById('btn-native-video');
+    const infoDesc = document.getElementById('info-desc');
+    if (!sel) return;
+
+    const opt = sel.options[sel.selectedIndex];
+    if (sel.value && opt) {
+        if (btn) btn.disabled = false;
+        if (btnNative) btnNative.disabled = false;
+        if (infoDesc) infoDesc.innerText = opt.getAttribute('data-desc') || opt.text || '-';
+    } else {
+        if (btn) btn.disabled = true;
+        if (btnNative) btnNative.disabled = true;
+        if (infoDesc) infoDesc.innerText = '-';
     }
 }
 
-async function loadClientsForVideoSelect() {
+async function loadOrdersForVideo() {
     const sel = document.getElementById('video-client-select');
-    if(!sel) return;
+    if (!sel) return;
 
+    sel.innerHTML = '<option value="">Carregando encomendas...</option>';
     try {
-        // 🔥 Pegando o token salvo no login (O Crachá)
-        const token = localStorage.getItem('token');
-        
-        // 🔥 Mostrando o crachá para o servidor liberar a lista
-        const res = await fetch('/api/clients', {
-            method: 'GET',
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-        
-        if (!res.ok) throw new Error('Falha na autorização ao buscar clientes');
-        
-        const clients = await res.json();
-        
-        sel.innerHTML = '<option value="">Selecione para vincular...</option>';
-        clients.forEach(c => {
-            sel.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+        const res = await fetch('/api/orders');
+        if (!res.ok) throw new Error('Falha ao buscar encomendas');
+        const orders = await res.json();
+
+        sel.innerHTML = '<option value="">Selecione a encomenda / cliente...</option>';
+        orders.forEach(o => {
+            const clientId = o.client_id || o.user_id || '';
+            const code = o.code || ('#' + o.id);
+            const clientName = o.client_name || o.name || 'Cliente';
+            const desc = o.description || 'Encomenda Internacional';
+            const lote = o.lote ? ` [${o.lote}]` : '';
+            if (!clientId) return;
+
+            const opt = document.createElement('option');
+            opt.value = clientId;
+            opt.setAttribute('data-code', code);
+            opt.setAttribute('data-desc', `${code} - ${desc}`);
+            opt.textContent = `${code} | ${clientName} — ${desc}${lote}`;
+            sel.appendChild(opt);
         });
     } catch (error) {
-        console.error("Erro ao carregar clientes para vídeo:", error);
+        console.error('Erro ao carregar encomendas para vídeo:', error);
         sel.innerHTML = '<option value="">Erro ao carregar lista</option>';
     }
 }
+
 async function confirmUpload() {
-    // 1. Validações Iniciais
-    if(!currentBlob) return alert("Erro: Nenhum vídeo gravado.");
+    if (!currentBlob || currentBlob.size === 0) {
+        return alert('⚠️ Nenhum vídeo válido gravado. Tente gravar novamente.');
+    }
 
     const clientSelect = document.getElementById('video-client-select');
     const clientId = clientSelect ? clientSelect.value : null;
-    
-    // PEGANDO O CÓDIGO DA ENCOMENDA 🚀
-    const selectedOption = clientSelect.options[clientSelect.selectedIndex];
+    const selectedOption = clientSelect ? clientSelect.options[clientSelect.selectedIndex] : null;
     const orderCode = selectedOption ? selectedOption.getAttribute('data-code') : null;
-    
-    if (!clientId || !orderCode) return alert("⚠️ Erro: Selecione um Cliente/Encomenda na lista antes de enviar!");
 
-    // 2. Prepara Dados
+    if (!clientId) {
+        return alert('⚠️ Selecione um Cliente/Encomenda na lista antes de enviar!');
+    }
+
     const descEl = document.getElementById('info-desc');
-    const descText = descEl ? descEl.innerText : 'Vídeo de Encomenda';
-    
+    const descText = (descEl && descEl.innerText && descEl.innerText !== '-') ? descEl.innerText : 'Vídeo de Conferência';
+
+    const rawType = String(currentBlob.type || recordedMimeType || '').toLowerCase();
+    const videoExt = rawType.includes('mp4') || rawType.includes('quicktime') ? 'mp4' : 'webm';
+    const fileName = currentBlob.name || `rec-${Date.now()}.${videoExt}`;
+
     const formData = new FormData();
     formData.append('client_id', clientId);
-    formData.append('order_code', orderCode); // ENVIANDO O CÓDIGO PRO SERVIDOR 🚀
+    formData.append('order_code', orderCode || '');
     formData.append('description', descText);
-    const videoExt = (currentBlob.type && currentBlob.type.includes('mp4')) ? 'mp4' : 'webm';
-    formData.append('video', currentBlob, `rec-${Date.now()}.${videoExt}`);
+    formData.append('video', currentBlob, fileName);
 
-    // 3. Feedback Visual (Bloqueia botão)
-    let btn = document.getElementById('btn-confirm-upload'); // Tente usar ID fixo se possível
-    if(!btn) btn = document.querySelector('#preview-controls-ui .btn-primary');
-    
-    const oldText = btn ? btn.innerText : 'Enviar';
-    if(btn) {
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...'; 
+    const btn = document.querySelector('#upload-ui .btn-primary') || document.getElementById('btn-confirm-upload');
+    const oldHtml = btn ? btn.innerHTML : 'Enviar Vídeo 🚀';
+    if (btn) {
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando e convertendo...';
         btn.disabled = true;
     }
 
     try {
-        // 4. Envio para o Servidor
-        const res = await fetch('/api/videos/upload', { 
-            method: 'POST', 
-            body: formData 
+        const res = await fetch('/api/videos/upload', {
+            method: 'POST',
+            body: formData
         });
-        
-        // Verifica se a resposta é JSON antes de tentar ler
-        const contentType = res.headers.get("content-type");
-        if (!contentType || !contentType.includes("application/json")) {
-            const text = await res.text(); // Pega o erro em texto (ex: HTML de erro 500)
-            console.error("Resposta não-JSON do servidor:", text);
-            throw new Error("O servidor retornou um erro inesperado. Verifique o terminal.");
+
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+            const text = await res.text();
+            console.error('Resposta inesperada do servidor:', text);
+            throw new Error('Falha na resposta do servidor. Tente novamente.');
         }
 
         const data = await res.json();
-        
-        if(data.success) {
-            alert("✅ Vídeo enviado com sucesso!");
-            
-            // Atualiza a lista na tela (verifica qual função chamar)
-            if(currentUser.role !== 'client') {
-                 if(typeof loadAdminVideos === 'function') loadAdminVideos(); 
-            } else {
-                 if(typeof loadClientVideos === 'function') loadClientVideos();
-            }
-            
-            // 5. IMPORTANTE: Limpa tudo (Timer, vídeo, memória)
-            discardVideo(); 
-            closeFullscreenCamera(); // Fecha a tela cheia para evitar bugs
-            
-        } else {
-            throw new Error(data.msg || "Erro desconhecido no upload");
+        if (!data.success) {
+            throw new Error(data.msg || 'Erro ao salvar vídeo.');
         }
-    } catch(e) { 
-        console.error(e);
-        alert("❌ Falha no envio: " + e.message); 
+
+        alert('✅ Vídeo enviado com sucesso! O cliente já recebeu no WhatsApp e no painel.');
+
+        if (currentUser && currentUser.role !== 'client') {
+            if (typeof loadAdminVideos === 'function') loadAdminVideos();
+        } else {
+            if (typeof loadClientVideos === 'function') loadClientVideos();
+        }
+
+        closeFullscreenCamera();
+    } catch (e) {
+        console.error('Erro no envio do vídeo:', e);
+        alert('❌ Falha no envio: ' + e.message);
     } finally {
-        // Restaura o botão
-        if(btn) {
-            btn.innerText = oldText; 
+        if (btn) {
+            btn.innerHTML = oldHtml;
             btn.disabled = false;
         }
     }
 }
 
-// Garante que o timer pare ao descartar ou finalizar
-function discardVideo() {
-    currentBlob = null;
-    recordedChunks = [];
-    
-    // Para o vídeo se estiver tocando
-    const preview = document.getElementById('video-preview');
-    if(preview) {
-        preview.pause();
-        preview.src = "";
-        preview.style.display = 'none';
-    }
-
-    // Volta para a câmera
-    const camFeed = document.getElementById('camera-feed');
-    if(camFeed) camFeed.style.display = 'block';
-
-    // Troca os controles
-    document.getElementById('record-ui').classList.remove('hidden');
-    document.getElementById('upload-ui').classList.add('hidden');
-
-    // ZERA O TIMER VISUALMENTE
-    const timerEl = document.getElementById('recording-timer');
-    if(timerEl) {
-        timerEl.innerText = "00:00";
-        timerEl.classList.add('hidden');
-    }
-    
-    // PARA O LOOP DO RELÓGIO (CRÍTICO)
-    if(typeof recInterval !== 'undefined') clearInterval(recInterval);
-}
-// ==========================================
-// FUNÇÃO PARA APAGAR O VÍDEO (A QUE FALTAVA!)
-// ==========================================
-async function deleteVideo(id, filename) {
-    // 1. Pede confirmação antes de apagar (para evitar acidentes)
-    if (!confirm(`⚠️ Tem certeza que deseja excluir o vídeo #${id}? Essa ação apagará o ficheiro para sempre.`)) {
-        return;
-    }
-
-    try {
-        // 2. Manda a ordem de exclusão no formato POST exato que o seu backend espera
-        const res = await fetch('/api/videos/delete', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            // Envia o ID e o NOME DO ARQUIVO para o backend saber o que apagar no disco
-            body: JSON.stringify({ id: id, filename: filename }) 
-        });
-
-        const data = await res.json();
-
-        // 3. Verifica se deu certo
-        if (data.success) {
-            alert("🗑️ Vídeo apagado com sucesso do sistema e do servidor!");
-            
-            // 4. Recarrega a lista na tela para o vídeo sumir imediatamente
-            if (typeof loadAdminVideos === 'function') {
-                loadAdminVideos(); 
-            }
-        } else {
-            alert("❌ Erro ao apagar o vídeo. Tente novamente.");
-        }
-    } catch (error) {
-        console.error("Erro ao deletar vídeo:", error);
-        alert("📡 Erro de conexão ao tentar apagar o vídeo: " + error.message);
-    }
-}
-async function loadClientInfoForVideo(clientId) {
-    const divInfo = document.getElementById('video-order-info');
-    if(!clientId) {
-        divInfo.style.opacity = '0.5';
-        document.getElementById('info-name').innerText = '-';
-        return;
-    }
-    const res = await fetch(`/api/orders/by-client/${clientId}`);
-    const orders = await res.json();
-    const resC = await fetch('/api/clients'); 
-    const allClients = await resC.json();
-    const client = allClients.find(c => c.id == clientId);
-
-    divInfo.style.opacity = '1';
-    document.getElementById('info-name').innerText = client ? client.name : 'Erro';
-    document.getElementById('info-email').innerText = client ? client.email : '-';
-
-    if(orders.length > 0) {
-        const lastOrder = orders[orders.length - 1]; 
-        document.getElementById('info-desc').innerText = lastOrder.description;
-        document.getElementById('info-weight').innerText = lastOrder.weight + ' Kg';
-    } else {
-        document.getElementById('info-desc').innerText = "Nenhum pedido recente";
-        document.getElementById('info-weight').innerText = "-";
-    }
-}
-
-// --- VARIÁVEIS GLOBAIS PARA LIMITES DE VÍDEOS ---
-let adminVideoLimit = 50;
-let clientVideoLimit = 50;
-
-// --- VÍDEOS DO ADMIN (COM FILTRO DE LOTE 🎨🚀) ---
 async function loadAdminVideos() {
     const tbody = document.getElementById('admin-video-list');
     if(!tbody) return;
@@ -2908,7 +2834,7 @@ async function loadClientVideos(loteFiltro = '') {
                     <div style="margin-bottom:10px; font-weight:bold; color:#0b4da2; font-size:14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${descSafe}">
                         📦 ${descSafe}
                     </div>
-                    <video controls preload="metadata" style="width:100%; border-radius:5px; background:black; aspect-ratio: 16/9;">
+                    <video controls playsinline webkit-playsinline preload="metadata" preload="metadata" style="width:100%; border-radius:5px; background:black; aspect-ratio: 16/9;">
                         <source src="/uploads/videos/${v.filename}" type="video/${ext === 'mp4' ? 'mp4' : 'webm'}">
                         Seu navegador não suporta vídeos.
                     </video>

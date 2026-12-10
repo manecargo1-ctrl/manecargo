@@ -86,6 +86,7 @@ app.use(helmet({
             scriptSrcAttr: ["'unsafe-inline'"],
             connectSrc: ["'self'", "https://api.google.com", "https://unpkg.com", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
             imgSrc: ["'self'", "data:", "blob:", "https:", "https://ui-avatars.com"],
+            mediaSrc: ["'self'", "blob:", "data:", "https:"],
             workerSrc: ["'self'", "blob:"]
         }
     }
@@ -511,15 +512,18 @@ const videoStorage = multer.diskStorage({
     filename: (req, file, cb) => cb(null, Date.now() + '-' + file.originalname)
 });
 
-// Limite para vídeos: 30MB (Mais do que isso o WhatsApp e o Render sofrem)
+// Limite para vídeos: 80MB (antes da compressão automática FFmpeg)
 const uploadVideo = multer({
     storage: videoStorage,
-    limits: { fileSize: 30 * 1024 * 1024 },
+    limits: { fileSize: 80 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
-        if (file.mimetype.startsWith('video/')) {
+        const mime = String(file.mimetype || '').toLowerCase();
+        const ext = path.extname(String(file.originalname || '')).toLowerCase();
+        const allowedExts = ['.mp4', '.mov', '.webm', '.m4v', '.3gp', '.mkv', '.avi'];
+        if (mime.startsWith('video/') || mime === 'application/octet-stream' || allowedExts.includes(ext)) {
             cb(null, true);
         } else {
-            cb(new Error('Apenas arquivos de vídeo são permitidos nesta rota!'), false);
+            cb(new Error('Formato inválido. Envie um arquivo de vídeo (.mp4, .mov ou .webm).'), false);
         }
     }
 });
@@ -2587,93 +2591,156 @@ app.post('/api/config/price', (req, res) => {
         res.json({ success: !err });
     });
 });
-app.post('/api/videos/upload', uploadVideo.single('video'), (req, res) => {
-    if (!req.file) return res.status(400).json({ success: false, msg: "Nenhum vídeo enviado." });
+app.post('/api/videos/upload', (req, res) => {
+    try {
+        if (!fs.existsSync(videosFolder)) {
+            fs.mkdirSync(videosFolder, { recursive: true });
+        }
+    } catch (_) {}
 
-    const { client_id, description, order_code } = req.body;
-    if (!client_id) return res.status(400).json({ success: false, msg: "Cliente não identificado." });
+    uploadVideo.single('video')(req, res, (uploadErr) => {
+        if (uploadErr) {
+            console.error('❌ [VIDEO UPLOAD] Erro no Multer:', uploadErr.message);
+            const msgErro = uploadErr.code === 'LIMIT_FILE_SIZE'
+                ? 'O vídeo excedeu o limite máximo de 80MB. Grave um vídeo mais curto.'
+                : (uploadErr.message || 'Falha ao receber o arquivo de vídeo.');
+            return res.status(400).json({ success: false, msg: msgErro });
+        }
 
-    const videoOriginal = req.file.path;
-    const baseName = path.parse(req.file.filename).name;
-    const nomeArquivoMp4 = `${baseName}-final.mp4`;
-    const videoConvertidoMp4 = path.join(videosFolder, nomeArquivoMp4);
+        if (!req.file) {
+            return res.status(400).json({ success: false, msg: 'Nenhum vídeo foi recebido pelo servidor.' });
+        }
 
-    const finalizarSalvarVideo = (arquivoFinalNome, caminhoFinalMp4) => {
-        db.run(
-            "INSERT INTO videos (client_id, order_code, filename, description) VALUES (?, ?, ?, ?)",
-            [client_id, order_code, arquivoFinalNome, description],
-            function(err) {
-                if (err) return res.status(500).json({ success: false, msg: "Erro ao salvar no banco." });
+        const { client_id, description, order_code } = req.body;
+        if (!client_id) {
+            try { fs.unlinkSync(req.file.path); } catch (_) {}
+            return res.status(400).json({ success: false, msg: 'Cliente/Encomenda não identificado.' });
+        }
 
-                if (typeof enviarNotificacaoNaTela === 'function') {
-                    enviarNotificacaoNaTela(client_id, "🎥 Novo Vídeo Disponível!", "Acabamos de subir um vídeo mostrando os detalhes da sua encomenda.", "/dashboard-client.html");
-                }
+        const videoOriginal = req.file.path;
+        const baseName = path.parse(req.file.filename).name;
+        const nomeArquivoMp4 = `${baseName}-final.mp4`;
+        const videoConvertidoMp4 = path.join(videosFolder, nomeArquivoMp4);
 
-                // Responde IMEDIATAMENTE ao painel para não travar a interface
-                res.json({ success: true, filename: arquivoFinalNome });
-
-                // Envia pelo WhatsApp em segundo plano sem bloquear o servidor
-                db.get("SELECT name, phone FROM users WHERE id = ?", [client_id], async (errU, user) => {
-                    if (errU || !user || !user.phone) return;
-                    try {
-                        let cleanPhone = String(user.phone).replace(/\D/g, '');
-                        if (cleanPhone.length === 10 || cleanPhone.length === 11) cleanPhone = '55' + cleanPhone;
-                        if (cleanPhone.length < 8) return;
-
-                        const captionText = `Olá *${user.name.split(' ')[0]}*! 📦🎬\n\nSegue o vídeo da sua encomenda na *Mané Cargo*:\n\n_${description || 'Vídeo de conferência'}_`;
-
-                        if (fs.existsSync(caminhoFinalMp4)) {
-                            const stats = fs.statSync(caminhoFinalMp4);
-                            if (stats.size <= 16 * 1024 * 1024) {
-                                const arquivoBase64 = fs.readFileSync(caminhoFinalMp4).toString('base64');
-                                await fetch(`${ZAP_API_URL}/api/enviar`, {
-                                    method: 'POST',
-                                    headers: {
-                                        'Content-Type': 'application/json',
-                                        'Authorization': `Bearer ${ZAP_SECRET}`
-                                    },
-                                    body: JSON.stringify({
-                                        numero: cleanPhone,
-                                        tipo: 'documento',
-                                        arquivoBase64: arquivoBase64,
-                                        fileName: arquivoFinalNome,
-                                        mimetype: 'video/mp4',
-                                        legenda: captionText
-                                    })
-                                });
-                            }
-                        }
-                    } catch (zapErr) {
-                        console.error("❌ Erro no envio do Zap de vídeo:", zapErr.message);
+        const finalizarSalvarVideo = (arquivoFinalNome, caminhoFinalMp4) => {
+            db.run(
+                "INSERT INTO videos (client_id, order_code, filename, description) VALUES (?, ?, ?, ?)",
+                [client_id, order_code || '', arquivoFinalNome, description || 'Vídeo de Conferência'],
+                function(err) {
+                    if (err) {
+                        console.error('❌ [VIDEO DB] Erro ao salvar vídeo no banco:', err.message);
+                        return res.status(500).json({ success: false, msg: 'Erro ao salvar registro do vídeo no banco.' });
                     }
-                });
-            }
-        );
-    };
 
-    // Compressão leve otimizada para CPU/RAM do Render
-    ffmpeg(videoOriginal)
-        .outputOptions([
-            '-threads 1',
-            '-preset ultrafast',
-            '-crf 28',
-            '-vf scale=min(720\,iw):-2',
-            '-c:v libx264',
-            '-pix_fmt yuv420p',
-            '-c:a aac',
-            '-b:a 96k',
-            '-movflags +faststart'
-        ])
-        .save(videoConvertidoMp4)
-        .on('end', () => {
-            fs.unlink(videoOriginal, () => {});
-            finalizarSalvarVideo(nomeArquivoMp4, videoConvertidoMp4);
-        })
-        .on('error', (err) => {
-            console.error("⚠️ Fallback vídeo original (FFmpeg):", err.message);
-            // Fallback seguro: se o celular já enviou MP4 compatível, salva direto sem perder o vídeo
-            finalizarSalvarVideo(req.file.filename, videoOriginal);
-        });
+                    if (typeof enviarNotificacaoNaTela === 'function') {
+                        enviarNotificacaoNaTela(
+                            client_id,
+                            "🎥 Novo Vídeo Disponível!",
+                            "Acabamos de enviar um vídeo mostrando os detalhes da sua encomenda.",
+                            "/dashboard-client.html"
+                        );
+                    }
+
+                    // Responde imediatamente ao painel com sucesso
+                    res.json({ success: true, filename: arquivoFinalNome });
+
+                    // Dispara automaticamente pelo WhatsApp + Gmail em segundo plano
+                    db.get("SELECT name, phone, email FROM users WHERE id = ?", [client_id], async (errU, user) => {
+                        if (errU || !user) return;
+
+                        const firstName = String(user.name || 'Cliente').split(' ')[0];
+                        const descFinal = description || 'Vídeo de conferência';
+                        const refText = order_code ? ` (Ref: *${order_code}*)` : '';
+
+                        // 1) Notificação por Gmail
+                        if (user.email && typeof sendEmailHtml === 'function') {
+                            sendEmailHtml(
+                                user.email,
+                                `🎥 Novo Vídeo da sua Encomenda${order_code ? ' — ' + order_code : ''}`,
+                                "Vídeo de Conferência Disponível",
+                                `Olá <strong>${user.name}</strong>,<br><br>Gravamos um novo vídeo da sua encomenda na <strong>Mané Cargo</strong>:<br>• <strong>Encomenda:</strong> ${order_code || '-'}<br>• <strong>Detalhes:</strong> ${descFinal}<br><br>Você também recebeu o vídeo diretamente no seu WhatsApp e pode assisti-lo a qualquer momento no seu painel.`
+                            );
+                        }
+
+                        // 2) Envio automático pelo WhatsApp
+                        if (!user.phone) {
+                            console.log(`⚠️ [VIDEO ZAP] Cliente ${user.name} não possui telefone cadastrado.`);
+                            return;
+                        }
+
+                        try {
+                            let cleanPhone = String(user.phone).replace(/\D/g, '');
+                            if ((cleanPhone.length === 10 || cleanPhone.length === 11) && !cleanPhone.startsWith('55') && !cleanPhone.startsWith('351') && !cleanPhone.startsWith('245')) {
+                                cleanPhone = '55' + cleanPhone;
+                            }
+                            if (cleanPhone.length < 8) return;
+
+                            const captionText = `Olá *${firstName}*! 📦🎬\n\nSegue o vídeo da sua encomenda na *Mané Cargo*${refText}:\n\n_${descFinal}_\n\n🔗 ${process.env.BASE_URL || 'https://manecargo.com'}`;
+
+                            if (fs.existsSync(caminhoFinalMp4)) {
+                                const stats = fs.statSync(caminhoFinalMp4);
+                                if (stats.size <= 25 * 1024 * 1024) {
+                                    const arquivoBase64 = fs.readFileSync(caminhoFinalMp4).toString('base64');
+                                    const zapRes = await fetch(`${ZAP_API_URL}/api/enviar`, {
+                                        method: 'POST',
+                                        headers: {
+                                            'Content-Type': 'application/json',
+                                            'Authorization': `Bearer ${ZAP_SECRET}`
+                                        },
+                                        body: JSON.stringify({
+                                            numero: cleanPhone,
+                                            tipo: 'video',
+                                            arquivoBase64: arquivoBase64,
+                                            fileName: arquivoFinalNome,
+                                            mimetype: 'video/mp4',
+                                            legenda: captionText
+                                        })
+                                    });
+                                    const zapData = await zapRes.json().catch(() => ({}));
+                                    if (zapRes.ok && zapData.success) {
+                                        console.log(`🎥 [VIDEO ZAP] Vídeo enviado com sucesso para ${cleanPhone} (${user.name})!`);
+                                    } else {
+                                        console.warn(`⚠️ [VIDEO ZAP] Falha imediata (${zapData.error || zapRes.status}). Enfileirando aviso com link...`);
+                                        enfileirarZapTexto(cleanPhone, `${captionText}\n\n▶️ Assista no seu painel: ${process.env.BASE_URL || 'https://manecargo.com'}`);
+                                    }
+                                } else {
+                                    enfileirarZapTexto(cleanPhone, `${captionText}\n\n▶️ Seu vídeo em alta qualidade já está disponível no painel: ${process.env.BASE_URL || 'https://manecargo.com'}`);
+                                }
+                            }
+                        } catch (zapErr) {
+                            console.error('❌ [VIDEO ZAP] Erro ao enviar vídeo no WhatsApp:', zapErr.message);
+                        }
+                    });
+                }
+            );
+        };
+
+        // Conversão universal MP4 (H.264 Baseline/Main + AAC + faststart) — compatível com iPhone, Android e WhatsApp
+        ffmpeg(videoOriginal)
+            .outputOptions([
+                '-threads 2',
+                '-preset veryfast',
+                '-crf 26',
+                "-vf scale='min(720,iw)':-2",
+                '-c:v libx264',
+                '-profile:v main',
+                '-level 3.1',
+                '-pix_fmt yuv420p',
+                '-c:a aac',
+                '-b:a 96k',
+                '-ar 44100',
+                '-movflags +faststart'
+            ])
+            .save(videoConvertidoMp4)
+            .on('end', () => {
+                fs.unlink(videoOriginal, () => {});
+                finalizarSalvarVideo(nomeArquivoMp4, videoConvertidoMp4);
+            })
+            .on('error', (errFf) => {
+                console.warn('⚠️ [FFMPEG] Usando fallback do arquivo original:', errFf.message);
+                finalizarSalvarVideo(req.file.filename, videoOriginal);
+            });
+    });
 });
 // 2. Listar Vídeos (COM LOTES CORRIGIDOS! 🚀)
 app.get('/api/videos/list', (req, res) => {

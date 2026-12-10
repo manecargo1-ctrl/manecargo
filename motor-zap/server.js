@@ -165,7 +165,24 @@ app.post('/api/enviar', authMiddleware, async (req, res) => {
   }
 
   try {
-    if (tipo === 'documento' && arquivoBase64) {
+    if (tipo === 'video' && arquivoBase64) {
+      const buffer = Buffer.from(arquivoBase64, 'base64');
+      try {
+        await sock.sendMessage(jid, {
+          video: buffer,
+          mimetype: 'video/mp4',
+          caption: legenda || texto || ''
+        });
+      } catch (videoSendErr) {
+        console.warn('⚠️ [MOTOR ZAP] Fallback envio de vídeo como documento:', videoSendErr.message);
+        await sock.sendMessage(jid, {
+          document: buffer,
+          mimetype: mimetype || 'video/mp4',
+          fileName: fileName || 'Video_ManeCargo.mp4',
+          caption: legenda || texto || ''
+        });
+      }
+    } else if (tipo === 'documento' && arquivoBase64) {
       const buffer = Buffer.from(arquivoBase64, 'base64');
       await sock.sendMessage(jid, {
         document: buffer,
