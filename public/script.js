@@ -4226,7 +4226,7 @@ async function loadReceipts() {
                 clientCol = `<td>${box.client_name || 'Desconhecido'}</td>`;
             }
 
-            const btnCompletoRow = (currentUser && currentUser.role !== 'client' && box.order_id)
+            const btnCompletoRow = (box.order_id)
                 ? `<button onclick="printFullReceipt(${box.order_id})" class="btn" style="background:#0b4da2; color:#fff; border:none; padding:5px 9px; font-size:11px; font-weight:bold; margin-left:4px;" title="Recibo Completo da Encomenda"><i class="fas fa-layer-group"></i> COMPLETO</button>`
                 : '';
 
@@ -4300,7 +4300,11 @@ async function printFullReceipt(orderId) {
         const ord = data.order;
         const boxes = Array.isArray(data.boxes) ? data.boxes : [];
         const dataHoje = new Date().toLocaleDateString('pt-BR');
-        const isPortugal = /portugal|queluz|europa/i.test(String(ord.destination || ord.destino || ''));
+        const isPortugal = /portugal|queluz|europa|lisboa/i.test(String(ord.destination || ord.destino || ''));
+        const isPaid = Boolean(ord.is_paid || String(ord.invoice_status || '').toLowerCase() === 'approved');
+        const stampStatus = isPaid ? 'PAGO' : 'PENDENTE';
+        const stampColor = isPaid ? 'rgba(40, 167, 69, 0.22)' : 'rgba(220, 53, 69, 0.22)';
+        const stampBorder = isPaid ? 'rgba(40, 167, 69, 0.38)' : 'rgba(216, 30, 49, 0.38)';
 
         let somaTotal = 0;
         const linhasBoxes = boxes.length > 0 ? boxes.map(b => {
@@ -4310,16 +4314,16 @@ async function printFullReceipt(orderId) {
                 <tr>
                     <td><strong>#${b.box_code || '-'}</strong></td>
                     <td>${b.products || ord.description || 'Mercadoria Diversa'}</td>
-                    <td>${b.lote || ord.lote || 'Sem Lote'}</td>
-                    <td style="text-align:right;">${vBox.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                    <td style="text-align:center;">${b.lote || ord.lote || 'Sem Lote'}</td>
+                    <td style="text-align:right; font-weight:700;">${vBox.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
                 </tr>
             `;
         }).join('') : `
             <tr>
                 <td><strong>#01</strong></td>
                 <td>${ord.description || 'Encomenda Internacional'}</td>
-                <td>${ord.lote || 'Sem Lote'}</td>
-                <td style="text-align:right;">${(parseFloat(ord.price) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                <td style="text-align:center;">${ord.lote || 'Sem Lote'}</td>
+                <td style="text-align:right; font-weight:700;">${(parseFloat(ord.price) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
             </tr>
         `;
 
@@ -4333,8 +4337,8 @@ async function printFullReceipt(orderId) {
             <div class="data-row"><span>Contato:</span> <span>+351 928 496 385</span></div>
         ` : `
             <h3>RETIRADA EM GUINÉ-BISSAU</h3>
-            <div class="data-row"><span>Local:</span> <span>Agência Central Mané Cargo</span></div>
-            <div class="data-row"><span>Cidade:</span> <span>Bissau — Guiné-Bissau</span></div>
+            <div class="data-row"><span>Local:</span> <span>Rua Somec S/N (portão de Somec)</span></div>
+            <div class="data-row"><span>Bairro/Cidade:</span> <span>Bairro Militar - Bissau</span></div>
             <div class="data-row"><span>Contato:</span> <span>+245 / +351 928 496 385</span></div>
         `;
 
@@ -4342,39 +4346,50 @@ async function printFullReceipt(orderId) {
 <html lang="pt">
 <head>
 <meta charset="UTF-8">
-<title>Recibo Completo - ${ord.code || ord.id}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Recibo Completo Mané Cargo - ${ord.code || ord.id}</title>
 <style>
-  body { font-family: Arial, sans-serif; color: #1e3a5f; margin: 0; padding: 18px; background: #fff; }
-  .doc { border: 1px solid #cfe0f5; border-radius: 10px; padding: 24px; max-width: 820px; margin: 0 auto; }
-  .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #f0f6ff; padding-bottom: 16px; margin-bottom: 18px; }
-  .banner { background: linear-gradient(135deg, #0b4da2, #08346e); color: #fff; padding: 14px 18px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
-  .banner h2 { margin: 0; color: #f5c518; font-size: 18px; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
-  .box { background: #f0f6ff; border-top: 4px solid #0b4da2; border-radius: 8px; padding: 12px; font-size: 11px; }
-  .box h3 { margin: 0 0 8px; color: #0b4da2; font-size: 12px; }
-  .data-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #cfe0f5; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
-  th { background: #0b4da2; color: #f5c518; padding: 10px; font-size: 11px; text-align: left; }
-  td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; }
-  .total-bar { text-align: right; }
-  .pill { display: inline-block; background: #d32f2f; color: #fff; padding: 12px 24px; border-radius: 999px; font-size: 18px; font-weight: 900; }
+  @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&family=Roboto:wght@400;500;700&display=swap');
+  body { font-family: 'Roboto', Arial, sans-serif; color: #1e3a5f; margin: 0; padding: 15px; background: #fff; }
+  .doc { border: 1px solid #cfe0f5; border-radius: 10px; padding: 25px; max-width: 820px; margin: 0 auto; position: relative; overflow: hidden; min-height: 920px; }
+  .watermark { position: absolute; top: 52%; left: 50%; transform: translate(-50%, -50%) rotate(-35deg); font-size: 115px; font-family: 'Nunito', sans-serif; font-weight: 900; color: ${stampColor}; border: 8px solid ${stampBorder}; padding: 14px 52px; text-transform: uppercase; z-index: 9999; border-radius: 20px; pointer-events: none; letter-spacing: 8px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #f0f6ff; padding-bottom: 18px; margin-bottom: 20px; }
+  .banner { background: linear-gradient(135deg, #0b4da2, #08346e); color: #fff; padding: 15px 20px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .banner h2 { margin: 0; font-family: 'Nunito', sans-serif; color: #f5c518; font-size: 19px; font-weight: 900; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 22px; }
+  .box { background: #f0f6ff; border-top: 4px solid #0b4da2; border-radius: 8px; padding: 14px; font-size: 11px; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .box h3 { margin: 0 0 10px; color: #0b4da2; font-size: 12px; font-weight: 800; }
+  .data-row { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px dashed #cfe0f5; }
+  .data-row:last-child { border-bottom: none; }
+  .data-row span:first-child { font-weight: 700; color: #64748b; }
+  .data-row span:last-child { font-weight: 600; color: #1e3a5f; text-align: right; }
+  .table-wrap { border-radius: 8px; overflow: hidden; border: 1px solid #cfe0f5; margin-bottom: 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: linear-gradient(135deg, #0b4da2, #08346e); color: #f5c518; padding: 11px; font-size: 11px; text-align: left; text-transform: uppercase; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  td { padding: 11px; border-bottom: 1px solid #cfe0f5; font-size: 12px; }
+  tr:nth-child(even) { background-color: #fafbfc; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .total-bar { text-align: right; margin-top: 15px; }
+  .pill { display: inline-block; background: #d32f2f; color: #fff; padding: 12px 26px; border-radius: 999px; font-size: 19px; font-weight: 900; box-shadow: 0 4px 12px rgba(211, 47, 47, 0.25); -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .footer-terms { text-align: center; font-size: 11px; color: #64748b; margin-top: 35px; font-style: italic; }
   @media print { body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }
 </style>
 </head>
 <body>
 <div class="doc">
+  <div class="watermark">${stampStatus}</div>
   <div class="top">
-    <div style="display:flex; align-items:center; gap:14px;">
-      <img src="${window.location.origin}/logo.png" style="width:72px; height:72px; object-fit:contain;">
+    <div style="display:flex; align-items:center; gap:16px;">
+      <img src="${window.location.origin}/logo.png" style="width:82px; height:82px; object-fit:contain;">
       <div>
-        <h1 style="margin:0; color:#0b4da2; font-size:24px;">MANÉ CARGO</h1>
-        <p style="margin:2px 0 0; color:#d4af37; font-size:11px; font-weight:bold;">AGÊNCIA DE LOGÍSTICA INTERNACIONAL</p>
+        <h1 style="margin:0; font-family:'Nunito',sans-serif; color:#0b4da2; font-size:26px; font-weight:900;">MANÉ CARGO</h1>
+        <p style="margin:2px 0 0; color:#f5c518; font-size:11px; font-weight:800;">AGÊNCIA DE LOGÍSTICA INTERNACIONAL</p>
       </div>
     </div>
-    <div style="text-align:right; font-size:10.5px; color:#64748b; line-height:1.5;">
-      <strong>CNPJ: 21.633.368/0001-67</strong><br>
+    <div style="text-align:right; font-size:10.5px; color:#64748b; line-height:1.55;">
+      <strong style="color:#0b4da2;">CNPJ: 21.633.368/0001-67</strong><br>
       BR: Av. Mister Hull, 5764 - Fortaleza/CE<br>
       PT: R. 31 de Janeiro 1A, 2745-226 Queluz<br>
+      GW: Rua Somec S/N (portão de Somec) - Bairro Militar, Bissau<br>
       Tel: +351 928 496 385 | +55 19 2849-6385
     </div>
   </div>
@@ -4403,21 +4418,26 @@ async function printFullReceipt(orderId) {
       ${retiradaHtml}
     </div>
   </div>
-  <table>
-    <thead>
-      <tr>
-        <th>BOX</th>
-        <th>CONTEÚDO / MERCADORIA</th>
-        <th>LOTE / ENVIO</th>
-        <th style="text-align:right;">VALOR</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${linhasBoxes}
-    </tbody>
-  </table>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>BOX</th>
+          <th>CONTEÚDO / MERCADORIA</th>
+          <th style="text-align:center;">LOTE / ENVIO</th>
+          <th style="text-align:right;">VALOR</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${linhasBoxes}
+      </tbody>
+    </table>
+  </div>
   <div class="total-bar">
     <div class="pill">TOTAL GERAL: ${totalReais}</div>
+  </div>
+  <div class="footer-terms">
+    Documento oficial emitido eletronicamente pela Mané Cargo Logística Internacional.
   </div>
 </div>
 <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 400); };</script>
