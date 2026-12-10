@@ -194,8 +194,8 @@ const ZAP_SECRET = process.env.ZAP_SECRET || '5800991m@Mm12345';
 async function enviarReciboPDF(invoiceId) {
     const sql = `
         SELECT i.*, u.name as client_name, u.phone, u.document, u.email,
-               b.box_code, b.products, b.amount as box_amount, b.lote,
-               o.weight, o.code as order_code, o.status as order_status
+               b.box_code, b.products, b.amount as box_amount, b.lote, b.receiver_name, b.receiver_doc,
+               o.weight, o.code as order_code, o.status as order_status, o.destino, u.country
         FROM invoices i
         JOIN users u ON i.client_id = u.id
         LEFT JOIN boxes b ON i.box_id = b.id
@@ -289,6 +289,7 @@ async function enviarReciboPDF(invoiceId) {
            .text('CNPJ: 21.633.368/0001-67', 0, 40, { align: 'right' })
            .text('BR: Av. Mister Hull, 5764 - Antônio Bezerra, Fortaleza/CE (60356-001)', { align: 'right' })
            .text('PT: R. 31 de Janeiro 1A, 2745-226 Queluz - Portugal', { align: 'right' })
+           .text('GW: Rua Somec S/N (portão de Somec) - Bairro Militar, Bissau', { align: 'right' })
            .text('Tel/WhatsApp: +351 928 496 385 | +55 19 2849-6385', { align: 'right' })
            .text('E-mail: manecargo1@gmail.com', { align: 'right' });
 
@@ -337,17 +338,30 @@ async function enviarReciboPDF(invoiceId) {
             { label: 'Email:', value: (fatura.email || '-').substring(0, 16) }
         ]);
 
+        const probeDestPdf = `${fatura.destino || ''} ${fatura.country || ''}`.trim();
+        const isPortugalPdf = /portugal|queluz|europa|lisboa|\bpt\b/i.test(probeDestPdf);
+        const destinoPdfLabel = isPortugalPdf ? 'Portugal' : 'Guiné-Bissau';
+        const tituloRetiradaPdf = isPortugalPdf ? 'RETIRADA EM PORTUGAL' : 'RETIRADA EM GUINÉ-BISSAU';
+        const localRetiradaPdf = isPortugalPdf ? 'R. 31 de Janeiro 1A, Queluz' : 'Rua Somec S/N (portão Somec)';
+        const bairroRetiradaPdf = isPortugalPdf ? '2745-226 Queluz - PT' : 'Bairro Militar - Bissau';
+        const contatoRetiradaPdf = isPortugalPdf ? '+351 928 496 385' : '+245 / +351 928 496 385';
+
         drawCard(215, 'DADOS DO ENVIO', [
-            { label: 'Destino:', value: 'Guiné-Bissau' },
+            { label: 'Destino:', value: destinoPdfLabel },
             { label: 'Ref. Encomenda:', value: fatura.order_code || '-' },
             { label: 'Peso:', value: `${fatura.weight || '0'} kg` },
             { label: 'Lote:', value: fatura.lote || 'Sem Lote' }
         ]);
 
-        drawCard(390, 'RETIRADA EM BISSAU', [
-            { label: 'Local:', value: 'Rotunda de Nhonho' },
-            { label: 'Contato:', value: '+245 956604423' },
-            { isAlert: true, alertTitle: 'AUTORIZADO A RETIRAR:', alertText: `Nome: O Próprio Cliente\nBilhete: -` }
+        drawCard(390, tituloRetiradaPdf, [
+            { label: 'Local:', value: localRetiradaPdf },
+            { label: 'Bairro:', value: bairroRetiradaPdf },
+            { label: 'Contato:', value: contatoRetiradaPdf },
+            {
+                isAlert: true,
+                alertTitle: 'AUTORIZADO A RETIRAR:',
+                alertText: `${fatura.receiver_name || 'O Próprio Cliente'} (${fatura.receiver_doc || '-'})`
+            }
         ]);
 
         let yTab = 330;
@@ -3837,6 +3851,8 @@ app.get('/api/receipt-data/:boxId', (req, res) => {
             END as volumes,
             orders.weight as weight,
             orders.code as order_code,
+            orders.destino as destino,
+            boxes.lote as lote,
             users.name as client_name, users.phone, users.document, users.country, users.email,
             invoices.status as payment_status,
             invoices.nf_amount,
