@@ -116,7 +116,7 @@
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=4.5">
     <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#0284C7">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -147,7 +147,7 @@
     overflow-y: scroll; /* A barra de rolagem fica sempre visível, evitando pulos laterais */
 }
         /* --- 1. ESTILOS GERAIS E LAYOUT --- */
-        /* Usa as variáveis do style.css para manter a identidade visual */
+        /* Usa as variáveis do style.css?v=4.5 para manter a identidade visual */
         
         /* BANNER OCEAN FLOW (Unificado e Animado) */
         .welcome-banner {
@@ -370,7 +370,7 @@
 }
         
     </style>
-  <link rel="stylesheet" href="/manecargo-theme.css?v=9">
+  <link rel="stylesheet" href="/manecargo-theme.css?v=4.5">
 </head>
 <body class="mc-role-client">
 <script>
@@ -1223,6 +1223,7 @@
     }
     .mc-file-pick {
         flex: 1;
+        min-width: 0;
         background: #f1f5f9;
         border: 1px dashed #94a3b8;
         color: #334155;
@@ -1482,7 +1483,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=4.4"></script>
+    <script src="script.js?v=4.5"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar

@@ -45,7 +45,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--mc-primary)!important
 @keyframes mcAylaFloat{0%,100%{margin-bottom:0px}50%{margin-bottom:6px}}
 /* POSICAO FIXA AYLA DIREITA & LOJA ESQUERDA */
 #cici-widget{position:fixed!important;bottom:24px!important;right:24px!important;left:auto!important;z-index:10000!important}
-#cici-chat-window{right:24px!important;left:auto!important;bottom:106px!important}
+#cici-chat-window{position:fixed!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;width:440px!important;max-width:92vw!important;max-height:82vh!important;transform:translate(-50%,-50%) scale(0.95)!important;z-index:10005!important}#cici-chat-window.open{transform:translate(-50%,-50%) scale(1)!important}
 .mc-floating-bar{position:fixed!important;bottom:24px!important;left:24px!important;right:auto!important;z-index:9998!important}
 
 /* MC-GLOBAL-MOBILE-RESPONSIVE */
