@@ -860,14 +860,35 @@
             <p style="font-size:14px; color:#013f35; margin-bottom:10px; font-weight:bold;">✨Aprovação na hora!</p>
             <p style="font-size:12px; color:#141414; margin-bottom:10px;">Copie o código abaixo, pague no seu banco e o sistema aprova sozinho. Escolha o banco:</p>
             
-            <div style="display: flex; gap: 10px;">
-    <button onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'nubank', event)" style="flex:1; background:#a203e0; color:white; border:none; padding:12px; border-radius:5px; cursor:pointer; font-weight:bold; font-size: 13px; box-shadow: 0 4px 6px rgba(138,5,190,0.3);">
-        🟣 Copiar (Nubank)
-    </button>
-    
-    <button onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'mp', event)" style="flex:1; background:#e3df00; color:white; border:none; padding:12px; border-radius:5px; cursor:pointer; font-weight:bold; font-size: 13px; box-shadow: 0 4px 6px rgba(0,158,227,0.3);">
-        🔵 Copiar (Mercado Pago)
-    </button>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+    <div style="display: flex; gap: 8px;">
+        <button onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'c6', event)" style="flex:1; background:#18181b; color:white; border:none; padding:12px 10px; border-radius:6px; cursor:pointer; font-weight:bold; font-size: 13px; box-shadow: 0 4px 6px rgba(0,0,0,0.2);">
+            🏦 Pix C6 Bank
+        </button>
+        <button onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'mp', event)" style="flex:1; background:#009ee3; color:white; border:none; padding:12px 10px; border-radius:6px; cursor:pointer; font-weight:bold; font-size: 13px; box-shadow: 0 4px 6px rgba(0,158,227,0.25);">
+            💠 Pix Mercado Pago
+        </button>
+    </div>
+
+    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; text-align:left; font-size:11.5px; color:#1e293b; line-height:1.45;">
+        <div style="font-weight:800; color:#0b4da2; margin-bottom:3px;">🇧🇷 Dados Bancários — Banco C6 S.A. (336)</div>
+        <div><strong>Titular:</strong> MANE CARGO • <strong>CNPJ:</strong> 21.633.368/0001-67</div>
+        <div><strong>Agência:</strong> 0001 • <strong>Conta Corrente:</strong> 34002091-1</div>
+        <div style="margin-top:4px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+            <span style="font-size:10.5px; word-break:break-all;"><strong>Chave Pix:</strong> 1ea4dfea-d7ed-424c-b8dc-d02fefe49687</span>
+            <button type="button" onclick="navigator.clipboard?.writeText('1ea4dfea-d7ed-424c-b8dc-d02fefe49687'); alert('Chave Pix C6 Bank copiada!');" style="background:#0b4da2; color:#fff; border:none; border-radius:4px; padding:4px 8px; font-size:10.5px; font-weight:bold; cursor:pointer; white-space:nowrap;">Copiar Chave</button>
+        </div>
+    </div>
+
+    <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:10px; text-align:left; font-size:11.5px; color:#1e3a8a; line-height:1.45;">
+        <div style="font-weight:800; color:#0b4da2; margin-bottom:3px;">🇪🇺 Pagamento Europa — Zona SEPA / Swift (EUR)</div>
+        <div><strong>Nome:</strong> BACAR MANE</div>
+        <div><strong>IBAN (Zona SEPA):</strong> BE10 9671 7344 9504</div>
+        <div><strong>Swift/BIC (Fora SEPA):</strong> TRWIBEB1XXX</div>
+        <button type="button" onclick="navigator.clipboard?.writeText('BE10967173449504'); alert('IBAN Europa (BE10 9671 7344 9504) copiado!');" style="margin-top:6px; width:100%; background:#0b4da2; color:#fff; border:none; border-radius:5px; padding:7px; font-size:12px; font-weight:bold; cursor:pointer;">
+            🇪🇺 Copiar IBAN Europa (SEPA)
+        </button>
+    </div>
 </div>
         </div>
 
@@ -924,7 +945,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
             }
 
             if (copiouComSucesso) {
-                const nomeBanco = banco === 'mp' ? 'Mercado Pago' : 'Nubank';
+                const nomeBanco = banco === 'mp' ? 'Mercado Pago' : (banco === 'c6' ? 'C6 Bank' : 'Mané Cargo');
                 alert(`✅ Código Pix do ${nomeBanco} copiado com sucesso!\n\n💳 Valor: R$ ${dados.valor}\n\nAbra o app do seu banco, escolha "Pix Copia e Cola" e realize o pagamento.`);
                 return; // Acaba aqui se deu certo
             }
@@ -1020,7 +1041,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
             <h3>👤 Quem vai retirar a caixa?</h3>
             <button class="btn-close" onclick="closeModal('modal-receiver')">&times;</button>
         </div>
-        <p style="font-size:13px; color:#666; margin-bottom:15px;">Informe os dados exatos da pessoa que irá buscar esta encomenda em Bissau (Rotunda de Nhonho). Isso aparecerá no recibo!</p>
+        <p style="font-size:13px; color:#666; margin-bottom:15px;">Informe os dados exatos da pessoa que irá buscar esta encomenda no ponto de retirada (R. 31 de Janeiro 1A, 2745-226 Queluz). Isso aparecerá no recibo!</p>
         <form onsubmit="saveReceiver(event)">
             <input type="hidden" id="rec-box-id">
             <div class="form-group">
@@ -1113,7 +1134,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=4.2"></script>
+    <script src="script.js?v=4.3"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar

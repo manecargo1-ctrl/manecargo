@@ -4360,10 +4360,10 @@ async function printReceipt(boxId) {
                         </div>
 
                         <div class="info-card">
-                            <h3>RETIRADA EM GUINÉ-BISSAU</h3>
-                            <div class="data-row"><span>Local:</span> <span>Rotunda de Nhonho</span></div>
-                            <div class="data-row"><span>Bairro:</span> <span>Belem</span></div>
-                            <div class="data-row"><span>Contato:</span> <span>+245 956604423</span></div>
+                            <h3>${/portugal|queluz|europa/i.test(String(d.destination || d.destino || '')) ? 'RETIRADA EM PORTUGAL' : 'RETIRADA EM GUINÉ-BISSAU'}</h3>
+                            <div class="data-row"><span>Local:</span> <span>R. 31 de Janeiro 1A, 2745-226 Queluz</span></div>
+                            <div class="data-row"><span>Bairro:</span> <span>Queluz</span></div>
+                            <div class="data-row"><span>Contato:</span> <span>+351 928 496 385</span></div>
                             <div class="alert-receiver">
                                 <strong>AUTORIZADO A RETIRAR:</strong>
                                 👤 Nome: ${d.receiver_name ? d.receiver_name : 'O Próprio Cliente'}<br>
@@ -7213,8 +7213,8 @@ function togglePixKey(tipo) {
     if (!txt || !label || !tabCnpj || !tabEmail) return;
 
     if(tipo === 'cnpj') {
-        txt.innerText = '21633368000167';
-        label.innerText = '(Chave CNPJ)';
+        txt.innerText = '1ea4dfea-d7ed-424c-b8dc-d02fefe49687';
+        label.innerText = '(Chave Pix C6 Bank)';
         tabCnpj.style.background = '#0b4da2'; tabCnpj.style.color = 'white';
         tabEmail.style.background = '#eee'; tabEmail.style.color = '#333';
     } else {

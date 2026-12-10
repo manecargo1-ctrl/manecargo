@@ -3277,7 +3277,7 @@ const startEmailMonitor = async () => {
 
         // 3. LIGA O ROBÔ
         await clientImap.connect();
-        console.log('💎 Ayla: Conectada ao Gmail com sucesso. Vigiando Pix do Nubank...');
+        console.log('💎 Ayla: Conectada ao Gmail com sucesso. Vigiando notificações do C6 Bank, Mercado Pago e Europa (SEPA/Wise)...');
 
         let lock = await clientImap.getMailboxLock('INBOX');
         try {
@@ -3292,50 +3292,77 @@ const startEmailMonitor = async () => {
                 const assunto = parsed.subject;
                 const corpo = parsed.text || parsed.html || '';
 
-                if (remetente.includes('nubank.com.br') && (assunto.includes('Pix') || assunto.includes('transferência'))) {
-                    console.log('👀 Ayla: E-mail do Nubank detectado! Analisando...');
+                const remLower = String(remetente || '').toLowerCase();
+                const assLower = String(assunto || '').toLowerCase();
+                const corpoTxt = String(parsed.text || parsed.html || '');
+                const corpoLower = corpoTxt.toLowerCase();
 
-                    const matchValor = corpo.match(/R\$\s?(\d{1,3}(?:\.\d{3})*,\d{2})/);
-                    if (matchValor) {
-                        let valorString = matchValor[1].replace('.', '').replace(',', '.');
-                        const valorRecebido = parseFloat(valorString);
-                        console.log(`💰 Valor do Pix lido: R$ ${valorRecebido}`);
+                let bancoDetectado = null;
+                if (remLower.includes('c6bank') || remLower.includes('c6consig') || corpoLower.includes('banco c6') || corpoLower.includes('c6 bank')) {
+                    bancoDetectado = 'C6 Bank';
+                } else if (remLower.includes('mercadopago') || corpoLower.includes('mercado pago')) {
+                    bancoDetectado = 'Mercado Pago';
+                } else if (remLower.includes('wise.com') || remLower.includes('transferwise') || corpoLower.includes('sepa') || corpoLower.includes('be10 9671 7344 9504')) {
+                    bancoDetectado = 'Europa (SEPA/Wise)';
+                }
+
+                const ehCredito = /(pix|transfer[êe]ncia|receb|pagamento|dep[óo]sito|enviou|creditad|received|sent you)/i.test(assLower + ' ' + corpoLower);
+
+                if (bancoDetectado && ehCredito) {
+                    console.log(`👀 Ayla: Notificação bancária detectada (${bancoDetectado})! Analisando...`);
+
+                    let valorRecebidoBRL = null;
+                    let infoMoedaOriginal = '';
+
+                    const matchBRL = corpoTxt.match(/R\$\s?(\d{1,3}(?:\.\d{3})*,\d{2})/);
+                    const matchEUR = corpoTxt.match(/(?:€|EUR)\s?(\d{1,3}(?:[.,]\d{3})*[.,]\d{2})/i);
+
+                    if (matchBRL) {
+                        valorRecebidoBRL = parseFloat(matchBRL[1].replace(/\./g, '').replace(',', '.'));
+                        infoMoedaOriginal = `R$ ${valorRecebidoBRL.toFixed(2)}`;
+                    } else if (matchEUR) {
+                        const rawEur = matchEUR[1].includes(',')
+                            ? parseFloat(matchEUR[1].replace(/\./g, '').replace(',', '.'))
+                            : parseFloat(matchEUR[1]);
+                        const eurRateRow = await new Promise(r => db.get("SELECT value FROM company_settings WHERE key = 'rate_eur_brl'", [], (_e, row) => r(row)));
+                        const eurRate = eurRateRow && parseFloat(eurRateRow.value) > 0 ? parseFloat(eurRateRow.value) : 6.15;
+                        valorRecebidoBRL = Math.round(rawEur * eurRate * 100) / 100;
+                        infoMoedaOriginal = `€ ${rawEur.toFixed(2)} (≈ R$ ${valorRecebidoBRL.toFixed(2)})`;
+                    }
+
+                    if (valorRecebidoBRL && valorRecebidoBRL > 0) {
+                        console.log(`💰 Valor identificado (${bancoDetectado}): ${infoMoedaOriginal}`);
 
                         db.all("SELECT id, client_id, amount FROM invoices WHERE status = 'pending'", [], async (err, todasFaturas) => {
                             if (err) return console.error('Erro ao buscar faturas por valor:', err);
 
                             const faturas = todasFaturas.filter(f => {
                                 let valorBancoStr = String(f.amount).replace(/[^\d.,]/g, '');
-                                let valorBanco = 0;
-                                if (valorBancoStr.includes(',')) {
-                                    valorBanco = parseFloat(valorBancoStr.replace(/\./g, '').replace(',', '.'));
-                                } else {
-                                    valorBanco = parseFloat(valorBancoStr);
-                                }
-                                return valorBanco === valorRecebido;
+                                let valorBanco = valorBancoStr.includes(',')
+                                    ? parseFloat(valorBancoStr.replace(/\./g, '').replace(',', '.'))
+                                    : parseFloat(valorBancoStr);
+                                return Math.abs(valorBanco - valorRecebidoBRL) <= 0.05;
                             });
 
                             if (faturas.length === 1) {
-                                const invoiceId = faturas[0].id;
-                                const clientId = faturas[0].client_id;
+                                const fatura = faturas[0];
+                                const invoiceId = fatura.id;
+                                const clientId = fatura.client_id;
 
-                                db.run("UPDATE invoices SET status = 'approved' WHERE id = ?", [invoiceId], async (updateErr) => {
-                                    if (updateErr) return console.error('Erro ao aprovar fatura pelo email:', updateErr);
-                                  enviarReciboPDF(invoiceId);
-                                    db.get("SELECT name FROM users WHERE id = ?", [clientId], async (userErr, row) => {
+                                db.run("UPDATE invoices SET status = 'approved' WHERE id = ?", [invoiceId], (updErr) => {
+                                    if (updErr) return;
+                                    if (typeof enviarReciboPDF === 'function') enviarReciboPDF(invoiceId);
+                                    db.get("SELECT name FROM users WHERE id = ?", [clientId], (_userErr, row) => {
                                         const clientName = row ? row.name : "um cliente";
-
-                                        const msgZap = `🤖 *AYLA APROVOU SOZINHA!*\n\nBacar, o Pix de R$ ${valorRecebido} do Nubank acabou de cair. Como achei a fatura com o valor EXATO, já dei baixa na *Fatura #${invoiceId}* do cliente *${clientName}*! ✅`;
+                                        const msgZap = `🤖 *AYLA APROVOU SOZINHA! (${bancoDetectado})*\n\nBacar, caiu um pagamento de *${infoMoedaOriginal}* via *${bancoDetectado}*. Como achei a fatura com o valor exato, dei baixa na *Fatura #${invoiceId}* do cliente *${clientName}*! ✅`;
                                         enfileirarZapAdmin(msgZap);
-                                        console.log(`✅ Ayla aprovou a Fatura #${invoiceId} via e-mail do Nubank!`);
+                                        console.log(`✅ Ayla aprovou a Fatura #${invoiceId} via e-mail (${bancoDetectado})!`);
                                     });
                                 });
-                            }
-                            else {
-                                console.log(`⚠️ Alerta: Existem ${faturas.length} faturas com o valor exato de R$ ${valorRecebido}. Aprovação manual necessária.`);
+                            } else {
                                 const msgErro = faturas.length > 1
-                                    ? `🤖 *AYLA PEDE BAIXA MANUAL!*\n\nBacar, caiu um Pix do Nubank de *R$ ${valorRecebido}*, mas existem ${faturas.length} clientes com esse mesmo valor pendente. Por segurança, não dei baixa. Confira e aprove no painel.`
-                                    : `🤖 *PIX SEM FATURA EXATA!*\n\nBacar, caiu um Pix do Nubank de *R$ ${valorRecebido}*, mas não encontrei nenhuma fatura pendente com esse valor exato no sistema. Verifique e dê baixa manual se necessário!`;
+                                    ? `🤖 *AYLA PEDE BAIXA MANUAL (${bancoDetectado})!*\n\nBacar, entrou *${infoMoedaOriginal}* via *${bancoDetectado}*, mas existem ${faturas.length} clientes com esse valor pendente. Confira e aprove no painel.`
+                                    : `🤖 *PAGAMENTO RECEBIDO (${bancoDetectado})!*\n\nBacar, entrou *${infoMoedaOriginal}* via *${bancoDetectado}*, mas não encontrei fatura pendente com esse valor exato. Verifique no painel!`;
                                 enfileirarZapAdmin(msgErro);
                             }
                         });

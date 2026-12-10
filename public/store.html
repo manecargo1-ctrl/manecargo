@@ -973,7 +973,7 @@
     const isMtn = method === 'MTN_MOMO';
 
     let keyLabel = 'Conta Internacional EUR / USD (IBAN / SWIFT)';
-    let keyVal = cfg.iban_eur || cfg.usd_account || 'Solicite dados bancários no WhatsApp';
+    let keyVal = `${cfg.eur_holder || 'BACAR MANE'} • IBAN: ${cfg.iban_eur || 'BE10 9671 7344 9504'} • BIC/SWIFT: ${cfg.swift_bic || 'TRWIBEB1XXX'}`;
     if (isPix) {
       keyLabel = 'Chave PIX Oficial (Brasil — BRL)';
       keyVal = cfg.pix_key || 'Configure no Painel Admin';
