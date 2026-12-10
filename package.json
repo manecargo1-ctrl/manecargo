@@ -11,9 +11,11 @@
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@google/generative-ai": "^0.24.1",
+    "@hapi/boom": "^10.0.1",
     "@simplewebauthn/browser": "^13.2.2",
     "@simplewebauthn/server": "^13.2.3",
     "@supabase/supabase-js": "^2.95.3",
+    "@whiskeysockets/baileys": "^7.2.0",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^2.4.3",
     "body-parser": "^1.20.2",
@@ -39,7 +41,9 @@
     "nodemailer": "^6.9.4",
     "pdfkit": "^0.18.0",
     "pg": "^8.18.0",
+    "pino": "^10.4.0",
     "puppeteer": "^22.0.0",
+    "qrcode": "^1.5.4",
     "simple-parser": "^0.0.0",
     "web-push": "^3.6.7",
     "xss-clean": "^0.1.4"

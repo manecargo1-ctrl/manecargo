@@ -4071,9 +4071,13 @@ let receiptsLimit = 50;
 
 async function loadReceipts() {
     const list = document.getElementById('receipts-list');
+    const fullList = document.getElementById('full-receipts-list');
     if (!list) return;
 
     list.innerHTML = '<tr><td colspan="6" align="center">Carregando recibos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+    if (fullList) {
+        fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Agrupando encomendas...</div>';
+    }
 
     try {
         const response = await fetch('/api/boxes');
@@ -4082,25 +4086,20 @@ async function loadReceipts() {
         if (currentUser && currentUser.role === 'client') {
             boxes = boxes.filter(b => b.client_id === currentUser.id);
         }
-          // 👇 A MÁGICA CORRIGIDA: O Administrador vê sempre tudo! Só esconde se for CLIENTE. 👇
-if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto) {
-    boxes = boxes.filter(b => String(b.order_status).toLowerCase() !== 'entregue' && String(b.status).toLowerCase() !== 'entregue');
-}
-// 👆 ------------------------------------------ 👆
-        
+        if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto) {
+            boxes = boxes.filter(b => String(b.order_status).toLowerCase() !== 'entregue' && String(b.status).toLowerCase() !== 'entregue');
+        }
+
         if (boxes.length === 0) {
             list.innerHTML = '<tr><td colspan="6" align="center">Nenhum recibo disponível.</td></tr>';
+            if (fullList) fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Nenhuma encomenda consolidada disponível.</div>';
             return;
         }
 
-        // ==========================================
-        // 🧠 CÉREBRO DO FILTRO DE LOTES (Aprende sozinho!)
-        // ==========================================
         const filterSelect = document.getElementById('receipts-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
 
         if (filterSelect) {
-            // Aprende quais lotes existem nas caixas (boxes)
             const todosOsLotes = boxes.map(b => b.lote || 'Sem Lote');
             const lotesUnicos = [...new Set(todosOsLotes)];
 
@@ -4108,17 +4107,71 @@ if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto
             lotesUnicos.sort().forEach(l => {
                 htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
             });
-            
+
             filterSelect.innerHTML = htmlFiltro;
-            
-            // Mantém selecionado o lote que estava antes
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
         }
-        // ==========================================
 
         boxes.sort((a, b) => b.id - a.id);
+
+        // Agrupa caixas por order_id para os Recibos Completos
+        const gruposPorEncomenda = new Map();
+        boxes.forEach(box => {
+            const loteDaCaixa = box.lote || 'Sem Lote';
+            if (loteSelecionado !== '' && loteDaCaixa !== loteSelecionado) return;
+            if (!box.order_id) return;
+
+            if (!gruposPorEncomenda.has(box.order_id)) {
+                gruposPorEncomenda.set(box.order_id, {
+                    order_id: box.order_id,
+                    order_code: box.order_code || ('#' + box.order_id),
+                    client_name: box.client_name || 'Cliente',
+                    lote: loteDaCaixa,
+                    boxes: [],
+                    total_peso: parseFloat(box.order_weight || 0),
+                    total_valor: 0
+                });
+            }
+            const grp = gruposPorEncomenda.get(box.order_id);
+            grp.boxes.push(box.box_code);
+            const peso = parseFloat(box.order_weight || 0);
+            const freteEst = peso * globalPricePerKg;
+            const vFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEst;
+            const vNf = parseFloat(box.nf_amount) || 0;
+            grp.total_valor += (vFrete + vNf);
+        });
+
+        if (fullList) {
+            const grupos = Array.from(gruposPorEncomenda.values());
+            if (grupos.length === 0) {
+                fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Nenhum recibo completo para este filtro.</div>';
+            } else {
+                fullList.innerHTML = grupos.slice(0, 30).map(g => `
+                    <div style="background:#fff; border:1px solid #cbd5e1; border-radius:10px; padding:12px; display:flex; flex-direction:column; justify-content:space-between; gap:8px; box-shadow:0 2px 6px rgba(15,23,42,0.05);">
+                        <div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                                <strong style="color:#0b4da2; font-size:13.5px;">${g.client_name}</strong>
+                                <span style="background:#e0f2fe; color:#0369a1; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px;">${g.boxes.length} box(es)</span>
+                            </div>
+                            <div style="font-size:11.5px; color:#475569; margin-top:4px;">
+                                <strong>Encomenda:</strong> ${g.order_code} • <strong>Lote:</strong> ${g.lote}
+                            </div>
+                            <div style="font-size:11px; color:#64748b; margin-top:2px;">
+                                <strong>Boxes:</strong> ${g.boxes.map(c => '#' + c).join(', ')}
+                            </div>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px dashed #e2e8f0;">
+                            <strong style="color:#059669; font-size:13px;">${g.total_valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong>
+                            <button onclick="printFullReceipt(${g.order_id})" class="btn" style="background:#0b4da2; color:#f5c518; border:1px solid #0b4da2; padding:6px 11px; font-size:11px; font-weight:800; border-radius:6px; cursor:pointer;">
+                                <i class="fas fa-file-invoice"></i> RECIBO COMPLETO
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
 
         let htmlBuffer = '';
         let renderizados = 0;
@@ -4128,12 +4181,10 @@ if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto
             const box = boxes[i];
             const loteDaCaixa = box.lote || 'Sem Lote';
 
-            // MÁGICA DO FREIO: Se um lote estiver selecionado e a caixa não for dele, pula!
             if (loteSelecionado !== '' && loteDaCaixa !== loteSelecionado) continue;
 
             totalValidos++;
-            
-            if (renderizados >= receiptsLimit) continue; // Limite para não travar
+            if (renderizados >= receiptsLimit) continue;
 
             const peso = parseFloat(box.order_weight || 0);
             const freteEstimado = peso * globalPricePerKg;
@@ -4143,11 +4194,15 @@ if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto
 
             const valorReais = valorTotalCalculado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             const produtos = box.products || '---';
-            
+
             let clientCol = '';
             if (currentUser && currentUser.role !== 'client') {
                 clientCol = `<td>${box.client_name || 'Desconhecido'}</td>`;
             }
+
+            const btnCompletoRow = (currentUser && currentUser.role !== 'client' && box.order_id)
+                ? `<button onclick="printFullReceipt(${box.order_id})" class="btn" style="background:#0b4da2; color:#fff; border:none; padding:5px 9px; font-size:11px; font-weight:bold; margin-left:4px;" title="Recibo Completo da Encomenda"><i class="fas fa-layer-group"></i> COMPLETO</button>`
+                : '';
 
             htmlBuffer += `
                 <tr>
@@ -4156,10 +4211,11 @@ if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto
                     <td><small>${produtos.substring(0, 30)}...</small></td>
                     <td>${peso.toFixed(2)} kg</td>
                     <td style="font-weight:bold; color:#0b4da2;">${valorReais}</td>
-                    <td>
+                    <td style="white-space:nowrap;">
                         <button onclick="printReceipt(${box.id})" class="btn" style="background:#000; color:#d4af37; border:1px solid #d4af37; padding:5px 10px; font-size:11px; font-weight:bold;">
                             <i class="fas fa-print"></i> RECIBO
                         </button>
+                        ${btnCompletoRow}
                     </td>
                 </tr>
             `;
@@ -4182,9 +4238,9 @@ if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto
         } else {
             list.innerHTML = htmlBuffer;
         }
-        
+
         const thClient = document.getElementById('rec-col-client');
-        if(thClient && currentUser && currentUser.role === 'client') thClient.style.display = 'none';
+        if (thClient && currentUser && currentUser.role === 'client') thClient.style.display = 'none';
 
     } catch (err) {
         console.error("Erro ao carregar recibos:", err);
@@ -4197,9 +4253,168 @@ function loadMoreReceipts() {
     loadReceipts();
 }
 
-// ============================================================
-// 5. GERAR RECIBO A4 (A SOLUÇÃO DEFINITIVA SEM TRAVAMENTOS)
-// ============================================================
+async function printFullReceipt(orderId) {
+    let janelaRecibo = null;
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    if (!isMobile) {
+        janelaRecibo = window.open('', '_blank');
+        if (janelaRecibo) {
+            janelaRecibo.document.write('<h2 style="font-family:sans-serif; text-align:center; margin-top:50px; color:#0b4da2;">Gerando Recibo Completo... Aguarde ⏳</h2>');
+        }
+    }
+
+    try {
+        const res = await fetch(`/api/full-receipt/${orderId}`);
+        const data = await res.json();
+        if (!data.success || !data.order) {
+            if (janelaRecibo) janelaRecibo.close();
+            return alert('Erro ao carregar Recibo Completo: ' + (data.msg || 'Encomenda não encontrada.'));
+        }
+
+        const ord = data.order;
+        const boxes = Array.isArray(data.boxes) ? data.boxes : [];
+        const dataHoje = new Date().toLocaleDateString('pt-BR');
+        const isPortugal = /portugal|queluz|europa/i.test(String(ord.destination || ord.destino || ''));
+
+        let somaTotal = 0;
+        const linhasBoxes = boxes.length > 0 ? boxes.map(b => {
+            const vBox = (parseFloat(b.freight_amount) || parseFloat(b.amount) || 0) + (parseFloat(b.nf_amount) || 0);
+            somaTotal += vBox;
+            return `
+                <tr>
+                    <td><strong>#${b.box_code || '-'}</strong></td>
+                    <td>${b.products || ord.description || 'Mercadoria Diversa'}</td>
+                    <td>${b.lote || ord.lote || 'Sem Lote'}</td>
+                    <td style="text-align:right;">${vBox.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+                </tr>
+            `;
+        }).join('') : `
+            <tr>
+                <td><strong>#01</strong></td>
+                <td>${ord.description || 'Encomenda Internacional'}</td>
+                <td>${ord.lote || 'Sem Lote'}</td>
+                <td style="text-align:right;">${(parseFloat(ord.price) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</td>
+            </tr>
+        `;
+
+        if (somaTotal <= 0) somaTotal = parseFloat(ord.price) || 0;
+        const totalReais = somaTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+        const retiradaHtml = isPortugal ? `
+            <h3>RETIRADA EM PORTUGAL</h3>
+            <div class="data-row"><span>Local:</span> <span>R. 31 de Janeiro 1A, 2745-226 Queluz</span></div>
+            <div class="data-row"><span>Cidade:</span> <span>Queluz — Portugal</span></div>
+            <div class="data-row"><span>Contato:</span> <span>+351 928 496 385</span></div>
+        ` : `
+            <h3>RETIRADA EM GUINÉ-BISSAU</h3>
+            <div class="data-row"><span>Local:</span> <span>Agência Central Mané Cargo</span></div>
+            <div class="data-row"><span>Cidade:</span> <span>Bissau — Guiné-Bissau</span></div>
+            <div class="data-row"><span>Contato:</span> <span>+245 / +351 928 496 385</span></div>
+        `;
+
+        const htmlCompleto = `<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<title>Recibo Completo - ${ord.code || ord.id}</title>
+<style>
+  body { font-family: Arial, sans-serif; color: #1e3a5f; margin: 0; padding: 18px; background: #fff; }
+  .doc { border: 1px solid #cfe0f5; border-radius: 10px; padding: 24px; max-width: 820px; margin: 0 auto; }
+  .top { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #f0f6ff; padding-bottom: 16px; margin-bottom: 18px; }
+  .banner { background: linear-gradient(135deg, #0b4da2, #08346e); color: #fff; padding: 14px 18px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .banner h2 { margin: 0; color: #f5c518; font-size: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .box { background: #f0f6ff; border-top: 4px solid #0b4da2; border-radius: 8px; padding: 12px; font-size: 11px; }
+  .box h3 { margin: 0 0 8px; color: #0b4da2; font-size: 12px; }
+  .data-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #cfe0f5; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+  th { background: #0b4da2; color: #f5c518; padding: 10px; font-size: 11px; text-align: left; }
+  td { padding: 10px; border-bottom: 1px solid #e2e8f0; font-size: 12px; }
+  .total-bar { text-align: right; }
+  .pill { display: inline-block; background: #d32f2f; color: #fff; padding: 12px 24px; border-radius: 999px; font-size: 18px; font-weight: 900; }
+  @media print { body { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } }
+</style>
+</head>
+<body>
+<div class="doc">
+  <div class="top">
+    <div style="display:flex; align-items:center; gap:14px;">
+      <img src="${window.location.origin}/logo.png" style="width:72px; height:72px; object-fit:contain;">
+      <div>
+        <h1 style="margin:0; color:#0b4da2; font-size:24px;">MANÉ CARGO</h1>
+        <p style="margin:2px 0 0; color:#d4af37; font-size:11px; font-weight:bold;">AGÊNCIA DE LOGÍSTICA INTERNACIONAL</p>
+      </div>
+    </div>
+    <div style="text-align:right; font-size:10.5px; color:#64748b; line-height:1.5;">
+      <strong>CNPJ: 21.633.368/0001-67</strong><br>
+      BR: Av. Mister Hull, 5764 - Fortaleza/CE<br>
+      PT: R. 31 de Janeiro 1A, 2745-226 Queluz<br>
+      Tel: +351 928 496 385 | +55 19 2849-6385
+    </div>
+  </div>
+  <div class="banner">
+    <h2>RECIBO COMPLETO DE ENCOMENDA</h2>
+    <div style="font-size:12px;">
+      <strong>Ref:</strong> ${ord.code || '-'} &nbsp;|&nbsp;
+      <strong>Boxes:</strong> ${boxes.length || 1} &nbsp;|&nbsp;
+      <strong>Emissão:</strong> ${dataHoje}
+    </div>
+  </div>
+  <div class="grid">
+    <div class="box">
+      <h3>DADOS DO CLIENTE</h3>
+      <div class="data-row"><span>Nome:</span> <strong>${ord.client_name || '-'}</strong></div>
+      <div class="data-row"><span>Telefone:</span> <span>${ord.phone || '-'}</span></div>
+      <div class="data-row"><span>Documento:</span> <span>${ord.document || '-'}</span></div>
+    </div>
+    <div class="box">
+      <h3>RESUMO CONSOLIDADO</h3>
+      <div class="data-row"><span>Peso Total:</span> <strong>${ord.weight || '0'} kg</strong></div>
+      <div class="data-row"><span>Total Volumes:</span> <strong>${ord.volumes || boxes.length || 1}</strong></div>
+      <div class="data-row"><span>Status:</span> <strong>${ord.status || 'Processando'}</strong></div>
+    </div>
+    <div class="box">
+      ${retiradaHtml}
+    </div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>BOX</th>
+        <th>CONTEÚDO / MERCADORIA</th>
+        <th>LOTE / ENVIO</th>
+        <th style="text-align:right;">VALOR</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${linhasBoxes}
+    </tbody>
+  </table>
+  <div class="total-bar">
+    <div class="pill">TOTAL GERAL: ${totalReais}</div>
+  </div>
+</div>
+<script>window.onload = function(){ setTimeout(function(){ window.print(); }, 400); };</script>
+</body>
+</html>`;
+
+        if (janelaRecibo) {
+            janelaRecibo.document.open();
+            janelaRecibo.document.write(htmlCompleto);
+            janelaRecibo.document.close();
+        } else {
+            const win = window.open('', '_blank');
+            if (win) {
+                win.document.write(htmlCompleto);
+                win.document.close();
+            }
+        }
+    } catch (e) {
+        if (janelaRecibo) janelaRecibo.close();
+        alert('Erro ao gerar Recibo Completo.');
+    }
+}
+
 async function printReceipt(boxId) {
     let janelaRecibo = null;
     
@@ -5527,24 +5742,38 @@ function getTimelineHTML(status) {
     html += `</div></div>`;
     return html;
 }
-async function getZapQR() {
-    const btn = event.target;
-    btn.innerText = "Gerando QR...";
-    const response = await fetch('/api/admin/zap-qr');
-    const data = await response.json();
-    
-    if (data.qr) {
-        document.getElementById('qr-container').style.display = 'block';
-        document.getElementById('zap-qr-img').src = data.qr;
-        btn.innerText = "Aguardando Leitura...";
-    } else {
-        alert(data.msg || "Zap já está ativo!");
-        btn.innerText = "WhatsApp Ativo ✅";
+async function getZapQR(isAutoPoll) {
+    const btn = document.querySelector('button[onclick="getZapQR()"]');
+    const qrBox = document.getElementById('qr-container');
+    const qrImg = document.getElementById('zap-qr-img');
+    if (btn && !isAutoPoll) btn.innerText = "Gerando QR...";
+
+    try {
+        const response = await fetch('/api/admin/zap-qr');
+        const data = await response.json();
+
+        if (data.qr) {
+            if (qrBox) qrBox.style.display = 'block';
+            if (qrImg) qrImg.src = data.qr;
+            if (btn) btn.innerText = "Aguardando Leitura...";
+            clearTimeout(window._zapQrPollTimer);
+            window._zapQrPollTimer = setTimeout(() => getZapQR(true), 4000);
+        } else if (data.status === 'conectado') {
+            clearTimeout(window._zapQrPollTimer);
+            if (qrBox) qrBox.style.display = 'none';
+            if (btn) btn.innerText = "WhatsApp Ativo ✅";
+            if (!isAutoPoll) alert(data.msg || "WhatsApp conectado e ativo!");
+        } else {
+            if (btn) btn.innerText = "🔗 Conectar WhatsApp";
+            if (!isAutoPoll) {
+                alert(data.msg || data.message || "Iniciando motor do WhatsApp. Aguarde 3 segundos e clique novamente.");
+            }
+        }
+    } catch (err) {
+        if (btn) btn.innerText = "🔗 Conectar WhatsApp";
+        if (!isAutoPoll) alert("Erro ao consultar QR Code do WhatsApp.");
     }
 }
-// ==========================================
-// EXPORTAÇÃO PARA EXCEL (ADMIN E FUNCIONÁRIOS)
-// ==========================================
 async function exportOrdersToExcel() {
     // Verifica permissão (Bloqueia apenas clientes, liberando Admin e Funcionários)
     if (currentUser.role === 'client') return alert('Acesso negado. Apenas administradores e funcionários.');

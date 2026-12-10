@@ -61,7 +61,7 @@ app.use(xss());
 app.use(cors({
     // CORRETO:
 origin: process.env.NODE_ENV === 'production'
-    ? (process.env.BASE_URL ? [process.env.BASE_URL, 'https://manecargo.onrender.com'] : true)
+    ? (process.env.BASE_URL ? [process.env.BASE_URL, (process.env.BASE_URL || 'https://manecargo.com')] : true)
     : '*',
     credentials: true
 }));
@@ -184,7 +184,7 @@ webpush.setVapidDetails(
 // 🤖 PONTE DE COMUNICAÇÃO COM O NOVO MOTOR DO ZAP ISOLADO
 // (Mantenha estas duas linhas no TOPO do arquivo, logo após os requires)
 // ==============================================================
-const ZAP_API_URL = (process.env.ZAP_API_URL || process.env.ZAP_MICROSERVICE_URL || 'https://manecargo.onrender.com').trim().replace(/\/$/, '');
+const ZAP_API_URL = (process.env.ZAP_API_URL || process.env.ZAP_MICROSERVICE_URL || (process.env.BASE_URL || 'https://manecargo.com')).trim().replace(/\/$/, '');
 const ZAP_SECRET = process.env.ZAP_SECRET || '5800991m@Mm12345';
 
 // ==============================================================
@@ -201,6 +201,12 @@ async function enviarReciboPDF(invoiceId) {
         LEFT JOIN orders o ON b.order_id = o.id
         WHERE i.id = ?
     `;
+
+    db.all("SELECT key, value FROM company_settings", [], (errCfg, cfgRows) => {
+        const cfg = {};
+        if (!errCfg && Array.isArray(cfgRows)) {
+            cfgRows.forEach(r => { cfg[r.key] = r.value; });
+        }
 
     db.get(sql, [invoiceId], async (err, fatura) => {
         if (err || !fatura) return console.error("❌ Erro ao buscar dados para o recibo:", err);
@@ -398,7 +404,42 @@ async function enviarReciboPDF(invoiceId) {
         doc.rect(-190, -85, 380, 155).stroke();
         doc.restore();
 
+        doc.on('end', async () => {
+            try {
+                if (fatura.email && process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+                    const pdfBuffer = Buffer.concat(buffers);
+                    const fileNamePdf = `Recibo_ManeCargo_${fatura.box_code || fatura.id}.pdf`;
+                    const portalUrl = process.env.BASE_URL || 'https://manecargo.com';
+                    await transporter.sendMail({
+                        from: `"Mané Cargo Logística" <${process.env.EMAIL_USER}>`,
+                        to: fatura.email,
+                        subject: `✅ Pagamento Confirmado — Recibo Oficial #${fatura.box_code || fatura.id}`,
+                        html: `
+                        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+                            <div style="background: #0b4da2; padding: 20px; text-align: center;">
+                                <h1 style="color: #f5c518; margin: 0; font-size: 22px;">MANÉ CARGO</h1>
+                                <p style="color: #fff; font-size: 11px; margin: 4px 0 0;">LOGÍSTICA INTERNACIONAL</p>
+                            </div>
+                            <div style="padding: 25px; background: #fff; color: #1e293b;">
+                                <h2 style="color: #0b4da2; margin-top: 0;">Pagamento Confirmado!</h2>
+                                <p style="font-size: 15px; line-height: 1.6;">Olá <strong>${fatura.client_name}</strong>,</p>
+                                <p style="font-size: 15px; line-height: 1.6;">Confirmamos o pagamento da sua fatura referente ao Box <strong>#${fatura.box_code || fatura.id}</strong>. O seu recibo oficial está anexado neste e-mail em PDF.</p>
+                                <div style="margin-top: 20px;">
+                                    <a href="${portalUrl}" style="background: #059669; color: #fff; padding: 12px 22px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Acessar Painel Mané Cargo</a>
+                                </div>
+                            </div>
+                        </div>`,
+                        attachments: [{ filename: fileNamePdf, content: pdfBuffer, contentType: 'application/pdf' }]
+                    });
+                    console.log(`📧 Recibo PDF enviado por Gmail para ${fatura.email}`);
+                }
+            } catch (mailPdfErr) {
+                console.error('❌ Erro ao enviar recibo PDF por Gmail:', mailPdfErr.message);
+            }
+        });
+
         doc.end();
+    });
     });
 }
 
@@ -500,6 +541,16 @@ const transporter = nodemailer.createTransport({
     }
 });
 
+if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+    transporter.verify((errSmtp) => {
+        if (errSmtp) {
+            console.error('❌ [GMAIL SMTP] Falha na autenticação do Gmail:', errSmtp.message);
+        } else {
+            console.log(`📧 [GMAIL SMTP] Conectado e pronto para enviar e-mails (${process.env.EMAIL_USER})`);
+        }
+    });
+}
+
 async function sendEmailHtml(to, subject, title, message) {
     if (!to || to.includes('undefined')) return;
 
@@ -514,7 +565,7 @@ async function sendEmailHtml(to, subject, title, message) {
             <h2 style="color: #0b4da2; border-bottom: 2px solid #d4af37; padding-bottom: 10px;">${title}</h2>
             <p style="font-size: 16px; line-height: 1.6;">${message}</p>
             <br>
-            <a href="${process.env.BASE_URL || 'http://seusite.com'}" style="background-color: #28a745; color: #fff; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold;">Acessar Minha Conta</a>
+            <a href="${process.env.BASE_URL || 'https://manecargo.com'}" style="background-color: #28a745; color: #fff; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold;">Acessar Minha Conta</a>
         </div>
         <div style="background-color: #f4f4f4; padding: 15px; text-align: center; font-size: 12px; color: #777;">
             <p>Mané Cargo Ltda</p>
@@ -1495,7 +1546,7 @@ async function processarFilaDoZap() {
     if (isProcessingZapQueue) return;
     isProcessingZapQueue = true;
 
-    const targetUrl = process.env.ZAP_API_URL || process.env.ZAP_MICROSERVICE_URL || 'https://manecargo.onrender.com';
+    const targetUrl = process.env.ZAP_API_URL || process.env.ZAP_MICROSERVICE_URL || (process.env.BASE_URL || 'https://manecargo.com');
     const targetSecret = process.env.ZAP_SECRET || '5800991m@Mm12345';
 
     db.all("SELECT * FROM zap_queue ORDER BY id ASC LIMIT 10", async (err, rows) => {
@@ -1667,6 +1718,31 @@ async function ligarMotorDoZap(res = null) {
 // ==============================================================
 // 📱 ROTA PARA GERAR QR CODE
 // ==============================================================
+
+// ==============================================================
+// 🔄 AUTO-START DO MICROSERVIÇO LOCAL DO WHATSAPP (PORTA 3001)
+// ==============================================================
+(function ensureLocalZapService() {
+    if (!/^http:\/\/(127\.0\.0\.1|localhost):3001/.test(ZAP_API_URL)) return;
+    const { spawn } = require('child_process');
+    const zapScript = path.join(__dirname, 'motor-zap', 'server.js');
+    if (!fs.existsSync(zapScript)) return;
+
+    fetch(`${ZAP_API_URL}/api/status`, { headers: { 'Authorization': `Bearer ${ZAP_SECRET}` } })
+        .catch(() => {
+            console.log('🔌 [MOTOR ZAP] Iniciando serviço persistente do WhatsApp na porta 3001...');
+            const child = spawn(process.execPath, [zapScript], {
+                cwd: __dirname,
+                stdio: 'inherit',
+                windowsHide: true
+            });
+            child.on('exit', (code) => {
+                console.warn(`⚠️ [MOTOR ZAP] Processo encerrado (código ${code}). Reiniciando em 3s...`);
+                setTimeout(ensureLocalZapService, 3000);
+            });
+        });
+})();
+
 app.get('/api/admin/zap-qr', async (req, res) => {
     try {
         const response = await fetch(`${ZAP_API_URL}/api/status`, {
@@ -1848,7 +1924,7 @@ app.post('/api/schedule/create-availability', async (req, res) => {
 
                     if (!cleanPhone || cleanPhone.length < 8) continue;
 
-                    const zapMsg = `Olá, *${cliente.name}*! 📅\n\nA Mané Cargo acabou de abrir vagas na agenda para o *${lote}* ${periodoMsg}.\n\nComo o seu pagamento já foi confirmado, acesse o seu painel agora mesmo para garantir o seu horário de atendimento!\n\n🔗 https://manecargo.onrender.com`;
+                    const zapMsg = `Olá, *${cliente.name}*! 📅\n\nA Mané Cargo acabou de abrir vagas na agenda para o *${lote}* ${periodoMsg}.\n\nComo o seu pagamento já foi confirmado, acesse o seu painel agora mesmo para garantir o seu horário de atendimento!\n\n🔗 ${process.env.BASE_URL || 'https://manecargo.com'}`;
 
                     // 🚀 ENVIADO PARA A FILA: Garante o envio sequencial sem travar o servidor
                     db.run("INSERT INTO zap_queue (numero, tipo, conteudo) VALUES (?, 'text', ?)", [cleanPhone, zapMsg]);
@@ -2284,8 +2360,19 @@ const { client_id, code, description, weight, status, lote } = req.body;
                         return res.json({ success: false, msg: err.message });
                     }
 
-                    // 🔔 COLE A NOTIFICAÇÃO AQUI:
+                    // 🔔 NOTIFICAÇÃO NA TELA + GMAIL DO CLIENTE
                     enviarNotificacaoNaTela(client_id, "📦 Nova Encomenda Registrada!", "Sua encomenda foi registrada no sistema. Clique para conferir os detalhes.", "/dashboard-client.html");
+
+                    db.get("SELECT name, email, phone FROM users WHERE id = ?", [client_id], (errCli, cli) => {
+                        if (!errCli && cli && cli.email) {
+                            sendEmailHtml(
+                                cli.email,
+                                `📦 Nova Encomenda Registrada — Código ${cleanCode}`,
+                                "Nova Encomenda Cadastrada",
+                                `Olá <strong>${cli.name}</strong>,<br><br>Sua encomenda foi registrada com sucesso na <strong>Mané Cargo</strong>:<br>• <strong>Código:</strong> ${cleanCode}<br>• <strong>Descrição:</strong> ${description || 'Encomenda Internacional'}<br>• <strong>Peso:</strong> ${weight} kg<br>• <strong>Envio/Lote:</strong> ${loteFinal}<br>• <strong>Status Atual:</strong> ${status}`
+                            );
+                        }
+                    });
 
                     res.json({ success: true, id: this.lastID });
                 });
@@ -2367,7 +2454,7 @@ app.post('/api/orders/update', (req, res) => {
         // 3. MOTO DO WHATSAPP & PAINEL DO CLIENTE (Idêntico ao envio em massa)
         // ==========================================================
         const sqlSelect = `
-            SELECT o.code, o.description, u.id as client_id, u.name, u.phone
+            SELECT o.code, o.description, u.id as client_id, u.name, u.phone, u.email
             FROM orders o
             JOIN users u ON o.client_id = u.id
             WHERE o.id = ?
@@ -2384,9 +2471,19 @@ app.post('/api/orders/update', (req, res) => {
             db.run("INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 0)",
                   [row.client_id, tituloAviso, msgAviso], function(err) {});
 
-            // --- B) DISPARO DE WHATSAPP VIA FILA (PADRÃO FATURA) ---
+            // --- B) DISPARO DE GMAIL PARA O CLIENTE ---
+            if (row.email) {
+                sendEmailHtml(
+                    row.email,
+                    `📦 Atualização da Encomenda ${row.code}: ${status}`,
+                    "Atualização de Status",
+                    `Olá <strong>${row.name}</strong>,<br><br>Sua encomenda (<strong>${desc}</strong> — Código <strong>${row.code}</strong>) teve o status atualizado para:<br><br><span style="display:inline-block; background:#0b4da2; color:#fff; padding:6px 14px; border-radius:6px; font-weight:bold;">${status}</span>`
+                );
+            }
+
+            // --- C) DISPARO DE WHATSAPP VIA FILA (PADRÃO FATURA) ---
             if (row.phone) {
-                const zapMsg = `Olá, *${row.name}*! 👋\n\nUma atualização importante na Mané Cargo para o seu envio (*${desc}* / Código: *${row.code}*).\n\n📦 *Novo Status:* ${status}\n\nAcesse o seu painel agora para acompanhar todas as atualizações:\n\n🔗 https://manecargo.onrender.com`;
+                const zapMsg = `Olá, *${row.name}*! 👋\n\nUma atualização importante na Mané Cargo para o seu envio (*${desc}* / Código: *${row.code}*).\n\n📦 *Novo Status:* ${status}\n\nAcesse o seu painel agora para acompanhar todas as atualizações:\n\n🔗 ${process.env.BASE_URL || 'https://manecargo.com'}`;
                 enfileirarZapTexto(row.phone, zapMsg);
             } else {
                 console.log(`⚠️ [ZAP INDIVIDUAL] Cliente ${row.name} não notificado: Sem telefone cadastrado.`);
@@ -2755,7 +2852,7 @@ app.post('/api/invoices/create', async (req, res) => {
                                          Uma nova fatura foi gerada para o seu envio: <strong>${description}</strong>.<br>
                                          Valor a pagar: <strong>R$ ${amount}</strong><br><br>
                                          Acesse o seu painel de cliente na Mané Cargo para ver as opções de pagamento (PIX ou EcoBank) e anexar o seu comprovante.<br><br>
-                                         <a href="https://manecargo.onrender.com" style="background:#0b4da2; color:#fff; padding:12px 25px; text-decoration:none; font-weight:bold; font-size:16px; border-radius:5px;">ACESSAR PAINEL</a>`;
+                                         <a href="${process.env.BASE_URL || 'https://manecargo.com'}" style="background:#0b4da2; color:#fff; padding:12px 25px; text-decoration:none; font-weight:bold; font-size:16px; border-radius:5px;">ACESSAR PAINEL</a>`;
 
                             sendEmailHtml(email, subject, title, msg);
                         }
@@ -2764,7 +2861,7 @@ app.post('/api/invoices/create', async (req, res) => {
                         if (phone) {
                             try {
                                 let cleanPhone = phone.replace(/\D/g, '');
-                                const zapMsg = `Olá, *${name}*! 👋\n\nUma nova fatura foi gerada na Mané Cargo para o seu envio (*${description}*).\n\n💰 *Valor Total:* R$ ${amount}\n\nAcesse o seu painel agora para efetuar o pagamento via PIX ou EcoBank e anexar o seu comprovante:\n\n🔗 https://manecargo.onrender.com`;
+                                const zapMsg = `Olá, *${name}*! 👋\n\nUma nova fatura foi gerada na Mané Cargo para o seu envio (*${description}*).\n\n💰 *Valor Total:* R$ ${amount}\n\nAcesse o seu painel agora para efetuar o pagamento via PIX ou EcoBank e anexar o seu comprovante:\n\n🔗 ${process.env.BASE_URL || 'https://manecargo.com'}`;
 
                                 fetch(`${ZAP_API_URL}/api/enviar`, {
                                     method: 'POST',
@@ -4479,13 +4576,13 @@ app.post('/api/cici/chat', async (req, res) => {
                                      Uma nova fatura foi gerada para o seu envio: <strong>${description}</strong>.<br>
                                      Valor a pagar: <strong>R$ ${finalTotal.toFixed(2)}</strong><br><br>
                                      Acesse o seu painel de cliente na Mané Cargo para ver as opções de pagamento (PIX ou EcoBank) e anexar o seu comprovante.<br><br>
-                                     <a href="https://manecargo.onrender.com" style="background:#0b4da2; color:#fff; padding:12px 25px; text-decoration:none; font-weight:bold; font-size:16px; border-radius:5px;">ACESSAR PAINEL</a>`;
+                                     <a href="${process.env.BASE_URL || 'https://manecargo.com'}" style="background:#0b4da2; color:#fff; padding:12px 25px; text-decoration:none; font-weight:bold; font-size:16px; border-radius:5px;">ACESSAR PAINEL</a>`;
                         sendEmailHtml(box.email, subject, "Pagamento Pendente", msgEmail);
                     }
 
                     // 7. Envia WhatsApp via Fila
                     if (box.phone) {
-                        const zapMsg = `Olá, *${box.name}*! 👋\n\nUma nova fatura foi gerada na Mané Cargo para o seu envio (*${description}*).\n\n💰 *Valor Total:* R$ ${finalTotal.toFixed(2)}\n\nAcesse o seu painel agora para efetuar o pagamento via PIX ou EcoBank e anexar o seu comprovante:\n\n🔗 https://manecargo.onrender.com`;
+                        const zapMsg = `Olá, *${box.name}*! 👋\n\nUma nova fatura foi gerada na Mané Cargo para o seu envio (*${description}*).\n\n💰 *Valor Total:* R$ ${finalTotal.toFixed(2)}\n\nAcesse o seu painel agora para efetuar o pagamento via PIX ou EcoBank e anexar o seu comprovante:\n\n🔗 ${process.env.BASE_URL || 'https://manecargo.com'}`;
                         enfileirarZapTexto(box.phone, zapMsg);
                     }
                 }
@@ -5054,7 +5151,7 @@ cron.schedule('25 14 * * *', async () => {
                 const cleanPhone = normalizarTelefoneZap(fatura.phone);
                 if (!cleanPhone) continue;
 
-                const lembreteMsg = `Olá, *${fatura.name}*! Boa tarde! ☀️\n\nAqui é a Ayla da Mané Cargo!\nEstou passando para lembrar que sua fatura (*${fatura.description}*) no valor de *R$ ${fatura.amount.toFixed(2)}* está pendente no nosso sistema.\n\nAcesse o seu painel rapidinho para pagar e liberar sua encomenda:\n🔗 https://manecargo.onrender.com — qualquer dúvida, é só me chamar aqui! 📦✈️`;
+                const lembreteMsg = `Olá, *${fatura.name}*! Boa tarde! ☀️\n\nAqui é a Ayla da Mané Cargo!\nEstou passando para lembrar que sua fatura (*${fatura.description}*) no valor de *R$ ${fatura.amount.toFixed(2)}* está pendente no nosso sistema.\n\nAcesse o seu painel rapidinho para pagar e liberar sua encomenda:\n🔗 ${process.env.BASE_URL || 'https://manecargo.com'} — qualquer dúvida, é só me chamar aqui! 📦✈️`;
 
                 console.log(`💎 Ayla enfileirando cobrança para: ${fatura.name} (${cleanPhone})`);
                 enfileirarZapTexto(cleanPhone, lembreteMsg);
