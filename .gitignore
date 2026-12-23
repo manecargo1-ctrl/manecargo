@@ -17,7 +17,9 @@ public/uploads/*
 _backup_original/
 etiqueta.pdf
 m.pdf
-motor-zap/
-
+motor-zap/*
+!motor-zap/server.js
 motor-zap/auth_info/
-
+motor-zap/chrome/
+motor-zap/chrome-headless-shell/
+uploads/

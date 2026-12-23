@@ -186,7 +186,7 @@ webpush.setVapidDetails(
 // (Mantenha estas duas linhas no TOPO do arquivo, logo após os requires)
 // ==============================================================
 const ZAP_API_URL = (process.env.ZAP_API_URL || process.env.ZAP_MICROSERVICE_URL || (process.env.BASE_URL || 'https://manecargo.com')).trim().replace(/\/$/, '');
-const ZAP_SECRET = process.env.ZAP_SECRET || '5800991m@Mm12345';
+const ZAP_SECRET = (process.env.ZAP_SECRET || '').trim();
 
 // ==============================================================
 // FUNÇÃO DE ENVIO DE RECIBO VIP (COMPATÍVEL COM BAILEYS / API)
@@ -675,7 +675,7 @@ app.use(session({
         db: 'sessions.db',
         dir: discoPermanente
     }),
-    secret: process.env.SESSION_SECRET || 'manecargo_ultra_secret_key_2026',
+    secret: ((process.env.SESSION_SECRET || '').trim() || (process.env.NODE_ENV === 'production' ? (() => { throw new Error('SESSION_SECRET obrigatorio em producao'); })() : require('crypto').randomBytes(32).toString('hex'))),
     resave: false,
     saveUninitialized: false,
     name: 'manecargo_sessid', // Nome genérico para esconder que é Express
@@ -1565,7 +1565,7 @@ async function processarFilaDoZap() {
     isProcessingZapQueue = true;
 
     const targetUrl = process.env.ZAP_API_URL || process.env.ZAP_MICROSERVICE_URL || (process.env.BASE_URL || 'https://manecargo.com');
-    const targetSecret = process.env.ZAP_SECRET || '5800991m@Mm12345';
+    const targetSecret = (process.env.ZAP_SECRET || '').trim();
 
     db.all("SELECT * FROM zap_queue ORDER BY id ASC LIMIT 10", async (err, rows) => {
         try {
@@ -3370,12 +3370,12 @@ const pagamentosRecentes = new Set();
 // ==============================================================
 app.post('/api/cici-macrodroid', express.json(), (req, res) => {
     // 🛡️ Senha secreta para ninguém na internet forjar um pagamento falso
-    const tokenSecreto = process.env.ZAP_SECRET || '5800991m@Mm12345';
+    const tokenSecreto = (process.env.ZAP_SECRET || '').trim();
 
     console.log("📥 Dados recebidos do aparelho:", req.body);
 
-    if (req.body.token !== tokenSecreto) {
-        console.log(`⚠️ Acesso negado. A Ayla recebeu a senha: '${req.body.token}'`);
+    if (!tokenSecreto || !req.body || req.body.token !== tokenSecreto) {
+        console.log('Acesso negado na rota /api/cici-macrodroid (token invalido ou ausente).');
         return res.status(403).json({ erro: 'Token inválido' });
     }
 

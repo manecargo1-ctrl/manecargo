@@ -16,7 +16,7 @@ const app = express();
 app.use(express.json({ limit: '35mb' }));
 
 const PORT = Number(process.env.ZAP_PORT || 3001);
-const ZAP_SECRET = process.env.ZAP_SECRET || '5800991m@Mm12345';
+const ZAP_SECRET = (process.env.ZAP_SECRET || '').trim();
 const AUTH_DIR = path.join(__dirname, 'auth_info');
 
 let sock = null;
@@ -28,7 +28,7 @@ let reconnectTimer = null;
 function authMiddleware(req, res, next) {
   const auth = req.headers.authorization || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
-  if (ZAP_SECRET && token !== ZAP_SECRET) {
+  if (!ZAP_SECRET || token !== ZAP_SECRET) {
     return res.status(401).json({ success: false, error: 'Token inválido' });
   }
   next();
