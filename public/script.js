@@ -10783,85 +10783,188 @@ async function loadClientInvoices(loteFiltro = '') {
             }
         }
 
-        // 2. BUSCA AS FATURAS NO SERVIDOR
-        const res = await fetch('/api/invoices/my_invoices'); 
-        let list = await res.json();
-
-        // ==========================================
-        // 🛡️ O ESCUDO ANTIMÍSSEIS VEM AQUI!
-        // ==========================================
-        if (!Array.isArray(list)) {
-            console.warn("⚠️ Servidor bloqueou o pedido (Erro 429). Protegendo o site...", list);
-            list = []; // Transforma a resposta errada em uma lista vazia para não quebrar a tela!
+        // 2. BUSCA AS FATURAS NO SERVIDOR (com tratamento real de 401/429, abas e anti-XSS)
+        const moedaEl = document.getElementById('moeda-fatura');
+        const moedaAtual = (moedaEl && moedaEl.value ? moedaEl.value : 'BRL').toUpperCase();
+        const res = await fetch('/api/invoices/my_invoices');
+        if (res.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Sessão expirada</strong>Faça login novamente para acessar suas faturas.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            return;
         }
-        // ==========================================
+        if (res.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e tente atualizar novamente.<br><button type="button" onclick="loadClientInvoices()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Não foi possível carregar suas faturas</strong>Erro ' + Number(res.status) + ' no servidor. Tente novamente em instantes.<br><button type="button" onclick="loadClientInvoices()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
 
-        // Filtro de Lote
-        if (loteFiltro && loteFiltro !== '') {
-            list = list.filter(inv => (inv.lote || 'Sem Lote') === loteFiltro);
-        }
+        const list = await res.json();
+        if (!Array.isArray(list)) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Resposta inesperada do servidor</strong>Não foi possível exibir suas faturas agora.<br><button type="button" onclick="loadClientInvoices()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
 
-        // Filtro de Histórico (Esconde pagas se não quiser ver todas)
-        if (!window.verHistoricoCompleto) {
-            list = list.filter(inv => {
-                const statusStr = String(inv.status || '').toLowerCase();
-                const isPago = (statusStr === 'pago' || statusStr === 'approved' || statusStr === 'paid');
-                return !isPago; 
-            });
-        }
+        if (typeof window.mcInvoiceTab === 'undefined') {
+            window.mcInvoiceTab = window.verHistoricoCompleto ? 'all' : 'pending';
+        } else if (window.verHistoricoCompleto) {
+            window.mcInvoiceTab = 'all';
+        }
 
-        tbody.innerHTML = '';
-        if(list.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 20px;">Nenhuma fatura pendente ${loteFiltro ? 'para este envio' : ''}.</td></tr>`;
-            return;
-        }
+        window._mcInvState = {
+            list,
+            taxaConversao: Number.isFinite(Number(taxaConversao)) && Number(taxaConversao) > 0 ? Number(taxaConversao) : 1,
+            simboloMoeda: simboloMoeda || 'R$',
+            moedaAtual,
+            loteFiltro: loteFiltro || ''
+        };
+        mcRenderClientInvoices(window._mcInvState);
 
-        list.forEach(inv => {
-            let statusHtml = '';
-            let actionHtml = '';
-
-            let rawDesc = inv.box_code ? `Box ${inv.box_code}` : `Fatura #${inv.id}`;
-            let safeDesc = rawDesc.replace(/'/g, "&#39;").replace(/"/g, "&quot;");
-
-            // 🧮 3. CALCULA O VALOR NA MOEDA ESCOLHIDA
-            const valorEmReais = parseFloat(inv.amount) || 0;
-            const valorConvertido = valorEmReais * taxaConversao;
-
-            if(inv.status === 'approved') {
-                statusHtml = '<span style="color:green; font-weight:bold;">✅ PAGO</span>';
-                actionHtml = '<span style="color:#ccc; font-size:12px;">Concluído</span>';
-            } else if(inv.status === 'in_review') {
-                statusHtml = '<span style="background-color:blue; color:white; padding:2px 5px; border-radius:4px; font-weight:bold;">👀 Em Análise</span>';
-                actionHtml = '<span style="color:#ccc; font-size:12px;">Aguardando o Admin</span>';
-            } else if(inv.status === 'pending') {
-                statusHtml = '<span style="color:orange; font-weight:bold;">⏳ Pendente</span>';
-                
-                actionHtml = `
-                <div style="display:flex; justify-content:center; gap:8px;">
-                    <button class="btn-pisca" onclick="openPaymentModal('${inv.id}', '${safeDesc}', '${valorEmReais}')" style="background:#00b1ea; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:12px; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
-                        💸 Pagar 
-                    </button>
-                </div>`;
-            } else {
-                statusHtml = '<span style="color:red;">Cancelado</span>';
-                actionHtml = '-';
-            }
-
-            tbody.innerHTML += `
-            <tr style="border-bottom: 1px solid #eee;">
-                <td style="padding:12px; font-weight:bold; color:#0b4da2;">#${inv.id}</td>
-                <td>${rawDesc}</td>
-                <td style="font-weight:bold; color:#0b4da2;">${simboloMoeda} ${valorConvertido.toFixed(2)}</td>
-                <td>${statusHtml}</td>
-                <td style="text-align:center;">${actionHtml}</td>
-            </tr>`;
-        });
-
-    } catch (err) {
-        console.error(err);
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:red;">Erro ao carregar faturas.</td></tr>';
-    }
+    } catch (err) {
+        console.error(err);
+        tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadClientInvoices()">Tentar novamente</button></div></td></tr>';
+    }
 }
+
+function mcEscHtml(v) {
+    return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function mcNormInvStatus(st) {
+    const s = String(st || '').toLowerCase().trim();
+    if (s === 'approved' || s === 'pago' || s === 'paid') return 'approved';
+    if (s === 'in_review' || s === 'em_analise' || s === 'analyzing' || s === 'analysis') return 'in_review';
+    if (s === 'pending' || s === 'pendente') return 'pending';
+    return 'other';
+}
+
+function mcRenderClientInvoices(state) {
+    const tbody = document.getElementById('client-invoices-list');
+    if (!tbody || !state) return;
+
+    const { list, taxaConversao, simboloMoeda, moedaAtual, loteFiltro } = state;
+    const fmtVal = (v) => {
+        const n = Number(v) || 0;
+        const dec = moedaAtual === 'XOF' ? 0 : 2;
+        return n.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    };
+    const fmtBrl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const baseList = (loteFiltro && loteFiltro !== '')
+        ? list.filter(inv => (inv.lote || 'Sem Lote') === loteFiltro)
+        : list;
+
+    const counts = { pending: 0, in_review: 0, approved: 0, all: baseList.length };
+    const sums = { pending: 0, in_review: 0, approved: 0 };
+    baseList.forEach(inv => {
+        const st = mcNormInvStatus(inv.status);
+        const brl = parseFloat(inv.amount) || 0;
+        if (st === 'pending' || st === 'in_review' || st === 'approved') {
+            counts[st]++;
+            sums[st] += brl;
+        }
+    });
+
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setTxt('mc-inv-count-pending', String(counts.pending));
+    setTxt('mc-inv-count-review', String(counts.in_review));
+    setTxt('mc-inv-count-approved', String(counts.approved));
+    setTxt('mc-inv-count-all', String(counts.all));
+    setTxt('mc-bill-kpi-pending', simboloMoeda + ' ' + fmtVal(sums.pending * taxaConversao));
+    setTxt('mc-bill-kpi-review', simboloMoeda + ' ' + fmtVal(sums.in_review * taxaConversao));
+    setTxt('mc-bill-kpi-paid', simboloMoeda + ' ' + fmtVal(sums.approved * taxaConversao));
+
+    const note = document.getElementById('mc-bill-currency-note');
+    const noteTxt = document.getElementById('mc-bill-currency-note-text');
+    if (note) {
+        if (moedaAtual !== 'BRL') {
+            note.classList.add('show');
+            if (noteTxt) noteTxt.textContent = 'Valores em ' + moedaAtual + ' apenas para referência. Pagamentos via Pix no Brasil são sempre cobrados em Reais (R$).';
+        } else {
+            note.classList.remove('show');
+        }
+    }
+
+    const activeTab = window.mcInvoiceTab || 'pending';
+    document.querySelectorAll('.mc-bill-tab').forEach(btn => {
+        const on = btn.getAttribute('data-inv-tab') === activeTab;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    const filtered = activeTab === 'all'
+        ? baseList
+        : baseList.filter(inv => mcNormInvStatus(inv.status) === activeTab);
+
+    if (filtered.length === 0) {
+        const emptyMsg = activeTab === 'pending' && counts.approved > 0
+            ? 'Nenhuma fatura pendente no momento. Você tem ' + counts.approved + ' fatura(s) paga(s) na aba Pagas.'
+            : (activeTab === 'in_review'
+                ? 'Nenhum comprovante em análise agora.'
+                : (activeTab === 'approved'
+                    ? 'Nenhuma fatura paga registrada ainda.'
+                    : 'Nenhuma fatura encontrada' + (loteFiltro ? ' para este envio.' : '.')));
+        const goPaidBtn = (activeTab === 'pending' && counts.approved > 0)
+            ? '<br><button type="button" onclick="setClientInvoiceTab(\'approved\')">Ver faturas pagas</button>'
+            : '';
+        tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state"><strong>Tudo tranquilo por aqui</strong>' + mcEscHtml(emptyMsg) + goPaidBtn + '</div></td></tr>';
+        return;
+    }
+
+    const rowsHtml = filtered.map(inv => {
+        const st = mcNormInvStatus(inv.status);
+        const rawId = String(inv.id == null ? '' : inv.id);
+        const rawDesc = inv.box_code ? ('Box ' + inv.box_code) : ('Fatura #' + rawId);
+        const escId = mcEscHtml(rawId);
+        const escDesc = mcEscHtml(rawDesc);
+        const loteHtml = inv.lote ? '<span class="mc-bill-lote">' + mcEscHtml(inv.lote) + '</span>' : '';
+        const valorEmReais = parseFloat(inv.amount) || 0;
+        const valorConvertido = valorEmReais * taxaConversao;
+        const brlSubHtml = moedaAtual !== 'BRL' ? '<span class="mc-bill-brl-sub">Pix: R$ ' + fmtBrl(valorEmReais) + '</span>' : '';
+
+        let statusHtml = '';
+        let actionHtml = '';
+        if (st === 'approved') {
+            statusHtml = '<span class="mc-bill-badge approved"><i class="fas fa-check-circle"></i> Pago</span>';
+            actionHtml = '<button type="button" class="mc-bill-btn-receipt" onclick="showSection(\'receipts-view\')"><i class="fas fa-file-invoice"></i> Ver recibo</button>';
+        } else if (st === 'in_review') {
+            statusHtml = '<span class="mc-bill-badge in_review"><i class="fas fa-clock"></i> Em análise</span>';
+            actionHtml = '<span style="color:#64748b; font-size:12px; font-weight:600;">Aguardando confirmação</span>';
+        } else if (st === 'pending') {
+            statusHtml = '<span class="mc-bill-badge pending"><i class="fas fa-hourglass-half"></i> Pendente</span>';
+            actionHtml = '<button type="button" class="mc-bill-btn-pay" data-inv-id="' + escId + '" data-inv-desc="' + escDesc + '" data-inv-amount="' + mcEscHtml(String(valorEmReais)) + '" onclick="openPaymentModal(this.dataset.invId, this.dataset.invDesc, this.dataset.invAmount)"><i class="fas fa-qrcode"></i> Pagar</button>';
+        } else {
+            statusHtml = '<span class="mc-bill-badge other">Cancelado</span>';
+            actionHtml = '<span style="color:#94a3b8;">—</span>';
+        }
+
+        return '<tr>'
+            + '<td data-label="Código"><span class="mc-bill-code">#' + escId + '</span></td>'
+            + '<td data-label="Referência"><div class="mc-bill-ref">' + escDesc + '</div>' + loteHtml + '</td>'
+            + '<td data-label="Valor"><div class="mc-bill-amt">' + mcEscHtml(simboloMoeda) + ' ' + fmtVal(valorConvertido) + '</div>' + brlSubHtml + '</td>'
+            + '<td data-label="Status">' + statusHtml + '</td>'
+            + '<td data-label="Ação">' + actionHtml + '</td>'
+            + '</tr>';
+    });
+
+    tbody.innerHTML = rowsHtml.join('');
+}
+
+window.setClientInvoiceTab = function(tab) {
+    window.mcInvoiceTab = tab || 'pending';
+    window.verHistoricoCompleto = (window.mcInvoiceTab === 'all');
+    if (window._mcInvState) {
+        mcRenderClientInvoices(window._mcInvState);
+    } else if (typeof loadClientInvoices === 'function') {
+        loadClientInvoices();
+    }
+};
 // =======================================================
 // 🛍️ MÁGICA DO CARRINHO PERSISTENTE (NUNCA DESAPARECE)
 // =======================================================

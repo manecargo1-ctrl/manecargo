@@ -3541,7 +3541,7 @@ const startEmailMonitor = async () => {
 
         // 3. LIGA O ROBÔ
         await clientImap.connect();
-        console.log('💎 Ayla: Conectada ao Gmail com sucesso. Vigiando notificações do C6 Bank, Mercado Pago e Europa (SEPA/Wise)...');
+        console.log('💎 Ayla: Conectada ao Gmail com sucesso. Vigiando notificações do Banco Cora, Mercado Pago e Europa (SEPA/Wise)...');
 
         let lock = await clientImap.getMailboxLock('INBOX');
         try {
@@ -3562,8 +3562,8 @@ const startEmailMonitor = async () => {
                 const corpoLower = corpoTxt.toLowerCase();
 
                 let bancoDetectado = null;
-                if (remLower.includes('c6bank') || remLower.includes('c6consig') || corpoLower.includes('banco c6') || corpoLower.includes('c6 bank')) {
-                    bancoDetectado = 'C6 Bank';
+                if (remLower.includes('cora.com.br') || corpoLower.includes('banco cora') || corpoLower.includes('cora scfi') || corpoLower.includes('agencia ibi brazil')) {
+                    bancoDetectado = 'Banco Cora';
                 } else if (remLower.includes('mercadopago') || corpoLower.includes('mercado pago')) {
                     bancoDetectado = 'Mercado Pago';
                 } else if (remLower.includes('wise.com') || remLower.includes('transferwise') || corpoLower.includes('sepa') || corpoLower.includes('be10 9671 7344 9504')) {
@@ -5068,12 +5068,20 @@ app.get('/api/gerar-pix/:banco/:id_fatura', (req, res) => {
     const { banco, id_fatura } = req.params;
 
     // 1. Busca a chave PIX configurada dinamicamente pelo Admin no painel Mané Cargo
-    db.all("SELECT key, value FROM company_settings WHERE key IN ('pix_key', 'pix_holder', 'pix_city')", [], (cfgErr, cfgRows) => {
+    db.all("SELECT key, value FROM company_settings WHERE key IN ('pix_key', 'pix_holder', 'pix_city', 'cora_pix_key', 'cora_pix_holder', 'cora_pix_city')", [], (cfgErr, cfgRows) => {
         const cfg = {};
         (cfgRows || []).forEach(r => { cfg[r.key] = r.value; });
-        const chavePix = (cfg.pix_key || process.env.PIX_KEY || "").trim();
-        const nomeTitular = (cfg.pix_holder || "MANE CARGO LOGISTICA").trim().toUpperCase().slice(0, 25);
-        const cidadeTitular = (cfg.pix_city || "SAO PAULO").trim().toUpperCase().slice(0, 15);
+        const bancoKey = String(banco || '').toLowerCase();
+        const isCora = (bancoKey === 'cora' || bancoKey === 'c6');
+        const chavePix = isCora
+            ? (cfg.cora_pix_key || process.env.CORA_PIX_KEY || "957f2f76-de64-4771-b996-04495b873574").trim()
+            : (cfg.pix_key || process.env.PIX_KEY || "").trim();
+        const nomeTitular = isCora
+            ? (cfg.cora_pix_holder || "AGENCIA IBI BRAZIL").trim().toUpperCase().slice(0, 25)
+            : (cfg.pix_holder || "MANE CARGO LOGISTICA").trim().toUpperCase().slice(0, 25);
+        const cidadeTitular = isCora
+            ? (cfg.cora_pix_city || cfg.pix_city || "SAO PAULO").trim().toUpperCase().slice(0, 15)
+            : (cfg.pix_city || "SAO PAULO").trim().toUpperCase().slice(0, 15);
 
         if (!chavePix) {
             return res.status(400).json({ erro: "Chave PIX ainda não configurada pela administração da Mané Cargo." });

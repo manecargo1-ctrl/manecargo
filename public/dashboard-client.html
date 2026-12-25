@@ -722,35 +722,117 @@
         </section>
 
         <section id="billing-view" class="hidden">
-            <div class="card">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 10px;">
-                    <h3>💲 Minhas Faturas</h3>
-                    <div style="display: flex; gap: 10px; align-items: center;">
-                        <select id="moeda-fatura" onchange="loadClientInvoices()" style="padding: 6px; border-radius: 6px; border: 1px solid #ccc; font-weight: bold; color: #0284C7; background: #f8f9fa;">
-                            <option value="BRL">🇧🇷 Real (R$)</option>
-                            <option value="XOF">🌍 Franco (CFA)</option>
-                            <option value="EUR">🇪🇺 Euro (€)</option>
-                            <option value="USD">🇺🇸 Dólar ($)</option>
-                        </select>
-                        <button onclick="loadClientInvoices()" class="btn-secondary" style="font-size:12px;">🔄 Atualizar</button>
-                    </div>
-                </div>
-                <div style="overflow-x:auto; margin-top:15px;">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Codigo</th>
-                                <th>Referência (Box)</th>
-                                <th>Valor</th>
-                                <th>Status</th>
-                                <th>Ação</th>
-                            </tr>
-                        </thead>
-                        <tbody id="client-invoices-list"></tbody>
-                    </table>
-                </div>
+    <style id="mc-billing-v2-style">
+        .mc-bill-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+        .mc-bill-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+        .mc-bill-title h3 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-bill-title p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-bill-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .mc-bill-select { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; font-weight:700; font-size:13px; color:#0b4da2; background:#f8fafc; cursor:pointer; }
+        .mc-bill-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-bill-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-bill-note { display:none; align-items:center; gap:10px; padding:11px 14px; border-radius:12px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; font-size:13px; font-weight:600; margin-bottom:14px; }
+        .mc-bill-note.show { display:flex; }
+        .mc-bill-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+        .mc-bill-kpi { padding:14px 16px; border-radius:14px; border:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-bill-kpi small { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#64748b; font-weight:700; margin-bottom:4px; }
+        .mc-bill-kpi strong { font-size:18px; color:#0f172a; }
+        .mc-bill-kpi.is-pending { border-left:4px solid #f59e0b; background:#fffbeb; }
+        .mc-bill-kpi.is-review { border-left:4px solid #2563eb; background:#eff6ff; }
+        .mc-bill-kpi.is-paid { border-left:4px solid #059669; background:#ecfdf5; }
+        .mc-bill-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; padding:5px; background:#f1f5f9; border-radius:12px; }
+        .mc-bill-tab { flex:1; min-width:110px; padding:9px 12px; border:none; border-radius:9px; background:transparent; color:#475569; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; transition:.15s; }
+        .mc-bill-tab.active { background:#fff; color:#0b4da2; box-shadow:0 2px 6px rgba(15,23,42,.08); }
+        .mc-bill-count { font-size:11px; padding:2px 7px; border-radius:999px; background:#e2e8f0; color:#334155; font-weight:800; }
+        .mc-bill-tab.active .mc-bill-count { background:#dbeafe; color:#1d4ed8; }
+        .mc-bill-table { width:100%; border-collapse:collapse; }
+        .mc-bill-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-bill-table td { padding:14px 12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
+        .mc-bill-table tr:last-child td { border-bottom:none; }
+        .mc-bill-table th:last-child, .mc-bill-table td:last-child { text-align:center; }
+        .mc-bill-code { font-weight:800; color:#0b4da2; }
+        .mc-bill-ref { font-weight:600; color:#0f172a; }
+        .mc-bill-lote { display:inline-block; margin-top:3px; font-size:11px; padding:2px 7px; border-radius:6px; background:#f1f5f9; color:#475569; font-weight:600; }
+        .mc-bill-amt { font-weight:800; color:#0f172a; white-space:nowrap; }
+        .mc-bill-brl-sub { display:block; font-size:11px; font-weight:600; color:#64748b; margin-top:2px; }
+        .mc-bill-badge { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; }
+        .mc-bill-badge.pending { background:#fef3c7; color:#b45309; }
+        .mc-bill-badge.in_review { background:#dbeafe; color:#1d4ed8; }
+        .mc-bill-badge.approved { background:#d1fae5; color:#047857; }
+        .mc-bill-badge.other { background:#fee2e2; color:#b91c1c; }
+        .mc-bill-btn-pay { background:linear-gradient(135deg,#0284c7,#0b4da2); color:#fff; border:none; padding:9px 16px; border-radius:10px; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(11,77,162,.22); transition:.15s; }
+        .mc-bill-btn-pay:hover { filter:brightness(1.06); transform:translateY(-1px); }
+        .mc-bill-btn-receipt { background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:8px 14px; border-radius:10px; font-weight:700; font-size:12px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+        .mc-bill-btn-receipt:hover { background:#d1fae5; }
+        .mc-bill-state { text-align:center; padding:28px 16px; color:#64748b; }
+        .mc-bill-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-bill-state.error strong { color:#b91c1c; }
+        .mc-bill-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        .mc-pay-note { display:flex; align-items:center; gap:8px; margin-bottom:12px; padding:9px 12px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:12px; font-weight:600; }
+        .mc-auto-tag { display:inline-block; margin-left:4px; padding:2px 6px; border-radius:999px; background:#d1fae5; color:#047857; font-size:10px; font-weight:800; vertical-align:middle; }
+        @media (max-width:640px) {
+            .mc-bill-card { padding:14px; }
+            .mc-bill-kpis { grid-template-columns:1fr; gap:8px; }
+            .mc-bill-tab { min-width:calc(50% - 4px); font-size:12px; padding:8px; }
+            .mc-bill-table thead { display:none; }
+            .mc-bill-table, .mc-bill-table tbody, .mc-bill-table tr, .mc-bill-table td { display:block; width:100%; box-sizing:border-box; }
+            .mc-bill-table tr { border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+            .mc-bill-table td { border:none; padding:6px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:right; }
+            .mc-bill-table td::before { content:attr(data-label); font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; text-align:left; flex-shrink:0; }
+            .mc-bill-table td:last-child { padding-top:10px; margin-top:4px; border-top:1px dashed #e2e8f0; justify-content:flex-end; }
+            .mc-bill-table td:last-child::before { display:none; }
+            .mc-bill-btn-pay, .mc-bill-btn-receipt { width:100%; justify-content:center; }
+            .mc-bill-table td.mc-bill-state-cell { display:block; text-align:center; }
+            .mc-bill-table td.mc-bill-state-cell::before { display:none; }
+        }
+    </style>
+    <div class="mc-bill-card">
+        <div class="mc-bill-top">
+            <div class="mc-bill-title">
+                <h3><i class="fas fa-file-invoice-dollar" style="color:#0b4da2;"></i> Minhas Faturas</h3>
+                <p>Acompanhe pagamentos pendentes, em análise e recibos confirmados.</p>
             </div>
-            </section>
+            <div class="mc-bill-controls">
+                <select id="moeda-fatura" class="mc-bill-select" onchange="loadClientInvoices()" aria-label="Moeda de visualização">
+                    <option value="BRL">🇧🇷 Real (R$)</option>
+                    <option value="XOF">🌍 Franco (CFA)</option>
+                    <option value="EUR">🇪🇺 Euro (€)</option>
+                    <option value="USD">🇺🇸 Dólar ($)</option>
+                </select>
+                <button type="button" onclick="loadClientInvoices()" class="mc-bill-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            </div>
+        </div>
+        <div id="mc-bill-currency-note" class="mc-bill-note" role="status">
+            <i class="fas fa-info-circle"></i>
+            <span id="mc-bill-currency-note-text">Valores convertidos apenas para referência. Pagamentos via Pix são sempre cobrados em Reais (R$).</span>
+        </div>
+        <div class="mc-bill-kpis">
+            <div class="mc-bill-kpi is-pending"><small>Em aberto</small><strong id="mc-bill-kpi-pending">—</strong></div>
+            <div class="mc-bill-kpi is-review"><small>Em análise</small><strong id="mc-bill-kpi-review">—</strong></div>
+            <div class="mc-bill-kpi is-paid"><small>Total pago</small><strong id="mc-bill-kpi-paid">—</strong></div>
+        </div>
+        <div class="mc-bill-tabs" role="tablist" aria-label="Filtrar faturas por status">
+            <button type="button" class="mc-bill-tab active" data-inv-tab="pending" role="tab" aria-selected="true" onclick="setClientInvoiceTab('pending')">Pendentes <span class="mc-bill-count" id="mc-inv-count-pending">0</span></button>
+            <button type="button" class="mc-bill-tab" data-inv-tab="in_review" role="tab" aria-selected="false" onclick="setClientInvoiceTab('in_review')">Em análise <span class="mc-bill-count" id="mc-inv-count-review">0</span></button>
+            <button type="button" class="mc-bill-tab" data-inv-tab="approved" role="tab" aria-selected="false" onclick="setClientInvoiceTab('approved')">Pagas <span class="mc-bill-count" id="mc-inv-count-approved">0</span></button>
+            <button type="button" class="mc-bill-tab" data-inv-tab="all" role="tab" aria-selected="false" onclick="setClientInvoiceTab('all')">Todas <span class="mc-bill-count" id="mc-inv-count-all">0</span></button>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-bill-table">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Referência (Box)</th>
+                        <th>Valor</th>
+                        <th>Status</th>
+                        <th>Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="client-invoices-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
     
 
 <section id="schedule-view" class="hidden">
@@ -853,7 +935,7 @@
         <!-- Cabeçalho Institucional -->
         <div class="mc-pay-header">
             <div class="mc-pay-badge">
-                <i class="fas fa-shield-alt"></i> Pagamento Seguro • Baixa Automática
+                <i class="fas fa-shield-alt"></i> Pagamento Seguro • Pix e Europa
             </div>
             <button type="button" class="mc-pay-close" onclick="closePaymentModal()" aria-label="Fechar">&times;</button>
             <h3 id="mc-pay-title">Finalizar Pagamento</h3>
@@ -867,30 +949,31 @@
 
         <!-- Seletor de Canal (3 Abas Limpas) -->
         <div class="mc-pay-tabs" role="tablist">
-            <button type="button" class="mc-pay-tab active" data-tab="c6" onclick="switchPayTab('c6')">
-                <i class="fas fa-university"></i> C6 Bank
+            <button type="button" class="mc-pay-tab active" data-tab="cora" role="tab" aria-selected="true" onclick="switchPayTab('cora')">
+                <i class="fas fa-university"></i> Banco Cora
             </button>
-            <button type="button" class="mc-pay-tab" data-tab="mp" onclick="switchPayTab('mp')">
+            <button type="button" class="mc-pay-tab" data-tab="mp" role="tab" aria-selected="false" onclick="switchPayTab('mp')">
                 <i class="fas fa-bolt"></i> Mercado Pago
             </button>
-            <button type="button" class="mc-pay-tab" data-tab="europa" onclick="switchPayTab('europa')">
+            <button type="button" class="mc-pay-tab" data-tab="europa" role="tab" aria-selected="false" onclick="switchPayTab('europa')">
                 <i class="fas fa-globe-europe"></i> Europa (EUR)
             </button>
         </div>
 
         <div class="mc-pay-body">
-            <!-- ABA 1: C6 BANK -->
-            <div id="pay-pane-c6" class="mc-pay-pane active">
-                <button type="button" class="mc-pay-cta mc-cta-c6" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'c6', event)">
-                    <i class="fas fa-copy"></i> Copiar Pix Copia e Cola (C6 Bank)
+            <!-- ABA 1: BANCO CORA -->
+            <div id="pay-pane-cora" class="mc-pay-pane active">
+                <div class="mc-pay-note"><i class="fas fa-info-circle"></i> Cobrança Pix processada sempre em Reais (R$).</div>
+                <button type="button" class="mc-pay-cta mc-cta-cora" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'cora', event)">
+                    <i class="fas fa-copy"></i> Copiar Pix Copia e Cola (Banco Cora)
                 </button>
-                <p class="mc-pay-hint">Cole no aplicativo do seu banco. A Ayla identifica o valor exato e aprova automaticamente.</p>
+                <p class="mc-pay-hint">Cole no app do seu banco. Após pagar, envie o comprovante abaixo para confirmação rápida (ou use a aba Mercado Pago para baixa automática).</p>
 
                 <div class="mc-pay-card">
-                    <div class="mc-pay-card-title">Dados Bancários • Banco C6 S.A. (336)</div>
+                    <div class="mc-pay-card-title">Dados Bancários • 403 - Cora SCFI</div>
                     <div class="mc-pay-row">
-                        <span>Favorecido</span>
-                        <strong>MANE CARGO</strong>
+                        <span>Empresa</span>
+                        <strong>AGENCIA IBI BRAZIL</strong>
                     </div>
                     <div class="mc-pay-row">
                         <span>CNPJ</span>
@@ -898,14 +981,14 @@
                     </div>
                     <div class="mc-pay-row">
                         <span>Agência / Conta</span>
-                        <strong>Ag. 0001 • CC 34002091-1</strong>
+                        <strong>Ag. 0001 • CC 1086999-0</strong>
                     </div>
                     <div class="mc-pay-key-box">
                         <div class="mc-pay-key-info">
                             <small>Chave Pix (Aleatória)</small>
-                            <code>1ea4dfea-d7ed-424c-b8dc-d02fefe49687</code>
+                            <code>957f2f76-de64-4771-b996-04495b873574</code>
                         </div>
-                        <button type="button" class="mc-mini-copy" onclick="copyModalField('1ea4dfea-d7ed-424c-b8dc-d02fefe49687', 'Chave Pix C6 Bank copiada!', this)">
+                        <button type="button" class="mc-mini-copy" onclick="copyModalField('957f2f76-de64-4771-b996-04495b873574', 'Chave Pix Banco Cora copiada!', this)">
                             Copiar
                         </button>
                     </div>
@@ -914,13 +997,14 @@
 
             <!-- ABA 2: MERCADO PAGO -->
             <div id="pay-pane-mp" class="mc-pay-pane" style="display:none;">
+                <div class="mc-pay-note"><i class="fas fa-bolt"></i> Cobrança Pix em Reais (R$) <span class="mc-auto-tag">Baixa automática</span></div>
                 <button type="button" class="mc-pay-cta mc-cta-mp" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'mp', event)">
                     <i class="fas fa-qrcode"></i> Copiar Pix Copia e Cola (Mercado Pago)
                 </button>
-                <p class="mc-pay-hint">Gera o código Pix oficial com o valor exato da sua fatura para compensação imediata.</p>
+                <p class="mc-pay-hint">Gera o código Pix com o valor exato da sua fatura para compensação e aprovação automática.</p>
 
                 <div class="mc-pay-card">
-                    <div class="mc-pay-card-title">Como funciona a aprovação rápida</div>
+                    <div class="mc-pay-card-title">Como funciona a aprovação automática</div>
                     <div class="mc-pay-steps">
                         <div><strong>1.</strong> Clique no botão azul acima para copiar o código Pix.</div>
                         <div><strong>2.</strong> Abra o app do seu banco e escolha <em>Pix Copia e Cola</em>.</div>
@@ -1122,7 +1206,7 @@
         transition: transform 0.1s, opacity 0.15s;
     }
     .mc-pay-cta:active { transform: scale(0.99); }
-    .mc-cta-c6 { background: #18181b; box-shadow: 0 6px 14px rgba(24, 24, 27, 0.2); }
+    .mc-cta-cora { background: linear-gradient(135deg, #d81b60 0%, #be123c 100%); box-shadow: 0 6px 14px rgba(216, 27, 96, 0.25); }
     .mc-cta-mp { background: #009ee3; box-shadow: 0 6px 14px rgba(0, 158, 227, 0.25); }
     .mc-cta-eu { background: #0b4da2; box-shadow: 0 6px 14px rgba(11, 77, 162, 0.22); }
     .mc-pay-hint {
@@ -1254,7 +1338,11 @@
 function showPayToast(msg) {
     var toast = document.getElementById('pay-copy-toast');
     if (!toast) return;
-    toast.innerHTML = '<i class="fas fa-check-circle"></i> ' + msg;
+    toast.textContent = '';
+    var toastIcon = document.createElement('i');
+    toastIcon.className = 'fas fa-check-circle';
+    toast.appendChild(toastIcon);
+    toast.appendChild(document.createTextNode(' ' + String(msg || '')));
     toast.style.display = 'block';
     clearTimeout(window._payToastTimer);
     window._payToastTimer = setTimeout(function() {
@@ -1263,19 +1351,32 @@ function showPayToast(msg) {
 }
 
 function switchPayTab(tabName) {
+    var resolved = tabName === 'c6' ? 'cora' : (tabName || 'cora');
     document.querySelectorAll('.mc-pay-tab').forEach(function(btn) {
-        btn.classList.toggle('active', btn.getAttribute('data-tab') === tabName);
+        var isActive = btn.getAttribute('data-tab') === resolved;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
     document.querySelectorAll('.mc-pay-pane').forEach(function(pane) {
-        pane.style.display = pane.id === ('pay-pane-' + tabName) ? 'block' : 'none';
+        pane.style.display = pane.id === ('pay-pane-' + resolved) ? 'block' : 'none';
     });
 }
 
 window.togglePixKey = function() {
-    switchPayTab('c6');
+    switchPayTab('cora');
     var lbl = document.getElementById('mc-file-label');
     if (lbl) lbl.innerText = 'Selecionar comprovante';
 };
+
+if (!window._mcPayEscBound) {
+    window._mcPayEscBound = true;
+    document.addEventListener('keydown', function(e) {
+        var modal = document.getElementById('modal-payment');
+        if (e.key === 'Escape' && modal && modal.style.display !== 'none' && typeof closePaymentModal === 'function') {
+            closePaymentModal();
+        }
+    });
+}
 
 async function copyModalField(valor, mensagemToast, btnEl) {
     var copiou = false;
@@ -1337,10 +1438,11 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
         }
 
         if (dados.sucesso && dados.pix_copia_cola) {
-            var nomeBanco = banco === 'mp' ? 'Mercado Pago' : (banco === 'c6' ? 'C6 Bank' : 'Mané Cargo');
+            var nomeBanco = banco === 'mp' ? 'Mercado Pago' : ((banco === 'cora' || banco === 'c6') ? 'Banco Cora' : 'Mané Cargo');
+            var valorFmt = Number(dados.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             await copyModalField(
                 dados.pix_copia_cola,
-                'Pix ' + nomeBanco + ' (R$ ' + dados.valor + ') copiado! Cole no app do seu banco.',
+                'Pix ' + nomeBanco + ' (R$ ' + valorFmt + ') copiado! Cole no app do seu banco.',
                 btnClicado
             );
 
@@ -1483,7 +1585,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=5.0"></script>
+    <script src="script.js?v=5.1"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar
