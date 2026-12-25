@@ -690,17 +690,17 @@ app.use(session({
 // MIDDLEWARES DE AUTENTICAÇÃO
 const adminOnly = (req, res, next) => {
     if (req.session.userId && req.session.role === 'admin') return next();
-    res.redirect('/login.html?error=acesso_negado');
+    res.redirect('/?error=acesso_negado');
 };
 
 const employeeOnly = (req, res, next) => {
     if (req.session.userId && (req.session.role === 'employee' || req.session.role === 'admin')) return next();
-    res.redirect('/login.html?error=acesso_negado');
+    res.redirect('/?error=acesso_negado');
 };
 
 const loggedIn = (req, res, next) => {
     if (req.session.userId) return next();
-    res.redirect('/login.html');
+    res.redirect('/');
 };
 
 app.get('/dashboard-admin.html', adminOnly, (req, res) => {
@@ -764,12 +764,22 @@ app.use([
     '/api/shipments/manifest',
     '/api/orders/mark-printed',
     '/api/add-lote',
-    '/api/add-lote-box'
+    '/api/add-lote-box',
+    '/api/clients',
+    '/api/schedule/status',
+    '/api/videos/delete-bulk'
 ], requireStaffApi);
 
 app.use(/^\/api\/invoices$/, requireStaffApi);
 app.use(/^\/api\/invoices\/[^/]+\/(force-pay|approve-receipt|link-shared-receipt)$/, requireStaffApi);
-app.use('/api/consertar-banco', requireAdminApi);
+app.use([
+    '/api/consertar-banco',
+    '/api/admin/zap-qr',
+    '/api/admin/broadcast-zap',
+    '/api/admin-reset-password',
+    '/api/admin/force-backup',
+    '/api/admin/store/orders/status'
+], requireAdminApi);
 app.use(/^\/api\/orders\/[^/]+\/(deliver|undo-delivery)$/, requireStaffApi);
 
 // Rotas de cliente autenticadas + proteção Anti-IDOR (filtram por req.session.userId)
@@ -788,7 +798,7 @@ app.use([
 ], requireAuthApi);
 
 app.use('/api/orders/by-client/:clientId', requireAuthApi, (req, res, next) => {
-    if (req.session.role === 'client' && String(req.params.clientId) !== String(req.session.userId)) {
+    if (!['admin', 'employee'].includes(req.session.role) && String(req.params.clientId) !== String(req.session.userId)) {
         return res.status(403).json({ success: false, msg: 'Acesso negado aos pedidos de outro cliente.' });
     }
     next();
@@ -2401,7 +2411,7 @@ const { client_id, code, description, weight, status, lote } = req.body;
 // --- ROTA CORRIGIDA: EDITAR ENCOMENDA ---
 app.put('/api/orders/:id', (req, res) => {
     // Bloqueia se for cliente tentando editar
-    if (req.session.role === 'client') {
+    if (!['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json({ success: false, msg: 'Sem permissão' });
     }
 
@@ -2889,7 +2899,7 @@ app.delete('/api/videos/delete/:id', (req, res) => {
 // ==========================================
 app.post('/api/videos/delete-bulk', (req, res) => {
     // Bloqueia clientes
-    if(req.session.role === 'client') return res.status(403).json({ success: false, msg: "Acesso negado" });
+    if (!['admin', 'employee'].includes(req.session.role)) return res.status(403).json({ success: false, msg: "Acesso negado" });
 
     // Recebe a lista de vídeos: [{id: 1, filename: '...'}, {id: 2, filename: '...'}]
     const { videos } = req.body;
@@ -4272,7 +4282,7 @@ app.post('/api/boxes/delete', (req, res) => {
 // Certifique-se que a rota está assim:
 app.get('/api/users-all', (req, res) => {
     // Permite ADMIN e EMPLOYEE. Só bloqueia se não estiver logado ou se for CLIENTE.
-    if(!req.session.role || req.session.role === 'client') {
+    if (!['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json([]);
     }
 
@@ -4302,7 +4312,7 @@ app.post('/api/admin/toggle-employee', (req, res) => {
     if (!req.session.role || req.session.role !== 'admin') return res.status(403).json({});
 
     const { id, active } = req.body;
-    db.run("UPDATE users SET active = ? WHERE id = ?", [active, id], (err) => {
+    db.run("UPDATE users SET active = ? WHERE id = ? AND role = 'employee'", [active, id], (err) => {
         res.json({ success: !err });
     });
 });
@@ -5208,7 +5218,7 @@ app.get('/api/add-lote-box', (req, res) => {
 // ==========================================
 // ROTA: APAGAR VÍDEO (BANCO E ARQUIVO FÍSICO)
 // ==========================================
-app.delete('/api/videos/:id', (req, res) => {
+app.delete('/api/videos/:id', requireStaffApi, (req, res) => {
     const videoId = req.params.id;
     const fs = require('fs');
     const path = require('path');
