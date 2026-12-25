@@ -105,12 +105,16 @@ app.use(generalLimiter);
 const authLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
     max: 10,
+    skipSuccessfulRequests: true,
     message: { success: false, msg: "🚫 Muitas tentativas de acesso. Tente novamente em 1 hora." }
 });
 
 app.use('/api/user/register', authLimiter);
 app.use('/api/user/login', authLimiter);
 app.use('/api/admin/register-client', authLimiter);
+app.use('/api/login', authLimiter);
+app.use('/api/register', authLimiter);
+app.use('/api/recover-password', authLimiter);
 
 let clientZap = null;
 
@@ -2458,7 +2462,7 @@ app.get('/api/manifest', (req, res) => {
 // ==============================================================
 app.post('/api/orders/update', (req, res) => {
     // Verifica segurança
-    if (!req.session.userId || req.session.role === 'client') {
+    if (!req.session.userId || !['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json({ success: false, message: "Acesso Negado." });
     }
 
@@ -3320,9 +3324,23 @@ app.post('/api/invoices/check-status', async (req, res) => {
         const checkPayment = await new Payment(client).get({ id: mp_payment_id });
         const currentStatus = checkPayment.status; // 'approved', 'pending', etc.
 
-        // Pega o status antigo do banco antes de atualizar para comparar
-        db.get("SELECT status FROM invoices WHERE id = ?", [invoice_id], (err, row) => {
-            const oldStatus = row ? row.status : null;
+        // Valida existência, dono e valor da fatura antes de atualizar
+        db.get("SELECT status, amount, client_id FROM invoices WHERE id = ?", [invoice_id], (err, row) => {
+            if (err || !row) {
+                return res.status(404).json({ success: false, message: 'Fatura não encontrada.' });
+            }
+            if (!['admin', 'employee'].includes(req.session.role) && String(row.client_id) !== String(req.session.userId)) {
+                return res.status(403).json({ success: false, message: 'Acesso negado a esta fatura.' });
+            }
+            const oldStatus = row.status;
+            if (currentStatus === 'approved') {
+                const paidCents = Math.round(Number(checkPayment.transaction_amount || 0) * 100);
+                const expectedCents = Math.round(Number(row.amount || 0) * 100);
+                if (!Number.isFinite(paidCents) || !Number.isFinite(expectedCents) || expectedCents <= 0 || paidCents < expectedCents) {
+                    console.warn(`⚠️ Valor pago (${paidCents}c) menor que fatura #${invoice_id} (${expectedCents}c).`);
+                    return res.status(400).json({ success: false, message: 'Valor do pagamento não corresponde ao valor da fatura.' });
+                }
+            }
 
             // Atualiza no banco
             db.run("UPDATE invoices SET status = ? WHERE id = ?", [currentStatus, invoice_id], (updateErr) => {
@@ -3382,24 +3400,36 @@ app.post('/api/cici-macrodroid', express.json(), (req, res) => {
     // 🛡️ Senha secreta para ninguém na internet forjar um pagamento falso
     const tokenSecreto = (process.env.ZAP_SECRET || '').trim();
 
-    console.log("📥 Dados recebidos do aparelho:", req.body);
+    console.log("📥 MacroDroid recebido (tamanho texto:", String(req.body?.texto || '').length, "chars)");
 
     if (!tokenSecreto || !req.body || req.body.token !== tokenSecreto) {
         console.log('Acesso negado na rota /api/cici-macrodroid (token invalido ou ausente).');
         return res.status(403).json({ erro: 'Token inválido' });
     }
 
-    const textoNotificacao = req.body.texto || "";
+    const textoNotificacao = String(req.body.texto || "");
     console.log(`📱 Ayla leu a notificação: "${textoNotificacao}"`);
+
+    const textoLower = textoNotificacao.toLowerCase();
+    const ehEntrada = /(voc[eê]\s+recebeu|pix\s+recebido|transfer[eê]ncia\s+recebida|pagamento\s+recebido|valor\s+recebido|recebeu\s+(um\s+)?(pix|pagamento|transfer[eê]ncia|r\$))/.test(textoLower);
+    const ehSaidaOuPromo = /(voc[eê]\s+(enviou|pagou|transferiu)|compra\s+(aprovada|no\s+cart[aã]o|realizada)|fatura\s+do\s+cart[aã]o|cashback|empr[eé]stimo|desconto|promo[cç][aã]o|aproveite|saque|estorno|rendimento|pix\s+agendado)/.test(textoLower);
+    if (!ehEntrada || ehSaidaOuPromo) {
+        console.log("⏭️ Ayla ignorou notificação (não é recebimento Pix).");
+        return res.json({ success: true, message: 'Notificação ignorada (não é recebimento)' });
+    }
 
     const matchValor = textoNotificacao.match(/R\$\s?([\d\.,]+)/);
 
     if (matchValor) {
-        let valorLimpo = matchValor[1].replace(/\.(?=\d{3})/g, '').replace(',', '.');
+        let valorLimpo = matchValor[1].replace(/[.,]+$/, '').replace(/\.(?=\d{3})/g, '').replace(',', '.');
         const valorRecebido = parseFloat(valorLimpo);
+        const valorCentavos = Math.round(valorRecebido * 100);
+        if (!Number.isFinite(valorCentavos) || valorCentavos <= 0) {
+            return res.json({ success: true, message: 'Valor inválido na notificação' });
+        }
 
-        // 🛑 ESCUDO ANTI-GRITO DUPLO
-        const chavePix = `mp_${valorRecebido}`;
+        // 🛑 ESCUDO ANTI-GRITO DUPLO (em centavos inteiros)
+        const chavePix = `mp_${valorCentavos}`;
         if (pagamentosRecentes.has(chavePix)) {
             console.log(`🔄 Pix de R$ ${valorRecebido} ignorado. O outro aparelho já avisou agorinha!`);
             return res.json({ success: true, message: 'Já processado pelo outro aparelho' });
@@ -3906,13 +3936,19 @@ app.post('/api/boxes/set-receiver', (req, res) => {
 
     const { box_id, receiver_name, receiver_doc } = req.body;
 
-    db.run(`UPDATE boxes SET receiver_name = ?, receiver_doc = ? WHERE id = ?`,
-        [receiver_name, receiver_doc, box_id],
-        (err) => {
-            if(err) return res.json({success: false, msg: 'Erro ao salvar'});
-            res.json({success: true});
-        }
-    );
+    const isStaff = ['admin', 'employee'].includes(req.session.role);
+    const sql = isStaff
+        ? `UPDATE boxes SET receiver_name = ?, receiver_doc = ? WHERE id = ?`
+        : `UPDATE boxes SET receiver_name = ?, receiver_doc = ? WHERE id = ? AND client_id = ?`;
+    const params = isStaff
+        ? [receiver_name, receiver_doc, box_id]
+        : [receiver_name, receiver_doc, box_id, req.session.userId];
+
+    db.run(sql, params, function(err) {
+        if (err) return res.json({ success: false, msg: 'Erro ao salvar' });
+        if (this.changes === 0) return res.status(403).json({ success: false, msg: 'Caixa não encontrada ou sem permissão.' });
+        res.json({ success: true });
+    });
 });
 // ==========================================
 // 🗑️ ROTA: APAGAR FATURAS EM MASSA
@@ -3950,7 +3986,7 @@ app.post('/api/invoices/bulk-delete', (req, res) => {
 // 🗑️ ROTA: APAGAR ENCOMENDAS EM MASSA
 // ==========================================
 app.post('/api/orders/bulk-delete', (req, res) => {
-    if (!req.session || !req.session.userId || req.session.role === 'client') {
+    if (!req.session || !req.session.userId || !['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json({ success: false, message: 'Acesso negado.' });
     }
 
@@ -4134,7 +4170,7 @@ const recentBulkDispatches = new Map();
 
 app.post('/api/orders/bulk-update-status', express.json(), (req, res) => {
     try {
-        if (!req.session || !req.session.userId || req.session.role === 'client') {
+        if (!req.session || !req.session.userId || !['admin', 'employee'].includes(req.session.role)) {
             return res.status(403).json({ success: false, message: "Acesso Negado." });
         }
 
@@ -4238,7 +4274,7 @@ app.post('/api/orders/bulk-update-status', express.json(), (req, res) => {
     }
 });
 app.delete('/api/orders/:id', (req, res) => {
-    if (!req.session || !req.session.userId || req.session.role === 'client') {
+    if (!req.session || !req.session.userId || !['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json({ success: false, message: 'Sem permissão' });
     }
 
@@ -5049,9 +5085,12 @@ app.get('/api/gerar-pix/:banco/:id_fatura', (req, res) => {
     if (id_fatura.startsWith('STORE-')) {
         const orderId = id_fatura.replace('STORE-', ''); // Tira a palavra STORE- para pegar só o número
 
-        db.get("SELECT total_brl FROM store_orders WHERE id = ?", [orderId], (err, pedidoLoja) => {
+        db.get("SELECT client_id, total_brl FROM store_orders WHERE id = ?", [orderId], (err, pedidoLoja) => {
             if (err || !pedidoLoja) {
                 return res.status(404).json({ erro: 'Pedido da loja não encontrado' });
+            }
+            if (!['admin', 'employee'].includes(req.session.role) && String(pedidoLoja.client_id) !== String(req.session.userId)) {
+                return res.status(403).json({ erro: 'Acesso negado a este pedido.' });
             }
 
             const valorFatura = pedidoLoja.total_brl;
@@ -5073,9 +5112,12 @@ app.get('/api/gerar-pix/:banco/:id_fatura', (req, res) => {
     // ==========================================================
     // 📦 ROTA B: É UMA FATURA NORMAL DE ENVIO DE CAIXA (O seu original)
     // ==========================================================
-    db.get("SELECT amount FROM invoices WHERE id = ?", [id_fatura], (err, fatura) => {
+    db.get("SELECT client_id, amount FROM invoices WHERE id = ?", [id_fatura], (err, fatura) => {
         if (err || !fatura) {
             return res.status(404).json({ erro: 'Fatura não encontrada' });
+        }
+        if (!['admin', 'employee'].includes(req.session.role) && String(fatura.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ erro: 'Acesso negado a esta fatura.' });
         }
 
         const valorFatura = fatura.amount;
