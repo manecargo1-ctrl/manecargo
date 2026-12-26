@@ -738,28 +738,70 @@
                 
 
         <section id="receipts-view" class="hidden">
-            <div class="card">
-                <h3><i class="fas fa-file-invoice"></i> Recibos e Comprovantes</h3>
-                <p style="color:#666; font-size:13px; margin-bottom:15px;">
-                    Recibos gerados automaticamente.
-                </p>
-                <div style="overflow-x:auto;">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>N° Box</th>
-                                <th id="rec-col-client">Cliente</th> 
-                                <th>Conteúdo</th>
-                                <th>Peso</th>
-                                <th>Valor</th>
-                                <th>Ação</th>
-                            </tr>
-                        </thead>
-                        <tbody id="receipts-list"></tbody>
-                    </table>
-                </div>
+    <style id="mc-rec-v2-style">
+        .mc-rec-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); margin-bottom:16px; }
+        .mc-rec-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+        .mc-rec-top h3 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-rec-top p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-rec-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .mc-rec-select { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; font-weight:700; font-size:13px; color:#0b4da2; background:#f8fafc; cursor:pointer; max-width:240px; }
+        .mc-rec-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-rec-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-rec-subhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 12px; }
+        .mc-rec-subhead h4 { margin:0; font-size:15px; color:#0f172a; display:flex; align-items:center; gap:7px; }
+        .mc-rec-full-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:12px; }
+        .mc-rec-table { width:100%; border-collapse:collapse; }
+        .mc-rec-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-rec-table td { padding:13px 12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
+        .mc-rec-table tr:last-child td { border-bottom:none; }
+        .mc-rec-table th:last-child, .mc-rec-table td:last-child { text-align:center; }
+        @media (max-width:640px) {
+            .mc-rec-card { padding:14px; }
+            .mc-rec-controls, .mc-rec-select { width:100%; max-width:none; }
+            .mc-rec-refresh { width:100%; }
+        }
+    </style>
+    <div class="mc-rec-card">
+        <div class="mc-rec-top">
+            <div>
+                <h3><i class="fas fa-file-invoice" style="color:#0b4da2;"></i> Recibos e Comprovantes</h3>
+                <p>Emita recibos individuais por box ou consolidados por encomenda.</p>
             </div>
-        </section>
+            <div class="mc-rec-controls">
+                <select id="receipts-lot-filter" class="mc-rec-select" onchange="loadReceipts()" aria-label="Filtrar por lote">
+                    <option value="">📦 Todos os Envios/Lotes</option>
+                </select>
+                <button type="button" onclick="loadReceipts()" class="mc-rec-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            </div>
+        </div>
+        <div class="mc-rec-subhead">
+            <h4><i class="fas fa-layer-group" style="color:#0284c7;"></i> Recibos Completos por Encomenda</h4>
+        </div>
+        <div id="full-receipts-list" class="mc-rec-full-grid">
+            <div style="font-size:12px; color:#64748b;">Carregando encomendas...</div>
+        </div>
+    </div>
+    <div class="mc-rec-card">
+        <div class="mc-rec-subhead">
+            <h4><i class="fas fa-cubes" style="color:#d4af37;"></i> Recibos por Box</h4>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-rec-table">
+                <thead>
+                    <tr>
+                        <th>N° Box</th>
+                        <th id="rec-col-client" style="display:none;">Cliente</th>
+                        <th>Conteúdo</th>
+                        <th>Peso</th>
+                        <th>Valor</th>
+                        <th>Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="receipts-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
         <section id="billing-view" class="hidden">
     <style id="mc-billing-v2-style">

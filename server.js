@@ -3281,17 +3281,36 @@ app.post('/receber-comprovante', upload.single('comprovante_banco'), async (req,
 // ==============================================================
 // 🌟 ROTA PARA VINCULAR A FOTO DO BANCO COM A FATURA DO CLIENTE
 // ==============================================================
-app.post('/api/invoices/:id/link-shared-receipt', express.json(), (req, res) => {
-    const invoiceId = req.params.id;
-    const filename = req.body.filename; // O nome da foto que o painel mandou
-
-    if (!filename) return res.json({ success: false, message: 'Nome da foto ausente.' });
+app.post('/api/invoices/:id/link-shared-receipt', express.json(), async (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, message: 'Faça login para continuar.' });
+    }
+    const invoiceId = Number(req.params.id);
+    if (!Number.isInteger(invoiceId) || invoiceId <= 0) {
+        return res.status(400).json({ success: false, message: 'ID de fatura inválido.' });
+    }
+    const rawFilename = String(req.body?.filename || '').trim();
+    const filename = path.basename(rawFilename);
+    if (!filename || filename !== rawFilename || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+        return res.status(400).json({ success: false, message: 'Nome da foto inválido.' });
+    }
+    const inv = await new Promise((resolve, reject) => {
+        db.get("SELECT client_id, status FROM invoices WHERE id = ?", [invoiceId], (e, row) => e ? reject(e) : resolve(row));
+    }).catch(() => null);
+    if (!inv) return res.status(404).json({ success: false, message: 'Fatura não encontrada.' });
+    if (!['admin', 'employee'].includes(req.session.role) && String(inv.client_id) !== String(req.session.userId)) {
+        return res.status(403).json({ success: false, message: 'Acesso negado a esta fatura.' });
+    }
+    if (String(inv.status || '').toLowerCase() === 'approved') {
+        return res.status(400).json({ success: false, message: 'Esta fatura já está paga.' });
+    }
 
     const receiptPath = '/uploads/' + filename;
-    const sql = "UPDATE invoices SET status = 'in_review', receipt_url = ? WHERE id = ?";
+    const sql = "UPDATE invoices SET status = 'in_review', receipt_url = ? WHERE id = ? AND status != 'approved'";
 
     db.run(sql, [receiptPath, invoiceId], async function(err) {
         if (err) return res.json({ success: false, message: 'Erro ao salvar no banco.' });
+        if (this.changes === 0) return res.status(409).json({ success: false, message: 'Fatura já aprovada.' });
 
         // --- Notificação no WhatsApp do Admin/Bacar ---
         const msgAdmin = `🔔 *NOVO PAGAMENTO (DIRETO DO BANCO)*\n\nUm cliente compartilhou o comprovante direto do banco para a *Fatura #${invoiceId}*.`;

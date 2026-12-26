@@ -124,6 +124,13 @@ module.exports = function registerManeCargoStore(app, db) {
         next();
     };
 
+    const requireAdminAuth = (req, res, next) => {
+        if (!req.session || !req.session.userId || req.session.role !== 'admin') {
+            return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
+        }
+        next();
+    };
+
     // =========================================================================
     // 1. CONFIGURAÇÕES DA EMPRESA, CÂMBIO MULTI-MOEDA & CONTAS DE PAGAMENTO
     // =========================================================================
@@ -206,12 +213,12 @@ module.exports = function registerManeCargoStore(app, db) {
         }
     });
 
-    app.post('/api/admin/company-settings', requireStaffAuth, async (req, res) => {
+    app.post('/api/admin/company-settings', requireAdminAuth, async (req, res) => {
         try {
             const allowedKeys = [
                 'company_name', 'company_slogan', 'company_cnpj', 'origin_address', 'origin_city', 'origin_phone',
                 'admin_whatsapp', 'bissau_address', 'bissau_neighborhood', 'bissau_phone', 'support_email', 'support_whatsapp',
-                'origin_hub', 'destination_hub', 'pix_key', 'pix_holder', 'pix_city',
+                'origin_hub', 'destination_hub', 'pix_key', 'pix_holder', 'pix_city', 'cora_bank_info', 'cora_pix_key', 'cora_pix_holder', 'cora_pix_city',
                 'orange_money_number', 'mtn_momo_number', 'iban_eur', 'usd_account',
                 'rate_eur_brl', 'rate_usd_brl', 'rate_xof_brl',
                 'air_freight_per_kg', 'sea_freight_per_kg'
@@ -234,7 +241,7 @@ module.exports = function registerManeCargoStore(app, db) {
     });
 
     // Sincronizar cotações internacionais online (BRL <-> EUR, USD, XOF)
-    app.post('/api/admin/company-settings/sync-fx', requireStaffAuth, async (_req, res) => {
+    app.post('/api/admin/company-settings/sync-fx', requireAdminAuth, async (_req, res) => {
         try {
             const resp = await fetch('https://open.er-api.com/v6/latest/BRL');
             const data = await resp.json();
