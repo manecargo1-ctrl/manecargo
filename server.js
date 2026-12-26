@@ -1919,7 +1919,8 @@ app.post('/api/expenses/delete', (req, res) => {
 
 // 4. Relatório Financeiro (Lucro Líquido)
 app.get('/api/financial-report', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
     const sqlRevenue = "SELECT SUM(amount) as total FROM boxes"; // Ganhos (Boxes)
     const sqlExpenses = "SELECT SUM(amount) as total FROM expenses"; // Gastos

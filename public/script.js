@@ -3750,40 +3750,51 @@ async function loadLabels() {
 
     try {
         // Busca as Caixas e Encomendas
+        const escLabel = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const [resBoxes, resOrders] = await Promise.all([
             fetch('/api/boxes'),
             fetch('/api/orders')
         ]);
+        if (resBoxes.status === 401 || resOrders.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (resBoxes.status === 403 || resOrders.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito para carregar etiquetas.</td></tr>';
+            return;
+        }
+        if (resBoxes.status === 429 || resOrders.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!resBoxes.ok || !resOrders.ok) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Erro ao carregar etiquetas. Tente novamente.</td></tr>';
+            return;
+        }
+        const rawBoxes = await resBoxes.json();
+        const rawOrders = await resOrders.json();
+        const boxes = Array.isArray(rawBoxes) ? rawBoxes : [];
+        const orders = Array.isArray(rawOrders) ? rawOrders : [];
 
-        const boxes = resBoxes.ok ? await resBoxes.json() : [];
-        const orders = resOrders.ok ? await resOrders.json() : [];
-
-        // ==========================================
-        // 🧠 CÉREBRO DO FILTRO DE LOTES 
-        // ==========================================
         const filterSelect = document.getElementById('label-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
-
         if (filterSelect) {
-            const lotesCaixas = boxes.map(b => b.lote || 'Sem Lote');
-            const lotesOrders = orders.map(o => o.lote || 'Sem Lote');
-            
-            const lotesUnicos = [...new Set([...lotesCaixas, ...lotesOrders])];
-
+            const lotesCaixas = boxes.map(b => String((b && b.lote) || 'Sem Lote'));
+            const lotesOrders = orders.map(o => String((o && o.lote) || 'Sem Lote'));
+            const lotesUnicos = [...new Set([...lotesCaixas, ...lotesOrders])].sort();
             let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
-            lotesUnicos.sort().forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
+            lotesUnicos.forEach(l => {
+                htmlFiltro += '<option value="' + escLabel(l) + '">✈️ ' + escLabel(l) + '</option>';
             });
-            
             filterSelect.innerHTML = htmlFiltro;
-            
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
         }
-        // ==========================================
 
-        boxes.sort((a, b) => b.id - a.id);
+        boxes.sort((a, b) => (Number(b && b.id) || 0) - (Number(a && a.id) || 0));
 
         let htmlBuffer = '';
         let renderizados = 0;
@@ -5180,22 +5191,42 @@ async function loadExpenses() {
 
 async function addExpense(e) {
     e.preventDefault();
+    const descEl = document.getElementById('exp-desc');
+    const catEl = document.getElementById('exp-cat');
+    const amountEl = document.getElementById('exp-amount');
+    const dateEl = document.getElementById('exp-date');
     const data = {
-        description: document.getElementById('exp-desc').value,
-        category: document.getElementById('exp-cat').value,
-        amount: document.getElementById('exp-amount').value,
-        date: document.getElementById('exp-date').value
+        description: descEl ? descEl.value.trim() : '',
+        category: catEl ? catEl.value : '',
+        amount: amountEl ? amountEl.value : '',
+        date: dateEl ? dateEl.value : ''
     };
+    const numAmount = Number(String(data.amount).replace(',', '.'));
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
+        return alert('Informe um valor válido maior que zero.');
+    }
+    if (!confirm('Registrar saída de R$ ' + numAmount.toFixed(2).replace('.', ',') + '?')) return;
 
-    if(!confirm(`Registrar saída de R$ ${data.amount}?`)) return;
-
-    await fetch('/api/expenses/add', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
-    });
-    
-    document.getElementById('exp-desc').value = '';
-    document.getElementById('exp-amount').value = '';
-    loadExpenses();
+    try {
+        const res = await fetch('/api/expenses/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao registrar despesa.'));
+        }
+        if (descEl) descEl.value = '';
+        if (amountEl) amountEl.value = '';
+        loadExpenses();
+    } catch (err) {
+        console.error('Erro ao registrar despesa:', err);
+        alert('Erro de conexão ao registrar despesa.');
+    }
 }
 
 async function deleteExpense(id) {
@@ -5350,29 +5381,61 @@ async function loadShipments() {
 // Criar Embarque
 async function createShipment(e) {
     e.preventDefault();
+    const codeEl = document.getElementById('ship-code');
+    const typeEl = document.getElementById('ship-type');
+    const dateEl = document.getElementById('ship-date');
     const data = {
-        code: document.getElementById('ship-code').value,
-        type: document.getElementById('ship-type').value,
-        departure_date: document.getElementById('ship-date').value
+        code: codeEl ? codeEl.value.trim() : '',
+        type: typeEl ? typeEl.value : '',
+        departure_date: dateEl ? dateEl.value : ''
     };
-    
-    await fetch('/api/shipments/create', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
-    });
-    
-    loadShipments();
+    if (!data.code) return alert('Informe o código do embarque.');
+
+    try {
+        const res = await fetch('/api/shipments/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao criar embarque.'));
+        }
+        if (codeEl) codeEl.value = '';
+        loadShipments();
+    } catch (err) {
+        console.error('Erro ao criar embarque:', err);
+        alert('Erro de conexão ao criar embarque.');
+    }
 }
 
 // Adicionar Caixa ao Lote Selecionado
 async function addToShipment(boxId) {
-    const shipId = document.getElementById('target-shipment').value;
-    if(!shipId) return alert("Selecione um Lote de Destino no menu acima primeiro!");
+    const sel = document.getElementById('target-shipment');
+    const shipId = sel ? sel.value : '';
+    if (!shipId) return alert('Selecione um Lote de Destino no menu acima primeiro!');
 
-    await fetch('/api/shipments/add-box', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ shipment_id: shipId, box_id: boxId })
-    });
-    
-    loadShipments(); // Recarrega tudo
+    try {
+        const res = await fetch('/api/shipments/add-box', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shipment_id: shipId, box_id: boxId })
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao adicionar caixa ao lote.'));
+        }
+        loadShipments();
+    } catch (err) {
+        console.error('Erro ao adicionar caixa:', err);
+        alert('Erro de conexão ao adicionar caixa ao embarque.');
+    }
 }
 
 // GERAR PDF DO MANIFESTO
@@ -7192,47 +7255,38 @@ async function loadDeliveryList() {
         let htmlTabela = '';
 
         orders.forEach(order => {
+            if (!order) return;
             const isDelivered = order.status === 'Entregue';
-            
-            // Filtros
             if (isDelivered && !showCompleted) return;
-            const loteDestaOrder = order.lote || 'Sem Lote';
+            const loteDestaOrder = String(order.lote || 'Sem Lote');
             if (loteSelecionado !== '' && loteDestaOrder !== loteSelecionado) return;
 
+            const orderCode = String(order.code || '');
             const volumeExibicao = order.volumes_reais || order.volumes || '1';
+            const actionHtml = isDelivered
+                ? '<span style="color:#27ae60; font-weight:bold;"><i class="fas fa-check-circle"></i> JÁ ENTREGUE</span>'
+                    + '<div style="display:flex; justify-content:center; gap:5px; margin-top:8px; flex-wrap:wrap;">'
+                    + (order.has_proof_image
+                        ? '<button type="button" data-code="' + esc(orderCode) + '" onclick="viewDeliveryPhoto(this.dataset.code)" style="color:#6f42c1; border:1px solid #6f42c1; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;" title="Ver foto enviada"><i class="fas fa-camera"></i> Foto</button>'
+                        : '')
+                    + '<button type="button" data-code="' + esc(orderCode) + '" onclick="undoDelivery(this.dataset.code)" style="color:#dc3545; border:1px solid #dc3545; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;" title="Apagar foto e tentar de novo"><i class="fas fa-undo"></i> Desfazer</button>'
+                    + '</div>'
+                : '<button type="button" data-code="' + esc(orderCode) + '" onclick="confirmDelivery(this.dataset.code)" class="btn" style="background:#27ae60; color:#fff; border:none; padding:8px 15px; border-radius:6px; cursor:pointer; width:auto;"><i class="fas fa-handshake"></i> CONFIRMAR ENTREGA</button>';
 
-            // Acumula a linha na string
-            htmlTabela += `
-                <tr>
-                    <td style="font-weight: bold;">${order.code}</td>
-                    <td>${order.client_name}</td>
-                    <td style="text-align: center; font-weight: bold; color: #0b4da2;">${volumeExibicao}</td>
-                    <td>
-                        <span class="badge" style="background: ${isDelivered ? '#27ae60' : '#f39c12'}; color: white; padding: 4px 8px; border-radius: 4px;">
-                            ${order.status}
-                        </span>
-                    </td>
-                    <td style="text-align: center;">
-                        ${isDelivered 
-                            ? `<span style="color: #27ae60; font-weight: bold;"><i class="fas fa-check-circle"></i> JÁ ENTREGUE</span>
-                               <div style="display:flex; justify-content:center; gap:5px; margin-top:8px;">
-                                   ${order.has_proof_image ? `<button onclick='viewDeliveryPhoto("${order.code}")' style="color:#6f42c1; border:1px solid #6f42c1; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;" title="Ver foto enviada"><i class="fas fa-camera"></i> Foto</button>` : ''}
-                                   <button onclick="undoDelivery('${order.code}')" style="color:#dc3545; border:1px solid #dc3545; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;" title="Apagar foto e tentar de novo"><i class="fas fa-undo"></i> Desfazer</button>
-                               </div>` 
-                            : `<button onclick="confirmDelivery('${order.code}')" class="btn" style="background: #27ae60; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer;">
-                                <i class="fas fa-handshake"></i> CONFIRMAR ENTREGA
-                               </button>`
-                        }
-                    </td>
-                </tr>
-            `;
+            htmlTabela += '<tr>'
+                + '<td data-label="Código" style="font-weight:bold;">' + esc(orderCode || '-') + '</td>'
+                + '<td data-label="Cliente">' + esc(order.client_name || '-') + '</td>'
+                + '<td data-label="Volumes" style="text-align:center; font-weight:bold; color:#0b4da2;">' + esc(volumeExibicao) + '</td>'
+                + '<td data-label="Status Atual"><span class="badge" style="background:' + (isDelivered ? '#27ae60' : '#f39c12') + '; color:#fff; padding:4px 8px; border-radius:6px;">' + esc(order.status || '-') + '</span></td>'
+                + '<td data-label="Ação" style="text-align:center;">' + actionHtml + '</td>'
+                + '</tr>';
         });
 
-        // Injeta tudo de uma vez só na tela
-        list.innerHTML = htmlTabela;
-
+        list.innerHTML = htmlTabela || '<tr><td colspan="5" style="text-align:center; padding:18px; color:#64748b;">Nenhuma entrega encontrada para os filtros selecionados.</td></tr>';
     } catch (err) {
-        console.error("Erro ao carregar lista de entregas:", err);
+        console.error('Erro ao carregar lista de entregas:', err);
+        const list = document.getElementById('delivery-list');
+        if (list) list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ao carregar entregas. Tente novamente.</td></tr>';
     }
 }
 // ==========================================
