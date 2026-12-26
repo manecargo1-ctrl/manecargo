@@ -5108,41 +5108,73 @@ async function forceBackup() {
 // ==========================================
 
 async function loadExpenses() {
-    // 1. Carrega a Lista
-    const res = await fetch('/api/expenses/list');
-    const list = await res.json();
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const fmtBRL = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const tbody = document.getElementById('expenses-list');
-    
-    if(tbody) {
-        tbody.innerHTML = '';
-        list.forEach(e => {
-            const val = parseFloat(e.amount).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-            const date = new Date(e.date).toLocaleDateString('pt-BR');
-            tbody.innerHTML += `
-                <tr>
-                    <td>${date}</td>
-                    <td>${e.description}</td>
-                    <td><span class="status-badge" style="background:#eee; color:#333;">${e.category}</span></td>
-                    <td style="color:red; font-weight:bold;">- ${val}</td>
-                    <td><button onclick="deleteExpense(${e.id})" style="color:red; border:none; cursor:pointer;">X</button></td>
-                </tr>
-            `;
-        });
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px;">Carregando despesas... <i class="fas fa-spinner fa-spin"></i></td></tr>';
     }
 
-    // 2. Carrega o Relatório Financeiro (Cards Coloridos)
-    const resFin = await fetch('/api/financial-report');
-    const fin = await resFin.json();
+    try {
+        const res = await fetch('/api/expenses/list');
+        if (res.status === 401) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito ao administrador.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar despesas.</td></tr>';
+        } else if (tbody) {
+            const raw = await res.json();
+            const list = Array.isArray(raw) ? raw : [];
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#64748b;">Nenhuma despesa registrada.</td></tr>';
+            } else {
+                tbody.innerHTML = list.map(e => {
+                    const eid = Number(e.id) || 0;
+                    const dt = e.date ? new Date(e.date) : null;
+                    const date = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : '-';
+                    return '<tr>'
+                        + '<td data-label="Data">' + esc(date) + '</td>'
+                        + '<td data-label="Descrição">' + esc(e.description || '-') + '</td>'
+                        + '<td data-label="Categoria"><span class="status-badge" style="background:#e2e8f0; color:#334155; padding:2px 8px; border-radius:999px; font-size:12px;">' + esc(e.category || '-') + '</span></td>'
+                        + '<td data-label="Valor" style="color:#b91c1c; font-weight:bold;">- ' + esc(fmtBRL(e.amount)) + '</td>'
+                        + '<td data-label="Ação"><button type="button" onclick="deleteExpense(' + eid + ')" title="Excluir despesa" style="color:#b91c1c; background:#fee2e2; border:none; border-radius:6px; padding:4px 9px; cursor:pointer; font-weight:bold;">X</button></td>'
+                        + '</tr>';
+                }).join('');
+            }
+        }
+    } catch (err) {
+        console.error('Erro ao carregar despesas:', err);
+        if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro de conexão ao carregar despesas.</td></tr>';
+    }
 
-    if(document.getElementById('fin-revenue')) {
-        document.getElementById('fin-revenue').innerText = parseFloat(fin.revenue).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-        document.getElementById('fin-expenses').innerText = parseFloat(fin.expenses).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-        
+    try {
+        const resFin = await fetch('/api/financial-report');
+        if (!resFin.ok) return;
+        const fin = await resFin.json();
+        if (!fin || typeof fin !== 'object') return;
+        const revEl = document.getElementById('fin-revenue');
+        const expEl = document.getElementById('fin-expenses');
         const profitEl = document.getElementById('fin-profit');
-        profitEl.innerText = parseFloat(fin.profit).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-        
-        // Se prejuízo, fica vermelho. Se lucro, verde.
-        profitEl.style.color = fin.profit >= 0 ? '#28a745' : '#dc3545';
+        const profitVal = Number(fin.profit) || 0;
+        if (revEl) revEl.innerText = fmtBRL(fin.revenue);
+        if (expEl) expEl.innerText = fmtBRL(fin.expenses);
+        if (profitEl) {
+            profitEl.innerText = fmtBRL(profitVal);
+            profitEl.style.color = profitVal >= 0 ? '#16a34a' : '#dc2626';
+        }
+    } catch (err) {
+        console.error('Erro ao carregar relatório financeiro:', err);
     }
 }
 
@@ -5238,57 +5270,81 @@ async function loadSystemLogs() {
 // ==========================================
 
 async function loadShipments() {
-    // 1. Carrega Embarques Existentes
-    const res = await fetch('/api/shipments/list');
-    const shipments = await res.json();
-    
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const table = document.getElementById('shipments-list');
     const select = document.getElementById('target-shipment');
-    
-    table.innerHTML = '';
-    select.innerHTML = '<option value="">-- Selecione para Adicionar --</option>';
-
-    shipments.forEach(s => {
-        // Preenche Tabela
-        table.innerHTML += `
-            <tr>
-                <td><strong>${s.code}</strong></td>
-                <td>${s.type}</td>
-                <td>${new Date(s.departure_date).toLocaleDateString('pt-GB')}</td>
-                <td>${s.box_count} caixas</td>
-                <td>
-                    <button onclick="printManifest(${s.id})" class="btn" style="padding: 5px 10px; font-size: 11px; background: #0b4da2;">
-                        <i class="fas fa-file-alt"></i> MANIFESTO
-                    </button>
-                </td>
-            </tr>
-        `;
-        
-        // Preenche Select (Apenas se estiver Aberto)
-        if(s.status === 'Aberto') {
-            select.innerHTML += `<option value="${s.id}">${s.code} (${s.type})</option>`;
-        }
-    });
-
-    // 2. Carrega Caixas Pendentes (Sem lote)
-    const resBoxes = await fetch('/api/shipments/pending-boxes');
-    const boxes = await resBoxes.json();
     const list = document.getElementById('pending-boxes-list');
-    
-    list.innerHTML = '';
-    if(boxes.length === 0) list.innerHTML = '<li style="padding:10px; text-align:center; color:#777;">Nenhuma caixa pendente.</li>';
 
-    boxes.forEach(b => {
-        list.innerHTML += `
-            <li style="background: white; padding: 10px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                    <strong>${b.box_code}</strong><br>
-                    <small>${b.client_name}</small>
-                </div>
-                <button onclick="addToShipment(${b.id})" style="background: #28a745; color: white; border: none; border-radius: 50%; width: 25px; height: 25px; cursor: pointer;">+</button>
-            </li>
-        `;
-    });
+    if (table) table.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:16px;">Carregando embarques... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+    if (list) list.innerHTML = '<li style="padding:10px; text-align:center; color:#64748b;">Carregando caixas pendentes...</li>';
+
+    try {
+        const res = await fetch('/api/shipments/list');
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito à equipe.'
+                : res.status === 429 ? 'Muitos acessos simultâneos. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar embarques.';
+            if (table) table.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:16px; color:#b91c1c;">' + msg + '</td></tr>';
+            if (list) list.innerHTML = '';
+            return;
+        }
+        const raw = await res.json();
+        const shipments = Array.isArray(raw) ? raw : [];
+        let rowsHtml = '';
+        let optionsHtml = '<option value="">-- Selecione para Adicionar --</option>';
+        shipments.forEach(s => {
+            if (!s) return;
+            const sid = Number(s.id) || 0;
+            const dt = s.departure_date ? new Date(s.departure_date) : null;
+            const dateStr = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-GB') : '-';
+            const count = Number(s.box_count) || 0;
+            rowsHtml += '<tr>'
+                + '<td data-label="Código"><strong>' + esc(s.code || '-') + '</strong></td>'
+                + '<td data-label="Tipo">' + esc(s.type || '-') + '</td>'
+                + '<td data-label="Saída">' + esc(dateStr) + '</td>'
+                + '<td data-label="Caixas">' + count + ' caixas</td>'
+                + '<td data-label="Manifesto"><button type="button" onclick="printManifest(' + sid + ')" class="btn" style="padding:5px 10px; font-size:11px; background:#0b4da2; width:auto;"><i class="fas fa-file-alt"></i> MANIFESTO</button></td>'
+                + '</tr>';
+            if (s.status === 'Aberto') {
+                optionsHtml += '<option value="' + sid + '">' + esc(s.code || '-') + ' (' + esc(s.type || '-') + ')</option>';
+            }
+        });
+        if (table) {
+            table.innerHTML = rowsHtml || '<tr><td colspan="5" style="text-align:center; padding:16px; color:#64748b;">Nenhum embarque cadastrado.</td></tr>';
+        }
+        if (select) select.innerHTML = optionsHtml;
+    } catch (err) {
+        console.error('Erro ao carregar embarques:', err);
+        if (table) table.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:16px; color:#b91c1c;">Erro de conexão ao carregar embarques.</td></tr>';
+    }
+
+    if (!list) return;
+    try {
+        const resBoxes = await fetch('/api/shipments/pending-boxes');
+        if (!resBoxes.ok) {
+            list.innerHTML = '<li style="padding:10px; text-align:center; color:#b91c1c;">Erro ' + Number(resBoxes.status) + ' ao carregar caixas pendentes.</li>';
+            return;
+        }
+        const rawBoxes = await resBoxes.json();
+        const boxes = Array.isArray(rawBoxes) ? rawBoxes : [];
+        if (boxes.length === 0) {
+            list.innerHTML = '<li style="padding:10px; text-align:center; color:#64748b;">Nenhuma caixa pendente.</li>';
+            return;
+        }
+        list.innerHTML = boxes.map(b => {
+            const bid = Number(b.id) || 0;
+            return '<li style="background:#fff; padding:10px; border-bottom:1px solid #ddd; display:flex; justify-content:space-between; align-items:center; gap:8px;">'
+                + '<div><strong>' + esc(b.box_code || '-') + '</strong><br><small>' + esc(b.client_name || '-') + '</small></div>'
+                + '<button type="button" onclick="addToShipment(' + bid + ')" title="Adicionar ao lote" style="background:#28a745; color:#fff; border:none; border-radius:50%; width:28px; height:28px; cursor:pointer; font-weight:bold;">+</button>'
+                + '</li>';
+        }).join('');
+    } catch (err) {
+        console.error('Erro ao carregar caixas pendentes:', err);
+        list.innerHTML = '<li style="padding:10px; text-align:center; color:#b91c1c;">Erro de conexão ao carregar caixas pendentes.</li>';
+    }
 }
 
 // Criar Embarque
@@ -7080,40 +7136,59 @@ async function viewDeliveryPhoto(code) {
 // ==========================================
 async function loadDeliveryList() {
     try {
+        const esc = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const list = document.getElementById('delivery-list');
-        if(!list) return;
+        if (!list) return;
 
-        // Tenta usar a memória local primeiro. Se não existir, aí sim busca no banco.
-        let orders = window.todasEncomendas;
+        let orders = Array.isArray(window.todasEncomendas) ? window.todasEncomendas : null;
         if (!orders) {
-            const response = await fetch('/api/orders'); 
-            orders = await response.json();
-            window.todasEncomendas = orders; // Salva para a próxima vez
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px;">Carregando entregas... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+            const response = await fetch('/api/orders');
+            if (response.status === 401) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+                return;
+            }
+            if (response.status === 403) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito à equipe.</td></tr>';
+                return;
+            }
+            if (response.status === 429) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+                return;
+            }
+            if (!response.ok) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(response.status) + ' ao carregar entregas.</td></tr>';
+                return;
+            }
+            const rawOrders = await response.json();
+            if (!Array.isArray(rawOrders)) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Resposta inválida ao carregar entregas.</td></tr>';
+                return;
+            }
+            orders = rawOrders;
+            window.todasEncomendas = orders;
         }
 
         const toggleBtn = document.getElementById('toggle-deliveries');
         const showCompleted = toggleBtn ? toggleBtn.checked : false;
-        
         const filterSelect = document.getElementById('delivery-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
 
-        // Atualiza o Filtro de Lotes de forma eficiente
         if (filterSelect) {
-            const todosOsLotes = orders.map(o => o.lote || 'Sem Lote');
+            const todosOsLotes = orders.map(o => String((o && o.lote) || 'Sem Lote'));
             const lotesUnicos = [...new Set(todosOsLotes)].sort();
-
             let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
             lotesUnicos.forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
+                htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>';
             });
             filterSelect.innerHTML = htmlFiltro;
-            
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
         }
 
-        // Variável para acumular o HTML (Evita travar o celular com appendChild)
         let htmlTabela = '';
 
         orders.forEach(order => {
@@ -8472,104 +8547,104 @@ async function saveReceiver(e) {
 }
 // --- CARREGAR E SOMAR OS ITENS DA LISTA DE EMBARQUE ---
 async function loadManifest() {
+    const tbody = document.getElementById('manifest-list');
+    if (!tbody) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px;">Carregando lista de embarque... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+
     try {
         const res = await fetch('/api/manifest');
+        if (res.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito à equipe.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar lista de embarque.</td></tr>';
+            return;
+        }
         const json = await res.json();
-        
-        if (!json.success) return alert("Erro ao carregar lista de embarque.");
+        if (!json || !json.success || !Array.isArray(json.data)) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Não foi possível carregar a lista de embarque.</td></tr>';
+            return;
+        }
 
-        // 🧠 CÉREBRO DO FILTRO DE LOTE DO MANIFESTO 🧠
         const filterSelect = document.getElementById('manifest-lote-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : 'Todos';
-
-        // 1. Aprende quais lotes vieram do banco e cria as opções
         if (filterSelect) {
-            const lotesUnicos = [...new Set(json.data.map(row => row.lote || 'Sem Lote'))];
-            
-            // Só recria as opções se o select estiver vazio, para não perder a seleção ao atualizar
+            const lotesUnicos = [...new Set(json.data.map(row => String((row && row.lote) || 'Sem Lote')))].sort();
             if (filterSelect.options.length <= 1) {
                 let htmlFiltro = '<option value="Todos">📦 Todos os Envios</option>';
-                lotesUnicos.sort().forEach(l => htmlFiltro += `<option value="${l}">✈️ ${l}</option>`);
+                lotesUnicos.forEach(l => {
+                    htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>';
+                });
                 filterSelect.innerHTML = htmlFiltro;
-                filterSelect.value = loteSelecionado; // Restaura a opção que o usuário clicou
+                filterSelect.value = (loteSelecionado && (loteSelecionado === 'Todos' || lotesUnicos.includes(loteSelecionado))) ? loteSelecionado : 'Todos';
             }
         }
 
-        // 2. FILTRA OS DADOS BASEADO NO LOTE ESCOLHIDO
         let dadosFiltrados = json.data;
         if (loteSelecionado !== 'Todos') {
-            dadosFiltrados = dadosFiltrados.filter(row => (row.lote || 'Sem Lote') === loteSelecionado);
+            dadosFiltrados = dadosFiltrados.filter(row => String((row && row.lote) || 'Sem Lote') === loteSelecionado);
         }
 
-        const tbody = document.getElementById('manifest-list');
-        tbody.innerHTML = '';
-        let itemMap = {};
-
-        // 3. Soma as quantidades usando apenas os dados filtrados!
+        const itemMap = {};
         dadosFiltrados.forEach(row => {
-            if (!row.items) return; 
-            
-            let itemsArray = row.items.split(/,|\n/);
-            
-            itemsArray.forEach(item => {
-                let cleanItem = item.trim();
+            if (!row || !row.items) return;
+            String(row.items).split(/,|\n/).forEach(item => {
+                const cleanItem = item.trim();
                 if (!cleanItem) return;
-
-                let match = cleanItem.match(/^(\d+)\s*(.*)$/) || cleanItem.match(/^(.*)\s+(\d+)$/);
-                let qtd = 1; 
+                const match = cleanItem.match(/^(\d+)\s*(.*)$/) || cleanItem.match(/^(.*)\s+(\d+)$/);
+                let qtd = 1;
                 let nome = cleanItem;
-
                 if (match) {
-                    if (!isNaN(match[1])) { 
-                        qtd = parseInt(match[1]); 
-                        nome = match[2]; 
-                    } else { 
-                        qtd = parseInt(match[2]); 
-                        nome = match[1]; 
+                    if (!isNaN(match[1]) && match[1] !== '') {
+                        qtd = parseInt(match[1], 10);
+                        nome = match[2];
+                    } else {
+                        qtd = parseInt(match[2], 10);
+                        nome = match[1];
                     }
                 }
-
-                nome = nome.trim().toUpperCase();
-                if (nome === "") nome = "ITENS DIVERSOS";
-
-                if (itemMap[nome]) {
-                    itemMap[nome] += qtd;
-                } else {
-                    itemMap[nome] = qtd;
-                }
+                nome = String(nome || '').trim().toUpperCase() || 'ITENS DIVERSOS';
+                itemMap[nome] = (itemMap[nome] || 0) + (isNaN(qtd) ? 1 : qtd);
             });
         });
 
-        // Transforma o dicionário em lista e desenha na tabela
-        let keys = Object.keys(itemMap).sort(); 
-        
-        if(keys.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="2" style="text-align:center;">Nenhum produto encontrado para o filtro: ${loteSelecionado}.</td></tr>`;
+        const keys = Object.keys(itemMap).sort();
+        if (keys.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#64748b;">Nenhum produto encontrado para o filtro: ' + esc(loteSelecionado) + '.</td></tr>';
             return;
         }
 
         let totalGeral = 0;
-
+        let htmlBuffer = '';
         keys.forEach(nome => {
-            let qtd = itemMap[nome];
+            const qtd = itemMap[nome];
             totalGeral += qtd;
-            tbody.innerHTML += `
-                <tr>
-                    <td style="text-align: center; font-weight: bold; font-size: 16px; color: #d32f2f;">${qtd}</td>
-                    <td style="font-weight: bold; color: #0b4da2;">${nome}</td>
-                </tr>
-            `;
+            htmlBuffer += '<tr>'
+                + '<td style="text-align:center; font-weight:bold; font-size:16px; color:#d32f2f;">' + Number(qtd) + '</td>'
+                + '<td style="font-weight:bold; color:#0b4da2;">' + esc(nome) + '</td>'
+                + '</tr>';
         });
-
-        tbody.innerHTML += `
-            <tr style="background-color: #e9ecef;">
-                <td style="text-align: center; font-weight: 900; font-size: 18px;">${totalGeral}</td>
-                <td style="font-weight: 900; font-size: 18px;">TOTAL DE ITENS</td>
-            </tr>
-        `;
-
+        htmlBuffer += '<tr style="background-color:#e9ecef;">'
+            + '<td style="text-align:center; font-weight:900; font-size:18px;">' + Number(totalGeral) + '</td>'
+            + '<td style="font-weight:900; font-size:18px;">TOTAL DE ITENS</td>'
+            + '</tr>';
+        tbody.innerHTML = htmlBuffer;
     } catch (err) {
-        console.error(err);
+        console.error('Erro ao carregar manifesto:', err);
+        tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Erro de conexão ao carregar lista de embarque.</td></tr>';
     }
 }
 // --- BAIXAR PDF DA LISTA DE EMBARQUE ---

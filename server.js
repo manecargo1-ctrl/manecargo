@@ -1613,7 +1613,8 @@ app.post('/api/register', (req, res) => {
 
 // 1. Adicionar Despesa
 app.post('/api/expenses/add', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
     const { description, category, amount, date } = req.body;
 
     db.run("INSERT INTO expenses (description, category, amount, date) VALUES (?, ?, ?, ?)",
@@ -1624,7 +1625,8 @@ app.post('/api/expenses/add', (req, res) => {
 
 // 2. Listar Despesas
 app.get('/api/expenses/list', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
     db.all("SELECT * FROM expenses ORDER BY date DESC", (err, rows) => {
         res.json(rows || []);
@@ -1894,7 +1896,8 @@ app.post('/api/admin/broadcast-zap', (req, res) => {
     });
 });
 app.post('/api/expenses/delete', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
     const id = req.body.id;
 
@@ -4263,7 +4266,8 @@ app.get('/api/admin/force-backup', (req, res) => {
 
 // 1. Criar Novo Embarque
 app.post('/api/shipments/create', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
     const { code, type, departure_date } = req.body;
 
     db.run("INSERT INTO shipments (code, type, status, departure_date) VALUES (?, ?, 'Aberto', ?)",
@@ -4294,7 +4298,8 @@ app.get('/api/shipments/pending-boxes', (req, res) => {
 
 // 4. Adicionar Caixa ao Embarque
 app.post('/api/shipments/add-box', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
     const { shipment_id, box_id } = req.body;
 
     db.run("UPDATE boxes SET shipment_id = ? WHERE id = ?", [shipment_id, box_id], (err) => {
