@@ -811,6 +811,8 @@ app.use([
     '/api/add-lote-box',
     '/api/clients',
     '/api/schedule/status',
+    '/api/schedule/lotes',
+    '/api/invoices/check_amount',
     '/api/videos/delete-bulk'
 ], requireStaffApi);
 
@@ -835,10 +837,10 @@ app.use([
     '/api/print-receipt',
     '/api/receipt-data',
     '/api/invoices/my_invoices',
-    '/api/invoices/check_amount',
     '/api/invoices/check-status',
     '/receber-comprovante',
-    '/api/gerar-pix'
+    '/api/gerar-pix',
+    '/api/schedule/availability'
 ], requireAuthApi);
 
 app.use('/api/orders/by-client/:clientId', requireAuthApi, (req, res, next) => {
