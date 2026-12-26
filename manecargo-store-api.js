@@ -124,6 +124,13 @@ module.exports = function registerManeCargoStore(app, db) {
         next();
     };
 
+    const requireAdminAuth = (req, res, next) => {
+        if (!req.session || !req.session.userId || req.session.role !== 'admin') {
+            return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
+        }
+        next();
+    };
+
     // =========================================================================
     // 1. CONFIGURAÇÕES DA EMPRESA, CÂMBIO MULTI-MOEDA & CONTAS DE PAGAMENTO
     // =========================================================================
@@ -152,7 +159,9 @@ module.exports = function registerManeCargoStore(app, db) {
                     iban_eur: cfg.iban_eur || 'BE10 9671 7344 9504',
                     swift_bic: cfg.swift_bic || 'TRWIBEB1XXX',
                     eur_holder: cfg.eur_holder || 'BACAR MANE',
-                    c6_bank_info: cfg.c6_bank_info || 'Banco 336 - Banco C6 S.A. | Ag: 0001 | CC: 34002091-1 | CNPJ: 21.633.368/0001-67 | MANE CARGO',
+                    cora_bank_info: cfg.cora_bank_info || 'Banco 403 - Cora SCFI | Ag: 0001 | CC: 1086999-0 | CNPJ: 21.633.368/0001-67 | AGENCIA IBI BRAZIL | Pix: 957f2f76-de64-4771-b996-04495b873574',
+            cora_pix_key: cfg.cora_pix_key || '957f2f76-de64-4771-b996-04495b873574',
+            c6_bank_info: cfg.cora_bank_info || 'Banco 403 - Cora SCFI | Ag: 0001 | CC: 1086999-0 | CNPJ: 21.633.368/0001-67 | AGENCIA IBI BRAZIL | Pix: 957f2f76-de64-4771-b996-04495b873574',
                     usd_account: cfg.usd_account || '',
                     rate_eur_brl: rates.eur,
                     rate_usd_brl: rates.usd,
@@ -181,7 +190,9 @@ module.exports = function registerManeCargoStore(app, db) {
                     iban_eur: cfg.iban_eur || 'BE10 9671 7344 9504',
                     swift_bic: cfg.swift_bic || 'TRWIBEB1XXX',
                     eur_holder: cfg.eur_holder || 'BACAR MANE',
-                    c6_bank_info: cfg.c6_bank_info || 'Banco 336 - Banco C6 S.A. | Ag: 0001 | CC: 34002091-1 | CNPJ: 21.633.368/0001-67 | MANE CARGO',
+                    cora_bank_info: cfg.cora_bank_info || 'Banco 403 - Cora SCFI | Ag: 0001 | CC: 1086999-0 | CNPJ: 21.633.368/0001-67 | AGENCIA IBI BRAZIL | Pix: 957f2f76-de64-4771-b996-04495b873574',
+            cora_pix_key: cfg.cora_pix_key || '957f2f76-de64-4771-b996-04495b873574',
+            c6_bank_info: cfg.cora_bank_info || 'Banco 403 - Cora SCFI | Ag: 0001 | CC: 1086999-0 | CNPJ: 21.633.368/0001-67 | AGENCIA IBI BRAZIL | Pix: 957f2f76-de64-4771-b996-04495b873574',
                     usd_account: cfg.usd_account || '',
                     support_whatsapp: cfg.support_whatsapp || cfg.admin_whatsapp || '',
                     mp_enabled: Boolean(process.env.MP_ACCESS_TOKEN || process.env.MERCADOPAGO_ACCESS_TOKEN),
@@ -202,12 +213,12 @@ module.exports = function registerManeCargoStore(app, db) {
         }
     });
 
-    app.post('/api/admin/company-settings', requireStaffAuth, async (req, res) => {
+    app.post('/api/admin/company-settings', requireAdminAuth, async (req, res) => {
         try {
             const allowedKeys = [
                 'company_name', 'company_slogan', 'company_cnpj', 'origin_address', 'origin_city', 'origin_phone',
                 'admin_whatsapp', 'bissau_address', 'bissau_neighborhood', 'bissau_phone', 'support_email', 'support_whatsapp',
-                'origin_hub', 'destination_hub', 'pix_key', 'pix_holder', 'pix_city',
+                'origin_hub', 'destination_hub', 'pix_key', 'pix_holder', 'pix_city', 'cora_bank_info', 'cora_pix_key', 'cora_pix_holder', 'cora_pix_city',
                 'orange_money_number', 'mtn_momo_number', 'iban_eur', 'usd_account',
                 'rate_eur_brl', 'rate_usd_brl', 'rate_xof_brl',
                 'air_freight_per_kg', 'sea_freight_per_kg'
@@ -230,7 +241,7 @@ module.exports = function registerManeCargoStore(app, db) {
     });
 
     // Sincronizar cotações internacionais online (BRL <-> EUR, USD, XOF)
-    app.post('/api/admin/company-settings/sync-fx', requireStaffAuth, async (_req, res) => {
+    app.post('/api/admin/company-settings/sync-fx', requireAdminAuth, async (_req, res) => {
         try {
             const resp = await fetch('https://open.er-api.com/v6/latest/BRL');
             const data = await resp.json();

@@ -633,13 +633,16 @@ function showSection(sectionId) {
         console.warn("⚠️ A aba", sectionId, "não foi encontrada no HTML!");
     }
 
-    // 3. MÁGICA VISUAL: Atualiza os botões do menu (deixa o botão clicado aceso com a classe 'active')
+    // 3. Atualiza os botões do menu com match exato da seção
+    const safeSec = String(sectionId || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const secRegex = new RegExp("showSection\\(['\"]" + safeSec + "['\"]\\)");
     const navButtons = document.querySelectorAll('.nav-links button, .bottom-nav-item, .nav-item');
     navButtons.forEach(btn => {
-        btn.classList.remove('active');
-        // Se o clique do botão faz menção a essa tela, ele ganha o destaque visual
-        if (btn.getAttribute('onclick') && btn.getAttribute('onclick').includes(sectionId)) {
-            btn.classList.add('active');
+        const oc = btn.getAttribute('onclick') || '';
+        const isMatch = secRegex.test(oc);
+        btn.classList.toggle('active', isMatch);
+        if (btn.closest('.dashboard-nav')) {
+            btn.classList.toggle('mc-adm-active', isMatch);
         }
     });
 
@@ -655,6 +658,7 @@ function showSection(sectionId) {
         case 'labels-view':      if(typeof loadLabels === 'function') loadLabels(); break;
         case 'expenses-view':    if(typeof loadExpenses === 'function') loadExpenses(); break;
         case 'logs-view':        if(typeof loadSystemLogs === 'function') loadSystemLogs(); break;
+        case 'access-logs-view': if(typeof loadAccessLogs === 'function') loadAccessLogs(); break;
         case 'shipments-view':   if(typeof loadShipments === 'function') loadShipments(); break;
         case 'receipts-view':    if(typeof loadReceipts === 'function') loadReceipts(); break;
         case 'finances-view':    if(typeof loadFinances === 'function') loadFinances(); break;
@@ -775,176 +779,171 @@ async function loadPrice() {
     }
 }
 
-function savePrice() {
-    const price = parseFloat(document.getElementById('price-input').value);
-    if (isNaN(price)) return alert("Digite um valor válido");
+async function savePrice() {
+    const input = document.getElementById('price-input');
+    if (!input) return;
+    const price = Number(String(input.value).replace(',', '.'));
+    if (!Number.isFinite(price) || price < 0) {
+        return alert('Digite um valor válido maior ou igual a zero.');
+    }
 
-    fetch('/api/config/price', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ price: price })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if(data.success) {
-            alert("Preço atualizado com sucesso!");
-            loadPrice(); 
+    try {
+        const res = await fetch('/api/config/price', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ price })
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            alert('Preço atualizado com sucesso!');
+            loadPrice();
         } else {
-            alert("Erro ao salvar.");
+            alert(data.msg || ('Erro ' + res.status + ' ao salvar preço.'));
         }
-    });
+    } catch (err) {
+        console.error('Erro ao salvar preço:', err);
+        alert('Erro de conexão ao salvar preço.');
+    }
 }
 
 // --- SISTEMA DE ENCOMENDAS E CAIXAS INTELIGENTE (TURBINADO) ---
 let boxLimit = 50; // Quantas caixas mostrar por vez
 
 async function loadBoxes() {
+    const tbody = document.getElementById('box-table-body');
+    const summaryContainer = document.getElementById('box-summary-container');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="mc-list-state-cell" style="text-align:center; padding:18px;">Carregando caixas... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+    if (summaryContainer) summaryContainer.innerHTML = '';
+
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
     try {
         const res = await fetch('/api/boxes');
+        if (res.status === 401) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Sessão expirada</strong>Faça login novamente para ver seus boxes.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e tente atualizar.<br><button type="button" onclick="loadBoxes()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Não foi possível carregar os boxes</strong>Erro ' + Number(res.status) + ' no servidor.<br><button type="button" onclick="loadBoxes()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
         let list = await res.json();
-        if (!Array.isArray(list)) list = []; 
-        const tbody = document.getElementById('box-table-body');
-        const summaryContainer = document.getElementById('box-summary-container');
+        if (!Array.isArray(list)) list = [];
         const toggleBtn = document.getElementById('toggle-boxes');
         const showCompleted = toggleBtn ? toggleBtn.checked : false;
-        
-        // 🧠 CÉREBRO DO FILTRO DE LOTES 🧠
+        const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
+
         const filterSelect = document.getElementById('filter-box-lote');
-        
         let loteSelecionado = filterSelect ? filterSelect.value : 'Todos';
-        
-        // Se for o cliente logado, ele puxa o lote do Seletor Mestre do Painel VIP
-        if (currentUser.role === 'client') {
+        if (isClient) {
             const mainFilter = document.getElementById('main-shipment-filter');
             if (mainFilter) {
                 loteSelecionado = mainFilter.value !== '' ? mainFilter.value : 'Todos';
             }
         }
 
-        // Aprende quais lotes existem e cria os botões do filtro
         if (filterSelect) {
-            const lotesUnicos = [...new Set(list.map(b => b.lote || 'Sem Lote'))];
+            const lotesUnicos = [...new Set(list.map(b => b.lote || 'Sem Lote'))].sort();
             let htmlFiltro = '<option value="Todos">📦 Todos os Envios</option>';
-            lotesUnicos.sort().forEach(l => htmlFiltro += `<option value="${l}">✈️ ${l}</option>`);
+            lotesUnicos.forEach(l => { htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>'; });
             filterSelect.innerHTML = htmlFiltro;
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === 'Todos') filterSelect.value = loteSelecionado;
         }
 
-        // Filtra a lista inteira baseada no Lote escolhido
         if (loteSelecionado !== 'Todos') {
             list = list.filter(b => (b.lote || 'Sem Lote') === loteSelecionado);
         }
-        
-        if(!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Carregando caixas...</td></tr>';
-        if(summaryContainer) summaryContainer.innerHTML = '';
+        if (!tbody) return;
 
-        // 1. FAZ A MATEMÁTICA COM TODAS AS CAIXAS (SEPARANDO POR LOTE E BOX)
         const boxTotals = {};
         list.forEach(b => {
             const status = b.status || b.order_status || '';
-            if ((status === 'Entregue' || status === 'Pago') && currentUser.role !== 'client' && !showCompleted) return;
-            
+            if ((status === 'Entregue' || status === 'Pago') && !isClient && !showCompleted) return;
             const code = b.box_code || 'SEM-BOX';
             if (code === 'SEM-BOX') return;
-
             const lote = b.lote || 'Sem Lote';
             const weight = parseFloat(b.order_weight) || 0;
-            
-            // Cria uma chave única: "1º Envio - BOX-001"
-            const chaveUnica = `${lote} | ${code}`;
-
-            if (!boxTotals[chaveUnica]) {
-                boxTotals[chaveUnica] = { lote: lote, code: code, peso: 0 };
-            }
-            boxTotals[chaveUnica].peso += weight; 
+            const chaveUnica = lote + ' | ' + code;
+            if (!boxTotals[chaveUnica]) boxTotals[chaveUnica] = { lote, code, peso: 0 };
+            boxTotals[chaveUnica].peso += weight;
         });
 
-        // 2. CRIA OS CARTÕES DE RESUMO
         if (summaryContainer && Object.keys(boxTotals).length > 0) {
-            let cardsHTML = '';
-            // Agora ele usa a chave única para não misturar envios diferentes
-            for (const [chave, dados] of Object.entries(boxTotals)) {
-                cardsHTML += `
-                    <div style="background: #f4f9ff; border-left: 4px solid #00b1ea; padding: 10px 15px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); min-width: 150px; flex: 1;">
-                        <span style="font-size: 11px; color: #555; text-transform: uppercase;">📦 ${dados.lote}</span> <br>
-                        <strong style="font-size: 18px; color: #0b4da2;">${dados.code}</strong><br>
-                        <span style="font-size: 11px; color: #555;">Peso Total:</span> 
-                        <strong style="font-size: 16px; color: #d4af37;">${dados.peso.toFixed(2)} KG</strong>
-                    </div>
-                `;
-            }
-            summaryContainer.innerHTML = cardsHTML;
+            summaryContainer.innerHTML = Object.values(boxTotals).map(dados =>
+                '<div style="background:#f4f9ff; border-left:4px solid #00b1ea; padding:10px 15px; border-radius:4px; box-shadow:0 1px 3px rgba(0,0,0,0.1); min-width:150px; flex:1;">'
+                + '<span style="font-size:11px; color:#555; text-transform:uppercase;">📦 ' + esc(dados.lote) + '</span><br>'
+                + '<strong style="font-size:18px; color:#0b4da2;">' + esc(dados.code) + '</strong><br>'
+                + '<span style="font-size:11px; color:#555;">Peso Total:</span> '
+                + '<strong style="font-size:16px; color:#d4af37;">' + dados.peso.toFixed(2) + ' KG</strong>'
+                + '</div>'
+            ).join('');
         }
 
-        // Ordena a lista
-        list.sort((a, b) => (a.box_code || '').localeCompare((b.box_code || ''), undefined, {numeric: true, sensitivity: 'base'}));
+        list.sort((a, b) => String(a.box_code || '').localeCompare(String(b.box_code || ''), undefined, { numeric: true, sensitivity: 'base' }));
 
-        // 3. A MÁGICA DA VELOCIDADE
         let htmlBuffer = '';
         let itensRenderizados = 0;
-        let totalValidos = 0; 
+        let totalValidos = 0;
+        const limit = Number(typeof boxLimit !== 'undefined' ? boxLimit : 50) || 50;
+        const priceKg = Number(typeof globalPricePerKg !== 'undefined' ? globalPricePerKg : 0) || 0;
 
         for (let i = 0; i < list.length; i++) {
             const b = list[i];
             const status = b.status || b.order_status || '';
-            
-            if ((status === 'Entregue' || status === 'Pago') && currentUser.role !== 'client' && !showCompleted) continue;
-
+            if ((status === 'Entregue' || status === 'Pago') && !isClient && !showCompleted) continue;
             totalValidos++;
-            if (itensRenderizados >= boxLimit) continue; 
+            if (itensRenderizados >= limit) continue;
 
             const individualWeight = parseFloat(b.order_weight) || 0;
-            const freightValue = individualWeight * globalPricePerKg;
+            const freightValue = individualWeight * priceKg;
             const nfValue = parseFloat(b.nf_amount) || 0;
             const finalTotal = parseFloat(b.amount) || (freightValue + nfValue);
-            const isAdmin = currentUser.role !== 'client';
+            const boxIdNum = Number(b.id) || 0;
+            const boxCode = String(b.box_code || '-');
 
             let act = '-';
-            if (isAdmin) {
-                act = `
-                 <button onclick="printSimpleBoxLabel('${b.box_code}')" style="color:white; background:#ff9800; border:none; padding:5px 10px; cursor:pointer; border-radius:3px; margin-right:5px;" title="Imprimir Etiqueta da Caixa">
-                    <i class="fas fa-tag"></i> Etiqueta para Caixa
-                 </button>
-                 <button onclick="deleteBox(${b.id})" style="color:white; background:red; border:none; padding:5px 10px; cursor:pointer; border-radius:3px;">Excluir</button>`;
+            if (!isClient) {
+                act = '<button type="button" data-box-code="' + esc(boxCode) + '" onclick="printSimpleBoxLabel(this.dataset.boxCode)" style="color:white; background:#ff9800; border:none; padding:5px 10px; cursor:pointer; border-radius:4px; margin-right:5px;" title="Imprimir Etiqueta da Caixa"><i class="fas fa-tag"></i> Etiqueta para Caixa</button>'
+                    + '<button type="button" onclick="deleteBox(' + boxIdNum + ')" style="color:white; background:#dc3545; border:none; padding:5px 10px; cursor:pointer; border-radius:4px;">Excluir</button>';
             } else {
-                const textoBtn = b.receiver_name ? `✅ Destinatario: ${b.receiver_name.split(' ')[0]}` : '👤 Informar Destinatario';
-                const corBtn = b.receiver_name ? '#28a745' : '#f1c40f';
-                const corTexto = b.receiver_name ? '#fff' : '#000';
-                
-                // 🔴 A MÁGICA DO PULSO: Se não tiver nome, adiciona a classe que pulsa! Se já tiver, fica vazio.
-                const classePulse = b.receiver_name ? '' : 'pulse-action';
-
-                act = `<button class="${classePulse}" onclick="openReceiverModal(${b.id}, '${b.receiver_name || ''}', '${b.receiver_doc || ''}')" 
-                        style="background:${corBtn}; color:${corTexto}; border:none; padding:5px 10px; cursor:pointer; border-radius:4px; font-weight:bold; font-size:12px;">
-                        ${textoBtn}
-                       </button>`;
+                const recName = String(b.receiver_name || '');
+                const recDoc = String(b.receiver_doc || '');
+                const firstWord = recName.trim().split(/\s+/)[0] || '';
+                const textoBtn = recName ? ('✅ Destinatário: ' + esc(firstWord)) : '👤 Informar Destinatário';
+                const corBtn = recName ? '#16a34a' : '#f5c542';
+                const corTexto = recName ? '#fff' : '#0f172a';
+                const classePulse = recName ? '' : 'pulse-action';
+                act = '<button type="button" class="' + classePulse + '" data-box-id="' + boxIdNum + '" data-rec-name="' + esc(recName) + '" data-rec-doc="' + esc(recDoc) + '" onclick="openReceiverModal(Number(this.dataset.boxId), this.dataset.recName, this.dataset.recDoc)" style="background:' + corBtn + '; color:' + corTexto + '; border:none; padding:7px 12px; cursor:pointer; border-radius:8px; font-weight:700; font-size:12px;">' + textoBtn + '</button>';
             }
 
-            const clientCell = isAdmin ? `<td>${b.client_name || '-'}</td>` : `<td style="display:none;">${b.client_name || '-'}</td>`;
-
-            htmlBuffer += `
-            <tr>
-                <td style="font-weight:bold; color:#0b4da2; font-size:16px;">📦 ${b.box_code}</td>
-                ${clientCell}
-                <td>${b.order_code || '-'}</td>
-                <td>${individualWeight} Kg</td>
-                <td style="font-weight:bold; color:green;">R$ ${finalTotal.toFixed(2)}</td> 
-                <td>${b.products || '-'}</td>
-                <td>${act}</td>
-            </tr>`; 
+            const clientCell = !isClient ? '<td data-label="Cliente">' + esc(b.client_name || '-') + '</td>' : '<td style="display:none;">' + esc(b.client_name || '-') + '</td>';
+            htmlBuffer += '<tr>'
+                + '<td data-label="N° Box" style="font-weight:bold; color:#0b4da2; font-size:15px;">📦 ' + esc(boxCode) + '</td>'
+                + clientCell
+                + '<td data-label="Ref. Encomenda">' + esc(b.order_code || '-') + '</td>'
+                + '<td data-label="Peso">' + individualWeight.toFixed(2) + ' Kg</td>'
+                + '<td data-label="Valor Estimado" style="font-weight:bold; color:#059669;">R$ ' + finalTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</td>'
+                + '<td data-label="Produtos">' + esc(b.products || '-') + '</td>'
+                + '<td data-label="Ações" class="mc-list-actions-cell">' + act + '</td>'
+                + '</tr>';
             itensRenderizados++;
         }
-        
-        if (totalValidos > boxLimit) {
-            htmlBuffer += `
-            <tr>
-                <td colspan="7" style="text-align:center; padding: 20px;">
-                    <button onclick="loadMoreBoxes()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                        <i class="fas fa-chevron-down"></i> Mostrar mais caixas antigas...
-                    </button>
-                </td>
-            </tr>`;
+
+        if (totalValidos === 0) {
+            htmlBuffer = '<tr><td colspan="7" class="mc-list-state-cell"><div class="mc-list-state"><strong>Nenhum box encontrado</strong>Ainda não há caixas cadastradas para este filtro.</div></td></tr>';
+        } else if (totalValidos > limit) {
+            htmlBuffer += '<tr><td colspan="7" class="mc-list-state-cell" style="text-align:center; padding:18px;">'
+                + '<button type="button" onclick="loadMoreBoxes()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold; width:100%; max-width:300px;">'
+                + '<i class="fas fa-chevron-down"></i> Mostrar mais caixas antigas...</button></td></tr>';
         }
 
         tbody.innerHTML = htmlBuffer;
@@ -1240,90 +1239,124 @@ async function createAvailability(e) {
 
 // 3. FUNÇÃO ATUALIZADA: Carregar as agendas (Acorda a lista de lotes e quebra o Cache!)
 async function loadSchedules() {
-    loadScheduleLots();
+    if (typeof loadScheduleLots === 'function') loadScheduleLots();
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const container = document.getElementById('available-slots-container');
+    const tbody = document.getElementById('client-schedule-list');
+    const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
 
-    // 🚀 MÁGICA 1: Engana o navegador colocando a hora exata no link, obrigando ele a buscar dados frescos!
-    const tempoAgora = new Date().getTime();
-    const resSlots = await fetch(`/api/schedule/slots-15min?t=${tempoAgora}`, { cache: 'no-store' });
-    const responseSlots = await resSlots.json();
-    
-    const isBloqueado = responseSlots.status === "bloqueado";
-    const slots15min = responseSlots.data || [];
-
-    const resAppoint = await fetch(`/api/schedule/appointments?t=${tempoAgora}`, { cache: 'no-store' });
-    const appointments = await resAppoint.json();
-
-    if(currentUser.role !== 'client') {
-        renderAdminSchedule(appointments);
-        renderAdminAvailabilities();
-        return;
+    if (isClient && container) {
+        container.innerHTML = '<div class="mc-sch-state">Carregando horários disponíveis... <i class="fas fa-spinner fa-spin"></i></div>';
+    }
+    if (isClient && tbody) {
+        tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell" style="text-align:center; padding:16px;">Carregando histórico...</td></tr>';
     }
 
-    const container = document.getElementById('available-slots-container');
-    if(container) {
-        container.innerHTML = '';
+    try {
+        const tempoAgora = Date.now();
+        const [resSlots, resAppoint] = await Promise.all([
+            fetch('/api/schedule/slots-15min?t=' + tempoAgora, { cache: 'no-store' }),
+            fetch('/api/schedule/appointments?t=' + tempoAgora, { cache: 'no-store' })
+        ]);
 
-        if (isBloqueado) {
-            container.innerHTML = `
-                <div style="text-align:center; padding: 40px 20px; background: #fff3cd; color: #856404; border-radius: 8px; border: 1px solid #ffeeba;">
-                    <i class="fas fa-lock" style="font-size: 40px; margin-bottom: 15px;"></i>
-                    <h3 style="margin:0 0 10px 0;">Agenda Bloqueada</h3>
-                    <p style="margin:0;">Para liberar o agendamento de recolha ou entrega, é necessário ter pelo menos uma fatura <strong>Paga</strong> de um envio com vagas abertas.</p>
-                </div>
-            `;
-        } else {
-            const bookedDates = appointments.filter(app => app.status !== 'Cancelado').map(app => app.date);
-            const groups = {};
-            slots15min.forEach(slot => { if(!groups[slot.date]) groups[slot.date] = []; groups[slot.date].push(slot); });
+        if (resSlots.status === 401 || resAppoint.status === 401) {
+            const msg401 = '<div class="mc-sch-state error"><strong>Sessão expirada</strong>Faça login novamente para ver a agenda.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div>';
+            if (container) container.innerHTML = msg401;
+            if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell">' + msg401 + '</td></tr>';
+            return;
+        }
+        if (resSlots.status === 429 || resAppoint.status === 429) {
+            const msg429 = '<div class="mc-sch-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e clique em atualizar.<br><button type="button" onclick="loadSchedules()">Tentar novamente</button></div>';
+            if (container) container.innerHTML = msg429;
+            if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell">' + msg429 + '</td></tr>';
+            return;
+        }
+        if (!resSlots.ok || !resAppoint.ok) {
+            const msgErr = '<div class="mc-sch-state error"><strong>Não foi possível carregar a agenda</strong>Tente novamente em instantes.<br><button type="button" onclick="loadSchedules()">Tentar novamente</button></div>';
+            if (container) container.innerHTML = msgErr;
+            if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell">' + msgErr + '</td></tr>';
+            return;
+        }
 
-            if(Object.keys(groups).length === 0) container.innerHTML = '<p style="text-align:center; color:#666;">Sem horários disponíveis no momento.</p>';
+        const responseSlots = await resSlots.json();
+        const appointmentsRaw = await resAppoint.json();
+        const isBloqueado = Boolean(responseSlots && responseSlots.status === 'bloqueado');
+        const slots15min = (responseSlots && Array.isArray(responseSlots.data)) ? responseSlots.data : [];
+        const appointments = Array.isArray(appointmentsRaw) ? appointmentsRaw : [];
 
-            for (const [date, slots] of Object.entries(groups)) {
-                const alreadyBookedThisDay = bookedDates.includes(date);
-                const dateObj = new Date(date + 'T00:00:00');
-                const dateStr = dateObj.toLocaleDateString('pt-BR', {weekday: 'long', day: 'numeric', month: 'long'});
-                
-                let html = `<div class="schedule-group" style="margin-bottom: 25px;">
-                    <h4 style="border-bottom: 2px solid #0b4da2; color: #0b4da2; padding-bottom: 5px; margin-bottom: 10px; text-transform: capitalize;">
-                        📅 ${dateStr} ${alreadyBookedThisDay ? '<span style="font-size:12px; color:red;">(Já agendado)</span>' : ''}
-                    </h4>
-                    <div style="display: flex; flex-wrap: wrap; gap: 10px;">`;
+        if (!isClient) {
+            if (typeof renderAdminSchedule === 'function') renderAdminSchedule(appointments);
+            if (typeof renderAdminAvailabilities === 'function') renderAdminAvailabilities();
+            return;
+        }
 
-                let temVagaNesseDia = false; // 🚀 MÁGICA 2: Verifica se sobrou algo no dia
-
-                slots.forEach(slot => {
-                    const isFull = slot.available <= 0;
-                    const isBlocked = isFull || alreadyBookedThisDay;
-                    
-                    // Só desenha o botão de hora se a vaga NÃO estiver cheia
-                    if (!isFull) {
-                        temVagaNesseDia = true;
-                        let style = `border: 1px solid ${isBlocked?'#ccc':'#28a745'}; background: ${isBlocked?'#eee':'#fff'}; color: ${isBlocked?'#999':'#28a745'}; padding: 8px 15px; border-radius: 5px; cursor: ${isBlocked?'not-allowed':'pointer'}; font-weight:bold; min-width: 80px; text-align:center;`;
-                        
-                        html += `<div onclick="${isBlocked ? '' : `bookSlot(${slot.availability_id}, '${slot.date}', '${slot.time}')`}" style="${style}">
-                            ${slot.time}
-                        </div>`;
-                    }
+        if (container) {
+            if (isBloqueado) {
+                container.innerHTML = '<div class="mc-sch-state warn"><i class="fas fa-lock" style="font-size:32px; margin-bottom:10px; display:block;"></i><strong>Agenda Bloqueada</strong>Para liberar o agendamento de recolha ou entrega, é necessário ter pelo menos uma fatura <strong>Paga</strong> de um envio com vagas abertas.<br><button type="button" onclick="showSection(\'billing-view\')">Ir para Faturas</button></div>';
+            } else {
+                const bookedDates = appointments.filter(a => a.status !== 'Cancelado').map(a => a.date);
+                const groups = {};
+                slots15min.forEach(slot => {
+                    if (!groups[slot.date]) groups[slot.date] = [];
+                    groups[slot.date].push(slot);
                 });
-                
-                html += `</div></div>`;
-                
-                // Se ainda sobrou algum botão de horário nesse dia, ele exibe o dia na tela
-                if (temVagaNesseDia) {
-                    container.innerHTML += html;
+
+                const daysHtml = [];
+                for (const [date, slots] of Object.entries(groups)) {
+                    const availableSlots = slots.filter(s => Number(s.available) > 0);
+                    if (availableSlots.length === 0) continue;
+                    const alreadyBookedThisDay = bookedDates.includes(date);
+                    const dateObj = new Date(String(date) + 'T00:00:00');
+                    const dateStr = isNaN(dateObj.getTime()) ? String(date) : dateObj.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+                    const tagHtml = alreadyBookedThisDay ? '<span class="mc-sch-day-tag">Já agendado</span>' : '';
+                    const btnsHtml = availableSlots.map(slot => {
+                        const availId = Number(slot.availability_id) || 0;
+                        const sDate = esc(slot.date || '');
+                        const sTime = esc(slot.time || '');
+                        const disAttr = alreadyBookedThisDay ? ' disabled' : '';
+                        return '<button type="button" class="mc-sch-slot" data-avail-id="' + availId + '" data-date="' + sDate + '" data-time="' + sTime + '" onclick="bookSlot(Number(this.dataset.availId), this.dataset.date, this.dataset.time)"' + disAttr + '>' + sTime + '</button>';
+                    }).join('');
+                    daysHtml.push('<div class="mc-sch-day"><h4><span>📅 ' + esc(dateStr) + '</span>' + tagHtml + '</h4><div class="mc-sch-slots">' + btnsHtml + '</div></div>');
                 }
+
+                container.innerHTML = daysHtml.length > 0
+                    ? daysHtml.join('')
+                    : '<div class="mc-sch-state"><strong>Sem horários disponíveis</strong>Não há vagas abertas para agendamento no momento.</div>';
             }
         }
-    }
 
-    const tbody = document.getElementById('client-schedule-list');
-    if(tbody) {
-        tbody.innerHTML = '';
-        appointments.forEach(app => {
-            const canCancel = app.status !== 'Cancelado' && app.status !== 'Recusado';
-            const btn = canCancel ? `<button onclick="cancelBooking(${app.id})" style="color:red; border:1px solid red; background:white; padding:2px 5px; cursor:pointer;">Cancelar</button>` : '-';
-            tbody.innerHTML += `<tr><td>${formatDate(app.date)}</td><td>${app.time_slot}</td><td>${app.status}</td><td>${btn}</td></tr>`;
-        });
+        if (tbody) {
+            if (appointments.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell"><div class="mc-sch-state"><strong>Nenhum agendamento ainda</strong>Escolha um horário acima para reservar seu atendimento.</div></td></tr>';
+            } else {
+                tbody.innerHTML = appointments.map(app => {
+                    const st = String(app.status || '');
+                    const stLower = st.toLowerCase();
+                    const badgeCls = (stLower.includes('cancel') || stLower.includes('recus'))
+                        ? 'cancelled'
+                        : (stLower.includes('confirm') || stLower.includes('conclu') || stLower.includes('aprov') ? 'ok' : '');
+                    const canCancel = st !== 'Cancelado' && st !== 'Recusado';
+                    const appId = Number(app.id) || 0;
+                    const btn = canCancel
+                        ? '<button type="button" class="mc-sch-cancel" onclick="cancelBooking(' + appId + ')">Cancelar</button>'
+                        : '<span style="color:#94a3b8;">—</span>';
+                    const dtTxt = typeof formatDate === 'function' ? formatDate(app.date) : String(app.date || '-');
+                    return '<tr>'
+                        + '<td data-label="Data">' + esc(dtTxt) + '</td>'
+                        + '<td data-label="Horário"><strong>' + esc(app.time_slot || '-') + '</strong></td>'
+                        + '<td data-label="Status"><span class="mc-sch-badge ' + badgeCls + '">' + esc(st) + '</span></td>'
+                        + '<td data-label="Ações">' + btn + '</td>'
+                        + '</tr>';
+                }).join('');
+            }
+        }
+    } catch (err) {
+        console.error('Erro ao carregar agendamentos:', err);
+        const msgNet = '<div class="mc-sch-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadSchedules()">Tentar novamente</button></div>';
+        if (container) container.innerHTML = msgNet;
+        if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell">' + msgNet + '</td></tr>';
     }
 }
 
@@ -1423,11 +1456,9 @@ function renderAdminSchedule(appointments) {
 // FUNÇÃO: EXCLUIR CONTA DO CLIENTE
 // ==========================================
 async function excluirMinhaConta() {
-    // Primeira confirmação padrão
     const confirmacao1 = confirm("⚠️ ATENÇÃO: Tem certeza que deseja excluir sua conta na Mané Cargo?");
     if (!confirmacao1) return;
 
-    // Segunda confirmação de segurança para evitar cliques acidentais
     const confirmacao2 = prompt("Esta ação é IRREVERSÍVEL e apagará seu acesso.\n\nPara continuar, digite a palavra: EXCLUIR");
     if (confirmacao2 !== "EXCLUIR") {
         alert("Exclusão cancelada pela segurança.");
@@ -1439,16 +1470,25 @@ async function excluirMinhaConta() {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json' }
         });
-        
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
 
-        if (data.success) {
-            alert("Sua conta foi excluída com sucesso. Sentiremos sua falta!");
-            // Redireciona o cliente para a tela de login/index
-            window.location.href = '/'; 
-        } else {
-            alert("❌ Erro ao excluir: " + data.msg);
+        if (res.status === 401) {
+            alert("Sua sessão expirou. Faça login novamente.");
+            window.location.href = '/';
+            return;
         }
+        if (res.status === 429) {
+            alert("Muitas tentativas em sequência. Aguarde um instante e tente novamente.");
+            return;
+        }
+        if (!res.ok || !data || !data.success) {
+            const msg = (data && (data.msg || data.message)) || ('Erro ' + res.status + ' ao excluir conta.');
+            alert("❌ " + msg);
+            return;
+        }
+
+        alert("Sua conta foi excluída com sucesso. Sentiremos sua falta!");
+        window.location.href = '/';
     } catch (error) {
         console.error("Erro ao excluir conta:", error);
         alert("❌ Erro de conexão com o servidor. Tente novamente mais tarde.");
@@ -1724,128 +1764,135 @@ function pegarIniciais(nomeCompleto) {
 // ==========================================
 let clientsLimit = 50; // Variável global de limite
 
-async function loadClients() { 
+async function loadClients() {
     try {
-        const tbody = document.getElementById('clients-list'); 
-        if(tbody) tbody.innerHTML = '<tr><td colspan="8" align="center">Carregando clientes...</td></tr>';
+        const esc = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const tbody = document.getElementById('clients-list');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:18px;">Carregando clientes... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
-        const res = await fetch('/api/clients'); 
-        const list = await res.json(); 
-        
+        const res = await fetch('/api/clients');
+        if (res.status === 401) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#b91c1c;">Sessão expirada. <a href="/">Faça login novamente</a>.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#b91c1c;">Acesso restrito para listar clientes.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos e tente novamente.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#b91c1c;">Não foi possível carregar clientes (Erro ' + Number(res.status) + ').</td></tr>';
+            return;
+        }
+        const rawList = await res.json();
+        const list = Array.isArray(rawList) ? rawList : [];
+
         let clientesComEncomenda = [];
         try {
             const resOrd = await fetch('/api/orders');
-            const ordList = await resOrd.json();
-            clientesComEncomenda = ordList.filter(o => o.status !== 'Entregue').map(o => String(o.client_id));
-        } catch(e) { console.warn("Aviso: Não foi possível checar encomendas ativas."); }
+            if (resOrd.ok) {
+                const ordList = await resOrd.json();
+                if (Array.isArray(ordList)) {
+                    clientesComEncomenda = ordList.filter(o => o && o.status !== 'Entregue').map(o => String(o.client_id));
+                }
+            }
+        } catch (e) { console.warn('Aviso: Não foi possível checar encomendas ativas.'); }
 
-        // Popula os selects (isso aqui é rápido e pode fazer todos)
         const selects = [
             document.getElementById('order-client-select'),
             document.getElementById('box-client-select')
         ];
-
         let selectOptionsHtml = '<option value="">Selecione o Cliente...</option>';
         list.forEach(c => {
-            if(c.name) {
-                let aviso = clientesComEncomenda.includes(String(c.id)) ? ' ⚠️ [JÁ TEM ENCOMENDA]' : '';
-                selectOptionsHtml += `<option value="${c.id}">${c.name}${aviso} | ${c.email || 'Sem email'}</option>`; 
+            if (c && c.name) {
+                const cid = Number(c.id) || 0;
+                const aviso = clientesComEncomenda.includes(String(cid)) ? ' ⚠️ [JÁ TEM ENCOMENDA]' : '';
+                selectOptionsHtml += '<option value="' + cid + '">' + esc(c.name) + aviso + ' | ' + esc(c.email || 'Sem email') + '</option>';
             }
         });
+        selects.forEach(sel => { if (sel) sel.innerHTML = selectOptionsHtml; });
 
-        selects.forEach(sel => {
-            if(sel) sel.innerHTML = selectOptionsHtml;
-        });
-
-        // Agora sim, monta a Tabela de Clientes com o Buffer
-        if(tbody) {
+        if (tbody) {
             let htmlBuffer = '';
             let renderizados = 0;
             let totalValidos = 0;
+            const limit = Number(typeof clientsLimit !== 'undefined' ? clientsLimit : 50) || 50;
 
             for (let i = 0; i < list.length; i++) {
                 const c = list[i];
-                if(!c.name) continue; 
-                
+                if (!c || !c.name) continue;
                 totalValidos++;
+                if (renderizados >= limit) continue;
 
-                if (renderizados >= clientsLimit) continue; // Trava de segurança 
+                const cid = Number(c.id) || 0;
+                const cname = String(c.name || '');
+                const activeFlag = Number(c.active) ? 1 : 0;
+                const initials = (typeof pegarIniciais === 'function') ? String(pegarIniciais(cname) || '?') : (cname.trim().slice(0, 2).toUpperCase() || '?');
 
                 let actionBtn = '';
                 if (currentUser && (currentUser.role === 'admin' || currentUser.role === 'employee')) {
-                    const btnColor = c.active ? '#dc3545' : '#28a745';
-                    const btnText = c.active ? 'Desativar' : 'Ativar';
-                    const toggleBtn = `<button onclick="toggleClient(${c.id},${c.active?0:1})" style="color:white; background:${btnColor}; border:none; padding:5px 10px; border-radius:4px; cursor:pointer;" title="${btnText} Cliente">${btnText}</button>`;
-                    
-                    const resetBtn = `<button onclick="adminResetClientPassword(${c.id}, '${c.name.replace(/'/g, "\\'")}')" style="color:white; background:#ff9800; border:none; padding:5px 10px; border-radius:4px; cursor:pointer;" title="Redefinir Senha do Cliente"><i class="fas fa-key"></i></button>`;
-                    
+                    const btnColor = activeFlag ? '#dc3545' : '#28a745';
+                    const btnText = activeFlag ? 'Desativar' : 'Ativar';
+                    const toggleBtn = '<button type="button" onclick="toggleClient(' + cid + ',' + (activeFlag ? 0 : 1) + ')" style="color:white; background:' + btnColor + '; border:none; padding:5px 10px; border-radius:6px; cursor:pointer; font-weight:600;" title="' + btnText + ' Cliente">' + btnText + '</button>';
+                    const resetBtn = '<button type="button" data-client-id="' + cid + '" data-client-name="' + esc(cname) + '" onclick="adminResetClientPassword(Number(this.dataset.clientId), this.dataset.clientName)" style="color:white; background:#ff9800; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;" title="Redefinir Senha do Cliente"><i class="fas fa-key"></i></button>';
                     let deleteBtn = '';
                     if (currentUser.role === 'admin') {
-                        deleteBtn = `<button onclick="excluirCliente(${c.id}, '${c.name.replace(/'/g, "\\'")}')" class="btn" style="background-color: #dc3545; color: white; padding: 5px 10px; border-radius: 4px; border: none; cursor: pointer; font-size: 13px; font-weight: bold;" title="Excluir Cliente Permanentemente">
-                                        <i class="fas fa-trash"></i>
-                                     </button>`;
+                        deleteBtn = '<button type="button" data-client-id="' + cid + '" data-client-name="' + esc(cname) + '" onclick="excluirCliente(Number(this.dataset.clientId), this.dataset.clientName)" class="btn" style="background-color:#dc3545; color:white; padding:5px 10px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:bold; width:auto;" title="Excluir Cliente Permanentemente"><i class="fas fa-trash"></i></button>';
                     }
-
-                    actionBtn = `<div style="display:flex; justify-content:center; gap:5px; align-items:center; flex-wrap:wrap;">${toggleBtn}${resetBtn}${deleteBtn}</div>`;
+                    actionBtn = '<div style="display:flex; justify-content:center; gap:5px; align-items:center; flex-wrap:wrap;">' + toggleBtn + resetBtn + deleteBtn + '</div>';
                 } else {
                     actionBtn = '<span style="color:#999; font-size:12px;">🔒 Restrito</span>';
                 }
 
-                const statusBadge = c.active 
-                    ? '<span style="background:#d4edda; color:#155724; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:bold;">Ativo</span>' 
-                    : '<span style="background:#f8d7da; color:#721c24; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:bold;">Inativo</span>';
+                const statusBadge = activeFlag
+                    ? '<span style="background:#d4edda; color:#155724; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:bold;">Ativo</span>'
+                    : '<span style="background:#f8d7da; color:#721c24; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:bold;">Inativo</span>';
 
-                // 👇 AQUI ESTÁ A MÁGICA DOS AVATARES NATIVOS 👇
-                let photoHtml = "";
-                // Se o cliente tem uma foto cadastrada e não é a default, tenta exibir
-                if (c.profile_pic && c.profile_pic !== 'default.png' && !c.profile_pic.includes('ui-avatars')) {
-                    let imgUrl = c.profile_pic.startsWith('http') ? c.profile_pic : '/uploads/' + c.profile_pic;
-                    photoHtml = `<img src="${imgUrl}" onerror="this.outerHTML='<div style=\\'width:32px;height:32px;border-radius:50%;background:#0b4da2;color:#d4af37;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;margin:0 auto;\\'>${pegarIniciais(c.name)}</div>'" style="width:32px; height:32px; border-radius:50%; object-fit:cover; border:1px solid #ddd;">`;
-                } else {
-                    // Se não tem foto, cria o círculo com as iniciais
-                    photoHtml = `<div style="width:32px; height:32px; border-radius:50%; background:#0b4da2; color:#d4af37; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:14px; margin:0 auto; border: 1px solid #d4af37;">${pegarIniciais(c.name)}</div>`;
+                const rawPic = String(c.profile_pic || '').trim();
+                let imgUrl = '';
+                if (rawPic && rawPic !== 'default.png' && !rawPic.includes('ui-avatars')) {
+                    imgUrl = /^https?:\/\//i.test(rawPic) ? rawPic : '/uploads/' + rawPic.replace(/\\/g, '/').split('/').pop();
                 }
-                // 👆 FIM DA MÁGICA DOS AVATARES 👆
+                const fallbackAvatar = '<div style="width:32px; height:32px; border-radius:50%; background:#0b4da2; color:#d4af37; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:13px; margin:0 auto; border:1px solid #d4af37;">' + esc(initials) + '</div>';
+                const photoHtml = imgUrl
+                    ? '<img src="' + esc(imgUrl) + '" data-initials="' + esc(initials) + '" alt="" onerror="var d=document.createElement(\'div\');d.textContent=this.dataset.initials||\'?\';d.style.cssText=\'width:32px;height:32px;border-radius:50%;background:#0b4da2;color:#d4af37;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:13px;margin:0 auto;border:1px solid #d4af37;\';this.replaceWith(d);" style="width:32px; height:32px; border-radius:50%; object-fit:cover; border:1px solid #ddd;">'
+                    : fallbackAvatar;
 
-                let dataCadastro = "-";
+                let dataCadastro = '-';
                 if (c.created_at) {
-                    let dataFormatada = new Date(c.created_at);
-                    dataCadastro = dataFormatada.toLocaleDateString('pt-BR');
+                    const dt = new Date(c.created_at);
+                    dataCadastro = isNaN(dt.getTime()) ? '-' : dt.toLocaleDateString('pt-BR');
                 }
 
-                htmlBuffer += `
-                    <tr style="border-bottom: 1px solid #eee; text-align: center;">
-                        <td style="padding:10px;">${photoHtml}</td>  
-                        <td style="text-align:left; font-weight:bold;">${c.name}</td> 
-                        <td>${c.email || '-'}</td> 
-                        <td>${c.phone || '-'}</td> 
-                        <td>${c.country || 'BR'}</td> 
-                        <td style="font-weight:bold; color:#555;">${dataCadastro}</td> 
-                        <td>${statusBadge}</td> 
-                        <td>${actionBtn}</td> 
-                    </tr>`; 
+                htmlBuffer += '<tr style="border-bottom:1px solid #eee; text-align:center;">'
+                    + '<td data-label="Foto" style="padding:10px;">' + photoHtml + '</td>'
+                    + '<td data-label="Nome" style="text-align:left; font-weight:bold;">' + esc(cname) + '</td>'
+                    + '<td data-label="Email">' + esc(c.email || '-') + '</td>'
+                    + '<td data-label="Telefone">' + esc(c.phone || '-') + '</td>'
+                    + '<td data-label="País">' + esc(c.country || 'BR') + '</td>'
+                    + '<td data-label="Cadastro" style="font-weight:bold; color:#555;">' + esc(dataCadastro) + '</td>'
+                    + '<td data-label="Status">' + statusBadge + '</td>'
+                    + '<td data-label="Ações">' + actionBtn + '</td>'
+                    + '</tr>';
                 renderizados++;
             }
-            
-            // ADICIONA O BOTÃO "CARREGAR MAIS" NO FINAL DA TABELA
-            if (totalValidos > clientsLimit) {
-                htmlBuffer += `
-                <tr>
-                    <td colspan="8" style="text-align:center; padding: 20px;">
-                        <button onclick="loadMoreClients()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                            <i class="fas fa-chevron-down"></i> Mostrar mais clientes...
-                        </button>
-                    </td>
-                </tr>`;
-            }
 
+            if (totalValidos > limit) {
+                htmlBuffer += '<tr><td colspan="8" style="text-align:center; padding:20px;">'
+                    + '<button type="button" onclick="loadMoreClients()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold; width:100%; max-width:300px;">'
+                    + '<i class="fas fa-chevron-down"></i> Mostrar mais clientes...</button></td></tr>';
+            }
             if (renderizados === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" align="center">Nenhum cliente cadastrado.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#64748b;">Nenhum cliente cadastrado.</td></tr>';
             } else {
                 tbody.innerHTML = htmlBuffer;
             }
-
-            if(typeof makeTablesResponsive === 'function') makeTablesResponsive();
+            if (typeof makeTablesResponsive === 'function') makeTablesResponsive();
         }
     } catch (error) {
         console.error("Erro ao carregar clientes:", error);
@@ -1918,28 +1965,43 @@ window.todasEncomendas = []; // Guarda os dados na memória (não na tela)
 window.limiteEncomendas = 50; // Quantidade inicial para carregar rápido
 
 async function loadOrders() {
-    if (!currentUser) return; 
+    if (!currentUser) return;
+    const tbody = document.getElementById('orders-list') || document.getElementById('client-orders-list');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell" style="text-align:center; padding:18px;">Carregando encomendas... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
     try {
         const res = await fetch('/api/orders');
+        if (res.status === 401) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Sessão expirada</strong>Faça login novamente para ver suas encomendas.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e clique em atualizar.<br><button type="button" onclick="loadOrders()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Não foi possível carregar as encomendas</strong>Erro ' + Number(res.status) + ' no servidor.<br><button type="button" onclick="loadOrders()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
         const list = await res.json();
-        
-       // Salva na memória e atualiza o número no topo do painel
+        if (!Array.isArray(list)) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Resposta inesperada do servidor</strong>Tente atualizar em instantes.<br><button type="button" onclick="loadOrders()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+
         window.todasEncomendas = list;
-        window.limiteEncomendas = 50; 
-        
+        window.limiteEncomendas = 50;
+
         const dashCount = document.getElementById('dash-orders-count');
-        if (dashCount) dashCount.innerText = list.length; 
-        
-        // CHAMA O CÉREBRO DO FILTRO AQUI 👇
+        if (dashCount) dashCount.innerText = list.length;
+
         atualizarFiltroLotes();
-        
-        // Chama a função turbo para desenhar a tabela
         renderizarTabelaEncomendas();
 
         if (currentUser.role === 'client') updateClientNotifications(list);
     } catch (error) {
-        console.error("Erro ao carregar encomendas:", error);
+        console.error('Erro ao carregar encomendas:', error);
+        if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadOrders()">Tentar novamente</button></div></td></tr>';
     }
 }
 // ==============================================================
@@ -1948,24 +2010,17 @@ async function loadOrders() {
 function atualizarFiltroLotes() {
     const select = document.getElementById('filter-envio');
     if (!select) return;
-
-    // Guarda o que estava selecionado para não desmarcar sozinho
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const lista = Array.isArray(window.todasEncomendas) ? window.todasEncomendas : [];
     const loteAtual = select.value;
-
-    // Vasculha TODAS as encomendas e descobre quais Lotes existem (sem repetir)
-    const lotesUnicos = [...new Set(window.todasEncomendas.map(o => o.lote || 'Sem Lote'))];
-
-    // Recria a lista de opções do zero
+    const lotesUnicos = [...new Set(lista.map(o => o.lote || 'Sem Lote'))].sort();
     let html = '<option value="Todos">📦 Todos os Envios</option>';
-    
-    // Organiza em ordem alfabética (1º, 2º, 3º...) e cria os botões
-    lotesUnicos.sort().forEach(lote => {
-        html += `<option value="${lote}">✈️ ${lote}</option>`;
+    lotesUnicos.forEach(lote => {
+        html += '<option value="' + esc(lote) + '">✈️ ' + esc(lote) + '</option>';
     });
-
     select.innerHTML = html;
-
-    // Devolve a seleção que o usuário estava vendo
     if (lotesUnicos.includes(loteAtual) || loteAtual === 'Todos') {
         select.value = loteAtual;
     }
@@ -1974,115 +2029,119 @@ function atualizarFiltroLotes() {
 // FUNÇÃO TURBO: DESENHA A TABELA SEM TRAVAR O NAVEGADOR
 // --------------------------------------------------------------
 function renderizarTabelaEncomendas() {
-    const tbody = document.getElementById('orders-list') || 
-                  document.getElementById('client-orders-list') || 
+    const tbody = document.getElementById('orders-list') ||
+                  document.getElementById('client-orders-list') ||
                   document.querySelector('.data-table tbody');
-    
-    if(!tbody) return;
-    
-    if(window.todasEncomendas.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px;">Nenhuma encomenda encontrada.</td></tr>';
+    if (!tbody) return;
+
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const lista = Array.isArray(window.todasEncomendas) ? window.todasEncomendas : [];
+    const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
+
+    if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state"><strong>Nenhuma encomenda encontrada</strong>Quando suas encomendas forem cadastradas, elas aparecerão aqui.</div></td></tr>';
         return;
     }
 
-    // --- NOVA MÁGICA: VERIFICA O FILTRO DE ENVIO ---
     const selectFiltro = document.getElementById('filter-envio');
     const loteEscolhido = selectFiltro ? selectFiltro.value : 'Todos';
-
-    let encomendasFiltradas = window.todasEncomendas;
-
+    let encomendasFiltradas = lista;
     if (loteEscolhido !== 'Todos') {
-        // Se o administrador escolheu um envio específico, filtra a lista!
-        // Nota: O banco de dados vai passar a devolver o campo "lote" em breve.
-        encomendasFiltradas = encomendasFiltradas.filter(o => o.lote === loteEscolhido);
+        encomendasFiltradas = encomendasFiltradas.filter(o => (o.lote || 'Sem Lote') === loteEscolhido);
     }
-
-    if(encomendasFiltradas.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px;">Nenhuma encomenda encontrada no ${loteEscolhido}.</td></tr>`;
+    if (encomendasFiltradas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state"><strong>Nenhuma encomenda neste filtro</strong>Não há registros em ' + esc(loteEscolhido) + '.</div></td></tr>';
         return;
     }
 
-    // Pega apenas as primeiras encomendas até o limite atual (da lista já filtrada)
-    const encomendasVisiveis = encomendasFiltradas.slice(0, window.limiteEncomendas);
-    
-    // O SEGREDO DA VELOCIDADE: Cria o HTML na memória antes de jogar na tela
+    const encomendasVisiveis = encomendasFiltradas.slice(0, window.limiteEncomendas || 50);
     let htmlDasLinhas = '';
+    const toggleBtn = document.getElementById('toggle-orders');
 
     encomendasVisiveis.forEach(o => {
-        const toggleBtn = document.getElementById('toggle-orders');
-        if (o.status === 'Entregue' && currentUser.role !== 'client' && (!toggleBtn || !toggleBtn.checked)) return;
-        
-        const phone = o.client_phone || o.phone || o.whatsapp || ''; 
-        const email = o.client_email || o.email || o.mail || ''; 
-        const name = o.client_name || o.name || 'Cliente';
-        
+        if (o.status === 'Entregue' && !isClient && (!toggleBtn || !toggleBtn.checked)) return;
+
+        const oid = Number(o.id) || 0;
+        const phone = String(o.client_phone || o.phone || o.whatsapp || '');
+        const email = String(o.client_email || o.email || o.mail || '');
+        const name = String(o.client_name || o.name || 'Cliente');
+        const code = String(o.code || '-');
+        const desc = String(o.description || '-');
+        const status = String(o.status || '');
+        const weightNum = parseFloat(o.weight) || 0;
+
         const basePrice = parseFloat(o.price) || 0;
         const freightValue = parseFloat(o.freight_amount) || basePrice;
         const nfValue = parseFloat(o.nf_amount) || 0;
         const finalPrice = freightValue + nfValue;
+        const priceFmt = finalPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-        // --- 1. STATUS ---
         let statusDisplay;
-        if (currentUser.role === 'client') {
-            statusDisplay = typeof getTimelineHTML === 'function' ? getTimelineHTML(o.status) : o.status;
+        if (isClient) {
+            statusDisplay = typeof getTimelineHTML === 'function' ? getTimelineHTML(status) : esc(status);
         } else {
-            statusDisplay = `
-            <select onchange="checkDeliveryStatus(this, ${o.id}, '${name}', '${o.code}', '${phone}')" 
-                    style="padding:5px; border-radius:4px; border:1px solid #ccc; font-size:12px; width:100%;">
-                <option value="Processando" ${o.status=='Processando'?'selected':''}>Processando</option>
-                <option value="Recebido" ${o.status=='Recebido'?'selected':''}>Recebido na Origem</option>
-                <option value="Em Trânsito" ${o.status=='Em Trânsito'?'selected':''}>Em Trânsito ✈️</option>
-                <option value="Chegou ao Destino" ${o.status=='Chegou ao Destino'?'selected':''}>Chegou ao Destino 🏢</option>
-                <option value="Pendente Pagamento" ${o.status=='Pendente Pagamento'?'selected':''}>Pendente Pagamento</option>
-                <option value="Pago" ${o.status=='Pago'?'selected':''}>Pago</option>
-                <option value="Entregue" ${o.status=='Entregue'?'selected':''}>Entregue ✅</option>
-                <option value="Avaria" ${o.status=='Avaria'?'selected':''}>Avaria ⚠️</option>
-            </select>`;
+            statusDisplay = '<select data-order-id="' + oid + '" data-client-name="' + esc(name) + '" data-order-code="' + esc(code) + '" data-client-phone="' + esc(phone) + '" onchange="checkDeliveryStatus(this, Number(this.dataset.orderId), this.dataset.clientName, this.dataset.orderCode, this.dataset.clientPhone)" style="padding:5px; border-radius:4px; border:1px solid #ccc; font-size:12px; width:100%;">'
+                + '<option value="Processando"' + (status === 'Processando' ? ' selected' : '') + '>Processando</option>'
+                + '<option value="Recebido"' + (status === 'Recebido' ? ' selected' : '') + '>Recebido na Origem</option>'
+                + '<option value="Em Trânsito"' + (status === 'Em Trânsito' ? ' selected' : '') + '>Em Trânsito ✈️</option>'
+                + '<option value="Chegou ao Destino"' + (status === 'Chegou ao Destino' ? ' selected' : '') + '>Chegou ao Destino 🏢</option>'
+                + '<option value="Pendente Pagamento"' + (status === 'Pendente Pagamento' ? ' selected' : '') + '>Pendente Pagamento</option>'
+                + '<option value="Pago"' + (status === 'Pago' ? ' selected' : '') + '>Pago</option>'
+                + '<option value="Entregue"' + (status === 'Entregue' ? ' selected' : '') + '>Entregue ✅</option>'
+                + '<option value="Avaria"' + (status === 'Avaria' ? ' selected' : '') + '>Avaria ⚠️</option>'
+                + '</select>';
         }
 
-        // --- 2. BOTÕES DE AÇÃO ---
         let actions = '-';
-        if (currentUser.role !== 'client') {
+        if (!isClient) {
             const whatsappColor = phone ? '#25D366' : '#ccc';
             const emailColor = email ? '#007bff' : '#ccc';
-            actions = `<div style="display:flex; gap:5px; justify-content:center;">`;
-            actions += `<button onclick="sendNotification('whatsapp', '${phone}', '${name}', '${o.code}', '${o.status}')" title="WhatsApp" style="background:${whatsappColor}; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fab fa-whatsapp"></i></button>`;
-            actions += `<button onclick="sendNotification('email', '${email}', '${name}', '${o.code}', '${o.status}')" title="Email" style="background:${emailColor}; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="far fa-envelope"></i></button>`;
-            actions += `<button onclick="editOrder(${o.id})" title="Editar" style="background:#ffc107; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-edit"></i></button>`;
-            actions += `<button onclick="deleteOrder(${o.id})" title="Excluir" style="background:#dc3545; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-trash"></i></button>`;
-            actions += `<button onclick="DeliveryProof.start(${o.id}, 'damage')" title="Avaria" style="background:#dc3545; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-exclamation-triangle"></i></button>`;
+            actions = '<div style="display:flex; gap:5px; justify-content:center;">'
+                + '<button type="button" data-phone="' + esc(phone) + '" data-name="' + esc(name) + '" data-code="' + esc(code) + '" data-status="' + esc(status) + '" onclick="sendNotification(\'whatsapp\', this.dataset.phone, this.dataset.name, this.dataset.code, this.dataset.status)" title="WhatsApp" style="background:' + whatsappColor + '; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fab fa-whatsapp"></i></button>'
+                + '<button type="button" data-email="' + esc(email) + '" data-name="' + esc(name) + '" data-code="' + esc(code) + '" data-status="' + esc(status) + '" onclick="sendNotification(\'email\', this.dataset.email, this.dataset.name, this.dataset.code, this.dataset.status)" title="Email" style="background:' + emailColor + '; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="far fa-envelope"></i></button>'
+                + '<button type="button" onclick="editOrder(' + oid + ')" title="Editar" style="background:#ffc107; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-edit"></i></button>'
+                + '<button type="button" onclick="deleteOrder(' + oid + ')" title="Excluir" style="background:#dc3545; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-trash"></i></button>'
+                + '<button type="button" onclick="DeliveryProof.start(' + oid + ', \'damage\')" title="Avaria" style="background:#dc3545; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-exclamation-triangle"></i></button>';
             if (o.delivery_proof) {
-                actions += `<button onclick='DeliveryProof.view("${o.delivery_proof}")' title="Ver Foto" style="background:#6f42c1; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-camera"></i></button>`;
+                actions += '<button type="button" data-proof="' + esc(o.delivery_proof) + '" onclick="DeliveryProof.view(this.dataset.proof)" title="Ver Foto" style="background:#6f42c1; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-camera"></i></button>';
             }
-            actions += `<button onclick="printLabel('${o.code}', '${name}', '${o.weight}', '${o.description}')" title="Etiqueta" style="background:#6c757d; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer;"><i class="fas fa-print"></i></button></div>`;
+            actions += '<button type="button" data-code="' + esc(code) + '" data-name="' + esc(name) + '" data-weight="' + esc(String(o.weight || '')) + '" data-desc="' + esc(desc) + '" onclick="printLabel(this.dataset.code, this.dataset.name, this.dataset.weight, this.dataset.desc)" title="Etiqueta" style="background:#6c757d; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer;"><i class="fas fa-print"></i></button></div>';
         } else {
-            if (o.status === 'Pendente Pagamento' || o.status === 'Pendente') {
-                actions = `<button onclick="openPaymentModal(${o.id}, '${o.description}', ${finalPrice})" class="btn-pay-pulse" style="background:#28a745; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-weight:bold;"><i class="fas fa-dollar-sign"></i> PAGAR</button>`;
-            } else if (o.status === 'Pago') {
-                actions = `<span style="color:green; font-weight:bold;"><i class="fas fa-check-circle"></i> Pago</span>`;
-            } else if ((o.status === 'Entregue' || o.status === 'Avaria') && o.proof_image) {
-                actions = `<button onclick='viewDeliveryPhoto("${o.proof_image}")' style="color:#6f42c1; border:1px solid #6f42c1; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-weight:bold;"><i class="fas fa-camera"></i> Ver Comprovante</button>`;
+            if (status === 'Pendente Pagamento' || status === 'Pendente') {
+                if (Number(o.pending_invoice_count) === 1 && o.pending_invoice_id) {
+                    const invAmt = parseFloat(o.pending_invoice_amount) || finalPrice;
+                    actions = '<button type="button" class="mc-ord-btn-pay btn-pay-pulse" data-inv-id="' + esc(o.pending_invoice_id) + '" data-inv-desc="' + esc(desc !== '-' ? desc : ('Encomenda ' + code)) + '" data-inv-amount="' + esc(String(invAmt)) + '" onclick="openPaymentModal(this.dataset.invId, this.dataset.invDesc, this.dataset.invAmount)"><i class="fas fa-qrcode"></i> Pagar</button>';
+                } else {
+                    actions = '<button type="button" class="mc-ord-btn-pay" onclick="showSection(\'billing-view\')"><i class="fas fa-file-invoice-dollar"></i> Ver Fatura</button>';
+                }
+            } else if (status === 'Pago') {
+                actions = '<span style="color:#059669; font-weight:700; display:inline-flex; align-items:center; gap:5px;"><i class="fas fa-check-circle"></i> Pago</span>';
+            } else if ((status === 'Entregue' || status === 'Avaria') && Number(o.has_proof_image) === 1) {
+                actions = '<button type="button" class="mc-ord-btn-detail" data-code="' + esc(code) + '" onclick="viewDeliveryPhoto(this.dataset.code)" style="color:#6f42c1; border-color:#6f42c1;"><i class="fas fa-camera"></i> Ver Comprovante</button>';
             } else {
-                actions = `<button onclick="alert('Detalhes: ${o.description} | Valor: R$ ${finalPrice.toFixed(2)}')" style="padding:5px 10px; border:1px solid #ddd; background:#fff; cursor:pointer; border-radius:4px;">Detalhes</button>`;
+                actions = '<button type="button" class="mc-ord-btn-detail" data-detail="' + esc('Encomenda ' + code + ' | ' + desc + ' | Valor: R$ ' + priceFmt) + '" onclick="alert(this.dataset.detail)">Detalhes</button>';
             }
         }
-        
-        const checkboxHtml = currentUser.role !== 'client' 
-            ? `<td style="text-align: center;"><input type="checkbox" class="order-checkbox" value="${o.id}" onclick="updateBulkCounter()"></td>`
+
+        const checkboxHtml = !isClient
+            ? '<td style="text-align:center;"><input type="checkbox" class="order-checkbox" value="' + oid + '" onclick="updateBulkCounter()"></td>'
             : '';
-        
-        // Em vez de desenhar, ele soma no texto
-        htmlDasLinhas += `
-            <tr style="border-bottom: 1px solid #eee;">
-                ${checkboxHtml}
-                <td style="padding:12px;"><strong>${o.code}</strong></td>
-                <td>${name}</td>
-                <td>${o.description||'-'}</td>
-                <td>${o.weight} Kg</td>
-                <td style="font-weight:bold; color:green;">R$ ${finalPrice.toFixed(2)}</td> 
-                <td style="min-width: 320px; padding: 10px 5px;">${statusDisplay}</td>
-                <td style="text-align:center;">${actions}</td>
-            </tr>`; 
+        const clientCellHtml = !isClient
+            ? '<td data-label="Cliente">' + esc(name) + '</td>'
+            : '<td style="display:none;">' + esc(name) + '</td>';
+
+        htmlDasLinhas += '<tr style="border-bottom:1px solid #eee;">'
+            + checkboxHtml
+            + '<td data-label="Código" style="padding:12px;"><strong>' + esc(code) + '</strong></td>'
+            + clientCellHtml
+            + '<td data-label="Descrição">' + esc(desc) + '</td>'
+            + '<td data-label="Peso">' + weightNum.toFixed(2) + ' Kg</td>'
+            + '<td data-label="Valor" style="font-weight:bold; color:#059669;">R$ ' + priceFmt + '</td>'
+            + '<td data-label="Status" class="mc-ord-status-cell" style="padding:10px 5px;">' + statusDisplay + '</td>'
+            + '<td data-label="Ações" class="mc-list-actions-cell" style="text-align:center;">' + actions + '</td>'
+            + '</tr>';
     });
 
     // Se ainda tem mais para mostrar, adiciona o botão mágico de carregar mais
@@ -2118,58 +2177,68 @@ async function updateProfile() {
     const nameInput = document.getElementById('profile-name');
     const emailInput = document.getElementById('profile-email');
     const phoneInput = document.getElementById('profile-phone');
-    
-    // Feedback visual de carregamento
+    if (!nameInput || !emailInput || !phoneInput) return;
+
+    const nameVal = nameInput.value.trim();
+    const emailVal = emailInput.value.trim();
+    const phoneVal = phoneInput.value.trim();
+    if (!nameVal || !emailVal) {
+        return alert('Nome e e-mail são obrigatórios.');
+    }
+
     const btn = document.querySelector('#profile-view button');
-    const oldText = btn.innerText;
-    btn.innerText = "Salvando...";
-    btn.disabled = true;
+    const oldHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...'; btn.disabled = true; }
 
-    // Cria o FormData para enviar arquivo + texto
     const formData = new FormData();
-    formData.append('name', nameInput.value);
-    formData.append('email', emailInput.value);
-    formData.append('phone', phoneInput.value);
-
-    if (fileInput.files.length > 0) {
+    formData.append('name', nameVal);
+    formData.append('email', emailVal);
+    formData.append('phone', phoneVal);
+    if (fileInput && fileInput.files && fileInput.files.length > 0) {
         formData.append('profile_pic', fileInput.files[0]);
     }
 
     try {
-        const response = await fetch('/api/user/update', {
-            method: 'POST',
-            body: formData 
-        });
+        const response = await fetch('/api/user/update', { method: 'POST', body: formData });
+        const result = await response.json().catch(() => null);
 
-        const result = await response.json();
-
-        if (result.success) {
-            alert('✅ Perfil atualizado com sucesso!');
-            
-            // Atualiza a foto imediatamente na tela
-            // NOTA: Se o seu backend retorna 'newProfilePic' em vez de 'newProfilePicUrl', use result.newProfilePic
-            const picPath = result.newProfilePicUrl || (result.newProfilePic ? '/uploads/' + result.newProfilePic : null);
-            
-            if(picPath) {
-                const newImgSrc = picPath + '?v=' + new Date().getTime();
-                
-                // 1. Atualiza na aba de Perfil
-                const imgDisplay = document.getElementById('profile-img-display');
-                if (imgDisplay) imgDisplay.src = newImgSrc;
-
-                // 2. Atualiza no Início (Cabeçalho VIP) - A MÁGICA ACONTECE AQUI ✨
-                const vipImg = document.getElementById('vip-profile-img');
-                if (vipImg) vipImg.src = newImgSrc;
-            }
-        } else {
-            alert('Erro: ' + (result.message || 'Falha ao salvar.'));
+        if (response.status === 401) {
+            alert('Sua sessão expirou. Faça login novamente.');
+            window.location.href = '/';
+            return;
         }
+        if (response.status === 429) {
+            alert('Muitas tentativas seguidas. Aguarde alguns segundos e tente novamente.');
+            return;
+        }
+        if (!response.ok || !result || !result.success) {
+            alert('Erro: ' + ((result && (result.message || result.msg)) || ('Falha ao salvar (Erro ' + response.status + ').')));
+            return;
+        }
+
+        if (window.currentUser) {
+            window.currentUser.name = nameVal;
+            window.currentUser.email = emailVal;
+            window.currentUser.phone = phoneVal;
+            if (result.newProfilePic) window.currentUser.profile_pic = result.newProfilePic;
+        }
+        const welcomeMsg = document.getElementById('welcome-msg');
+        if (welcomeMsg && nameVal) welcomeMsg.innerText = 'Olá, ' + nameVal.split(/\s+/)[0] + '!';
+
+        const rawUrl = result.newProfilePicUrl || (result.newProfilePic ? '/uploads/' + String(result.newProfilePic).replace(/\\/g, '/').split('/').pop() : '');
+        if (rawUrl && /^(\/uploads\/|https?:\/\/)/i.test(rawUrl)) {
+            const newImgSrc = rawUrl + '?v=' + Date.now();
+            const imgDisplay = document.getElementById('profile-img-display');
+            if (imgDisplay) imgDisplay.src = newImgSrc;
+            const vipImg = document.getElementById('vip-profile-img');
+            if (vipImg) vipImg.src = newImgSrc;
+        }
+        alert('✅ Perfil atualizado com sucesso!');
     } catch (error) {
         console.error(error);
         alert('Erro de conexão.');
     } finally {
-        btn.innerText = oldText;
-        btn.disabled = false;
+        if (btn) { btn.innerHTML = oldHtml; btn.disabled = false; }
     }
 }
 // --- VARIÁVEIS GLOBAIS DE VÍDEO ---
@@ -2888,81 +2957,132 @@ async function loadAdminVideos() {
     }
 }
 
+window.mcSetVideoTab = function(tab) {
+    window.mcVideoTab = tab || 'active';
+    window.verHistoricoCompleto = (window.mcVideoTab === 'all');
+    if (Array.isArray(window._mcVidCache)) {
+        mcRenderClientVideos(window._mcVidCache, window._mcVidLot || '');
+    } else {
+        loadClientVideos(window._mcVidLot || '');
+    }
+};
+
+function mcRenderClientVideos(allVideos, loteFiltro) {
+    const grid = document.getElementById('client-video-grid');
+    if (!grid) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    let scoped = Array.isArray(allVideos) ? allVideos.slice() : [];
+    if (loteFiltro && loteFiltro !== '') {
+        scoped = scoped.filter(v => (v.lote || v.order_code || 'Sem Lote') === loteFiltro);
+    }
+
+    const isDeliv = (v) => String((v && v.status) || '').toLowerCase().trim() === 'entregue';
+    const activeCount = scoped.filter(v => !isDeliv(v)).length;
+    const delivCount = scoped.filter(v => isDeliv(v)).length;
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setTxt('mc-vid-count-active', String(activeCount));
+    setTxt('mc-vid-count-delivered', String(delivCount));
+    setTxt('mc-vid-count-all', String(scoped.length));
+
+    const hasTabs = Boolean(document.getElementById('mc-vid-tabs'));
+    if (typeof window.mcVideoTab === 'undefined') {
+        window.mcVideoTab = window.verHistoricoCompleto ? 'all' : 'active';
+    }
+    const activeTab = hasTabs ? window.mcVideoTab : (window.verHistoricoCompleto ? 'all' : 'active');
+    if (hasTabs) {
+        document.querySelectorAll('.mc-vid-tab').forEach(btn => {
+            const on = btn.getAttribute('data-vid-tab') === activeTab;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+    }
+
+    let list = scoped;
+    if (activeTab === 'active') list = scoped.filter(v => !isDeliv(v));
+    else if (activeTab === 'delivered') list = scoped.filter(v => isDeliv(v));
+
+    if (list.length === 0) {
+        const goDeliv = (hasTabs && activeTab === 'active' && delivCount > 0)
+            ? '<br><button type="button" onclick="mcSetVideoTab(\'delivered\')">Ver ' + delivCount + ' vídeo(s) de entregas concluídas</button>'
+            : '';
+        const msg = (activeTab === 'active' && delivCount > 0)
+            ? 'Nenhum vídeo em andamento agora.'
+            : (activeTab === 'delivered' ? 'Nenhum vídeo de entrega concluída ainda.' : 'Nenhum vídeo disponível' + (loteFiltro ? ' para este envio.' : ' no momento.'));
+        grid.innerHTML = '<div class="mc-vid-state"><strong>Nada por aqui</strong>' + esc(msg) + goDeliv + '</div>';
+        return;
+    }
+
+    const limit = Number(window.clientVideoLimit) || 12;
+    const visible = list.slice(0, limit);
+    let htmlBuffer = visible.map(v => {
+        const vidId = Number(v.id) || 0;
+        const dt = new Date(v.created_at);
+        const dateStr = isNaN(dt.getTime()) ? '-' : dt.toLocaleDateString('pt-BR');
+        const descRaw = String(v.description || 'Vídeo de Conferência');
+        const rawFname = String(v.filename || '');
+        const safeFname = rawFname.replace(/\\/g, '/').split('/').pop().replace(/[^a-zA-Z0-9._-]/g, '');
+        const ext = (safeFname.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+        const slotId = 'lite-vid-slot-' + vidId;
+        const videoUrl = safeFname ? ('/uploads/videos/' + encodeURIComponent(safeFname)) : '';
+
+        const playerHtml = videoUrl
+            ? '<div id="' + esc(slotId) + '" class="lite-video-slot" data-slot="' + esc(slotId) + '" data-url="' + esc(videoUrl) + '" data-ext="' + esc(ext) + '" onclick="playLiteVideo(this.dataset.slot, this.dataset.url, this.dataset.ext)" style="width:100%; aspect-ratio:16/9; border-radius:10px; background:linear-gradient(135deg,#0f172a,#1e3a8a); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; position:relative; overflow:hidden;">'
+                + '<div style="width:54px; height:54px; border-radius:50%; background:rgba(245,197,24,.95); color:#0b4da2; display:flex; align-items:center; justify-content:center; font-size:20px; box-shadow:0 4px 14px rgba(0,0,0,.35);"><i class="fas fa-play" style="margin-left:3px;"></i></div>'
+                + '<span style="color:#fff; font-size:12px; font-weight:700; letter-spacing:.3px;">TOQUE PARA ASSISTIR</span></div>'
+            : '<div class="mc-vid-state" style="padding:18px;">Arquivo de vídeo indisponível.</div>';
+
+        const dlHtml = videoUrl
+            ? '<a href="' + esc(videoUrl) + '" download="video-' + vidId + '.' + esc(ext) + '" class="mc-vid-dl"><i class="fas fa-download"></i> Baixar</a>'
+            : '';
+
+        return '<div class="video-card mc-vid-item">'
+            + '<div style="margin-bottom:10px; font-weight:700; color:#0b4da2; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc(descRaw) + '">📦 ' + esc(descRaw) + '</div>'
+            + playerHtml
+            + '<div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">'
+            + '<span style="font-size:12px; color:#64748b;">📅 ' + esc(dateStr) + '</span>'
+            + dlHtml
+            + '</div></div>';
+    }).join('');
+
+    if (list.length > limit) {
+        htmlBuffer += '<div style="grid-column:1 / -1; display:flex; justify-content:center; padding:12px 0;">'
+            + '<button type="button" onclick="loadMoreClientVideos()" style="background:#0284c7; color:#fff; border:none; padding:10px 20px; border-radius:10px; cursor:pointer; font-weight:700; width:100%; max-width:300px;">'
+            + '<i class="fas fa-chevron-down"></i> Mostrar vídeos antigos...</button></div>';
+    }
+
+    grid.innerHTML = htmlBuffer;
+}
+
 async function loadClientVideos(loteFiltro = '') {
     const grid = document.getElementById('client-video-grid');
     if (!grid) return;
+    window._mcVidLot = loteFiltro || '';
 
-    grid.innerHTML = '<p style="text-align:center; width:100%;">Carregando seus vídeos...</p>';
+    grid.innerHTML = '<div class="mc-vid-state">Carregando seus vídeos... <i class="fas fa-spinner fa-spin"></i></div>';
 
     try {
         const res = await fetch('/api/videos/list');
-        let list = await res.json();
-
-        if (!Array.isArray(list)) list = [];
-
-        if (loteFiltro && loteFiltro !== '') {
-            list = list.filter(v => (v.lote || v.order_code || 'Sem Lote') === loteFiltro);
-        }
-        if (!window.verHistoricoCompleto) {
-            list = list.filter(v => v.status !== 'Entregue');
-        }
-
-        if (list.length === 0) {
-            grid.innerHTML = `<p style="text-align:center; color:#666; width:100%; margin-top:20px;">Nenhum vídeo disponível ${loteFiltro ? 'para este envio' : 'no momento'}.</p>`;
+        if (res.status === 401) {
+            grid.innerHTML = '<div class="mc-vid-state error"><strong>Sessão expirada</strong>Faça login novamente para ver seus vídeos.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div>';
             return;
         }
-
-        let htmlBuffer = '';
-        let renderizados = 0;
-        let totalValidos = 0;
-
-        for (let i = 0; i < list.length; i++) {
-            totalValidos++;
-            if (renderizados >= window.clientVideoLimit) continue;
-
-            const v = list[i];
-            const dateStr = new Date(v.created_at).toLocaleDateString('pt-BR');
-            const descSafe = (v.description || 'Vídeo de Conferência').replace(/"/g, '&quot;');
-            const ext = (v.filename || 'video.mp4').split('.').pop().toLowerCase();
-            const slotId = `lite-vid-slot-${v.id}`;
-            const videoUrl = `/uploads/videos/${v.filename}`;
-
-            // Facade Card Leve: carrega o decoder de vídeo somente quando o cliente clica em Assistir
-            htmlBuffer += `
-                <div class="video-card" style="border:1px solid #e2e8f0; padding:14px; border-radius:10px; background:#fff; box-shadow: 0 2px 6px rgba(15,23,42,0.06);">
-                    <div style="margin-bottom:10px; font-weight:bold; color:#0b4da2; font-size:14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${descSafe}">
-                        📦 ${descSafe}
-                    </div>
-                    <div id="${slotId}" class="lite-video-slot" style="width:100%; aspect-ratio:16/9; border-radius:8px; background:linear-gradient(135deg, #0f172a, #1e3a8a); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; position:relative; overflow:hidden;" onclick="playLiteVideo('${slotId}', '${videoUrl}', '${ext}')">
-                        <div style="width:54px; height:54px; border-radius:50%; background:rgba(245,197,24,0.95); color:#0b4da2; display:flex; align-items:center; justify-content:center; font-size:20px; box-shadow:0 4px 14px rgba(0,0,0,0.35);">
-                            <i class="fas fa-play" style="margin-left:3px;"></i>
-                        </div>
-                        <span style="color:#fff; font-size:12px; font-weight:700; letter-spacing:0.3px;">TOQUE PARA ASSISTIR</span>
-                    </div>
-                    <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:12px; color:#64748b;">📅 ${dateStr}</span>
-                        <a href="${videoUrl}" download="video-${v.id}.${ext}" class="btn-primary" style="padding:6px 12px; text-decoration:none; font-size:12px; border-radius:5px; font-weight:bold; display:inline-flex; align-items:center; gap:5px;">
-                            <i class="fas fa-download"></i> Baixar
-                        </a>
-                    </div>
-                </div>
-            `;
-            renderizados++;
+        if (res.status === 429) {
+            grid.innerHTML = '<div class="mc-vid-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e tente atualizar.<br><button type="button" onclick="loadClientVideos(window._mcVidLot || \'\')">Tentar novamente</button></div>';
+            return;
         }
-
-        if (totalValidos > window.clientVideoLimit) {
-            htmlBuffer += `
-            <div style="width: 100%; display: flex; justify-content: center; padding: 20px 0;">
-                <button onclick="loadMoreClientVideos()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                    <i class="fas fa-chevron-down"></i> Mostrar vídeos antigos...
-                </button>
-            </div>`;
+        if (!res.ok) {
+            grid.innerHTML = '<div class="mc-vid-state error"><strong>Não foi possível carregar os vídeos</strong>Erro ' + Number(res.status) + ' no servidor.<br><button type="button" onclick="loadClientVideos(window._mcVidLot || \'\')">Tentar novamente</button></div>';
+            return;
         }
-
-        grid.innerHTML = htmlBuffer;
+        const list = await res.json();
+        window._mcVidCache = Array.isArray(list) ? list : [];
+        mcRenderClientVideos(window._mcVidCache, window._mcVidLot);
     } catch (error) {
         console.error('Erro ao carregar vídeos:', error);
-        grid.innerHTML = '<p style="color:red; text-align:center; width:100%;">Erro de conexão ao buscar vídeos.</p>';
+        grid.innerHTML = '<div class="mc-vid-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadClientVideos(window._mcVidLot || \'\')">Tentar novamente</button></div>';
     }
 }
 
@@ -3368,26 +3488,28 @@ function openPaymentModal(orderId, description, amount) {
     if(fileInput) fileInput.value = '';
     
     // 5. Restaura o botão de enviar (caso tenha ficado travado em "Enviando...")
+    const lblFile = document.getElementById('mc-file-label');
+    if (lblFile) lblFile.innerText = 'Selecionar comprovante';
     const btnSubmit = document.getElementById('btn-auto-submit-pix');
-    if(btnSubmit) {
+    if (btnSubmit) {
         btnSubmit.disabled = false;
-        btnSubmit.innerHTML = '<i class="fas fa-camera"></i> ANEXAR E ENVIAR';
+        btnSubmit.innerHTML = '<i class="fas fa-paper-plane"></i> Enviar';
+        btnSubmit.onclick = () => submitPixReceipt();
     }
-    
-    // 6. Abre sempre na aba padrão da Chave CNPJ
-    togglePixKey('cnpj');
-
-    // ✨ A MÁGICA DA CICÍ COMEÇA AQUI ✨
+    togglePixKey('cora');
     setTimeout(() => {
         if (typeof CiciTour !== 'undefined') {
-            CiciTour.focarElemento('#btn-auto-submit-pix', `💸 <b>Passo 1:</b> Copie a chave acima e pague no app do banco.<br><br><b>Passo 2:</b> Compartilhe o comprovante direto com nosso App, ou clique neste botão verde e anexe a foto!`);
-            
+            CiciTour.focarElemento('#btn-auto-submit-pix', '💸 <b>Passo 1:</b> Copie a chave acima e pague no app do banco.<br><br><b>Passo 2:</b> Selecione a foto do comprovante e clique em <b>Enviar</b>.');
             const botaoAnexar = document.getElementById('btn-auto-submit-pix');
             if (botaoAnexar) {
                 botaoAnexar.onclick = () => {
                     CiciTour.limparFoco('#btn-auto-submit-pix');
-                    const fileInput = document.getElementById('pix-file-input');
-                    if(fileInput) fileInput.click();
+                    const inputEl = document.getElementById('pix-file-input');
+                    if (!inputEl || !inputEl.files || !inputEl.files[0]) {
+                        if (inputEl) inputEl.click();
+                        return;
+                    }
+                    submitPixReceipt();
                 };
             }
         }
@@ -3535,59 +3657,59 @@ async function loadHistory() {
     const tbody = document.getElementById('history-list');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="5" align="center">Carregando histórico...</td></tr>';
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
+    const thClient = document.getElementById('hist-col-client');
+    if (thClient) thClient.style.display = isClient ? 'none' : 'table-cell';
+
+    tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell" style="text-align:center; padding:18px;">Carregando histórico... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
     try {
         const res = await fetch('/api/history');
+        if (res.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Sessão expirada</strong>Faça login novamente para ver seu histórico.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e tente atualizar.<br><button type="button" onclick="loadHistory()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Não foi possível carregar o histórico</strong>Erro ' + Number(res.status) + ' no servidor.<br><button type="button" onclick="loadHistory()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
         const list = await res.json();
-        
-        if (list.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" align="center">Nenhum registro encontrado.</td></tr>';
+        if (!Array.isArray(list) || list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state"><strong>Nenhum registro encontrado</strong>Suas movimentações aparecerão aqui.</div></td></tr>';
             return;
         }
 
-        let htmlDasLinhas = '';
-        
-        // No histórico, desenhamos apenas os 100 mais recentes para não travar
         const listLimitada = list.slice(0, 100);
-
-        listLimitada.forEach(item => {
-            const date = new Date(item.created_at).toLocaleDateString('pt-BR');
-            const statusClass = `status-${item.status}`; 
-            
-            let clientCellHtml = '';
-            if (currentUser.role !== 'client') {
-                clientCellHtml = `<td>${item.client_name || 'Desconhecido'}</td>`;
-            }
-
+        let htmlDasLinhas = listLimitada.map(item => {
+            const dt = new Date(item.created_at);
+            const dateStr = isNaN(dt.getTime()) ? '-' : dt.toLocaleDateString('pt-BR');
+            const safeStatus = String(item.status || '');
+            const statusClass = 'status-' + safeStatus.replace(/[^a-zA-Z0-9_-]/g, '');
+            const clientCellHtml = isClient ? '' : '<td data-label="Cliente">' + esc(item.client_name || 'Desconhecido') + '</td>';
             const conteudo = item.description || item.products || 'Sem descrição';
+            return '<tr>'
+                + '<td data-label="Data">' + esc(dateStr) + '</td>'
+                + '<td data-label="Código" style="font-weight:bold; color:#0b4da2;">' + esc(item.code || '-') + '</td>'
+                + clientCellHtml
+                + '<td data-label="Descrição">' + esc(conteudo) + '</td>'
+                + '<td data-label="Status"><span class="status-badge ' + statusClass + '">' + esc(safeStatus) + '</span></td>'
+                + '</tr>';
+        }).join('');
 
-            htmlDasLinhas += `
-                <tr>
-                    <td>${date}</td>
-                    <td style="font-weight:bold;">${item.code}</td>
-                    ${clientCellHtml}
-                    <td>${conteudo}</td>
-                    <td><span class="status-badge ${statusClass}">${item.status}</span></td>
-                </tr>
-            `;
-        });
-        
         if (list.length > 100) {
-            htmlDasLinhas += `<tr><td colspan="5" style="text-align:center; padding: 15px; color:#666; font-size:12px;">Mostrando os 100 registros mais recentes...</td></tr>`;
+            htmlDasLinhas += '<tr><td colspan="5" class="mc-list-state-cell" style="text-align:center; padding:15px; color:#64748b; font-size:12px;">Mostrando os 100 registros mais recentes...</td></tr>';
         }
-
-        // Desenha de uma vez!
         tbody.innerHTML = htmlDasLinhas;
-        
-        const thClient = document.getElementById('hist-col-client');
-        if(thClient) {
-            thClient.style.display = (currentUser.role === 'client') ? 'none' : 'table-cell';
-        }
-
     } catch (err) {
-        console.error("Erro histórico:", err);
-        tbody.innerHTML = '<tr><td colspan="5" align="center">Erro ao carregar histórico.</td></tr>';
+        console.error('Erro histórico:', err);
+        tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadHistory()">Tentar novamente</button></div></td></tr>';
     }
 }
 // Função de filtro para o Histórico
@@ -3638,64 +3760,73 @@ async function loadLabels() {
 
     try {
         // Busca as Caixas e Encomendas
+        const escLabel = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const [resBoxes, resOrders] = await Promise.all([
             fetch('/api/boxes'),
             fetch('/api/orders')
         ]);
+        if (resBoxes.status === 401 || resOrders.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (resBoxes.status === 403 || resOrders.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito para carregar etiquetas.</td></tr>';
+            return;
+        }
+        if (resBoxes.status === 429 || resOrders.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!resBoxes.ok || !resOrders.ok) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Erro ao carregar etiquetas. Tente novamente.</td></tr>';
+            return;
+        }
+        const rawBoxes = await resBoxes.json();
+        const rawOrders = await resOrders.json();
+        const boxes = Array.isArray(rawBoxes) ? rawBoxes : [];
+        const orders = Array.isArray(rawOrders) ? rawOrders : [];
 
-        const boxes = resBoxes.ok ? await resBoxes.json() : [];
-        const orders = resOrders.ok ? await resOrders.json() : [];
-
-        // ==========================================
-        // 🧠 CÉREBRO DO FILTRO DE LOTES 
-        // ==========================================
         const filterSelect = document.getElementById('label-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
-
         if (filterSelect) {
-            const lotesCaixas = boxes.map(b => b.lote || 'Sem Lote');
-            const lotesOrders = orders.map(o => o.lote || 'Sem Lote');
-            
-            const lotesUnicos = [...new Set([...lotesCaixas, ...lotesOrders])];
-
+            const lotesCaixas = boxes.map(b => String((b && b.lote) || 'Sem Lote'));
+            const lotesOrders = orders.map(o => String((o && o.lote) || 'Sem Lote'));
+            const lotesUnicos = [...new Set([...lotesCaixas, ...lotesOrders])].sort();
             let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
-            lotesUnicos.sort().forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
+            lotesUnicos.forEach(l => {
+                htmlFiltro += '<option value="' + escLabel(l) + '">✈️ ' + escLabel(l) + '</option>';
             });
-            
             filterSelect.innerHTML = htmlFiltro;
-            
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
         }
-        // ==========================================
 
-        boxes.sort((a, b) => b.id - a.id);
+        boxes.sort((a, b) => (Number(b && b.id) || 0) - (Number(a && a.id) || 0));
 
         let htmlBuffer = '';
         let renderizados = 0;
         let totalValidos = 0;
 
         // PARTE 1: MOSTRAR AS CAIXAS (BOXES) PRIMEIRO
+        const limitLbl = Number(typeof labelsLimit !== 'undefined' ? labelsLimit : 50) || 50;
         for (let i = 0; i < boxes.length; i++) {
-            const loteDaCaixa = boxes[i].lote || 'Sem Lote';
-            
-            // FREIO 1: Lote
+            const box = boxes[i];
+            if (!box) continue;
+            const loteDaCaixa = String(box.lote || 'Sem Lote');
             if (loteSelecionado !== '' && loteDaCaixa !== loteSelecionado) continue;
-
-            // 🛑 FREIO 2: Se a etiqueta já foi "apagada/impressa", não mostra na tela!
-            if (boxes[i].label_printed === 1) continue;
+            if (Number(box.label_printed) === 1) continue;
 
             totalValidos++;
-            if (renderizados >= labelsLimit) continue;
+            if (renderizados >= limitLbl) continue;
 
-            const box = boxes[i];
-            const orderOriginal = orders.find(o => o.code === box.order_code) || {};
-            
+            const boxId = Number(box.id) || 0;
+            const orderOriginal = orders.find(o => o && o.code === box.order_code) || {};
             const labelData = {
-                id: box.id,
-                box_code: box.box_code,
+                id: boxId,
+                box_code: box.box_code || '',
                 code: box.order_code || 'SEM-REF',
                 client_name: box.client_name || orderOriginal.client_name || 'Desconhecido',
                 client_phone: orderOriginal.client_phone || 'Não informado',
@@ -3703,64 +3834,56 @@ async function loadLabels() {
                 description: box.products || orderOriginal.description || 'Diversos',
                 weight: box.order_weight || orderOriginal.weight || 0
             };
+            const jsonStr = escLabel(JSON.stringify(labelData));
 
-            const jsonStr = JSON.stringify(labelData).replace(/'/g, "&#39;").replace(/"/g, "&quot;");
-            
-            htmlBuffer += `
-                <tr style="background-color: #f4f9ff; border-left: 4px solid #00b1ea;">
-                    <td><input type="checkbox" class="label-check" value="box-${box.id}" data-obj='${jsonStr}'></td>
-                    <td><span style="background:#0b4da2; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold;">📦 BOX</span></td>
-                    <td style="font-weight:bold; color:#d4af37;">${box.box_code}</td>
-                    <td>${labelData.client_name} <br> <span style="font-size:11px; color:#666;">📞 ${labelData.client_phone} | ✉️ ${labelData.client_email}</span></td>
-                    <td>${labelData.description}</td>
-                    <td>${labelData.weight} kg</td>
-                </tr>
-            `;
+            htmlBuffer += '<tr style="background-color:#f4f9ff; border-left:4px solid #00b1ea;">'
+                + '<td data-label="Sel."><input type="checkbox" class="label-check" value="box-' + boxId + '" data-obj=\'' + jsonStr + '\'></td>'
+                + '<td data-label="Tipo"><span style="background:#0b4da2; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold;">📦 BOX</span></td>'
+                + '<td data-label="Código" style="font-weight:bold; color:#d4af37;">' + escLabel(box.box_code || '-') + '</td>'
+                + '<td data-label="Cliente">' + escLabel(labelData.client_name) + '<br><span style="font-size:11px; color:#666;">📞 ' + escLabel(labelData.client_phone) + ' | ✉️ ' + escLabel(labelData.client_email) + '</span></td>'
+                + '<td data-label="Descrição">' + escLabel(labelData.description) + '</td>'
+                + '<td data-label="Peso">' + escLabel(labelData.weight) + ' kg</td>'
+                + '</tr>';
             renderizados++;
         }
 
         // PARTE 2: MOSTRAR AS ENCOMENDAS SOLTAS DEPOIS
-        const ordersWithoutBox = orders.filter(o => !boxes.some(b => b.order_code === o.code));
-        ordersWithoutBox.sort((a, b) => b.id - a.id);
+        const ordersWithoutBox = orders.filter(o => o && !boxes.some(b => b && b.order_code === o.code));
+        ordersWithoutBox.sort((a, b) => (Number(b && b.id) || 0) - (Number(a && a.id) || 0));
 
         for (let i = 0; i < ordersWithoutBox.length; i++) {
-            const loteDaOrder = ordersWithoutBox[i].lote || 'Sem Lote';
-
-            // FREIO 1: Lote
+            const order = ordersWithoutBox[i];
+            if (!order) continue;
+            const loteDaOrder = String(order.lote || 'Sem Lote');
             if (loteSelecionado !== '' && loteDaOrder !== loteSelecionado) continue;
-
-            // 🛑 FREIO 2: Se a etiqueta já foi "apagada/impressa", não mostra na tela!
-            if (ordersWithoutBox[i].label_printed === 1) continue;
+            if (Number(order.label_printed) === 1) continue;
 
             totalValidos++;
-            if (renderizados >= labelsLimit) continue;
+            if (renderizados >= limitLbl) continue;
 
-            const order = ordersWithoutBox[i];
-            const date = new Date(order.created_at).toLocaleDateString('pt-BR');
-            
+            const ordId = Number(order.id) || 0;
+            const dt = order.created_at ? new Date(order.created_at) : null;
+            const date = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : '-';
             const labelData = {
-                id: order.id,
-                code: order.code,
-                box_code: '', 
+                id: ordId,
+                code: order.code || '',
+                box_code: '',
                 client_name: order.client_name || 'Desconhecido',
                 client_phone: order.client_phone || 'Não informado',
                 client_email: order.client_email || 'Não informado',
                 description: order.description || '---',
                 weight: order.weight || 0
             };
+            const orderJson = escLabel(JSON.stringify(labelData));
 
-            const orderJson = JSON.stringify(labelData).replace(/'/g, "&#39;").replace(/"/g, "&quot;");
-            
-            htmlBuffer += `
-                <tr>
-                    <td><input type="checkbox" class="label-check" value="ord-${order.id}" data-obj='${orderJson}'></td>
-                    <td>${date}</td>
-                    <td style="font-weight:bold;">${order.code}</td>
-                    <td>${labelData.client_name} <br> <span style="font-size:11px; color:#666;">📞 ${labelData.client_phone} | ✉️ ${labelData.client_email}</span></td>
-                    <td>${labelData.description}</td>
-                    <td>${labelData.weight} kg</td>
-                </tr>
-            `;
+            htmlBuffer += '<tr>'
+                + '<td data-label="Sel."><input type="checkbox" class="label-check" value="ord-' + ordId + '" data-obj=\'' + orderJson + '\'></td>'
+                + '<td data-label="Data">' + escLabel(date) + '</td>'
+                + '<td data-label="Código" style="font-weight:bold;">' + escLabel(order.code || '-') + '</td>'
+                + '<td data-label="Cliente">' + escLabel(labelData.client_name) + '<br><span style="font-size:11px; color:#666;">📞 ' + escLabel(labelData.client_phone) + ' | ✉️ ' + escLabel(labelData.client_email) + '</span></td>'
+                + '<td data-label="Descrição">' + escLabel(labelData.description) + '</td>'
+                + '<td data-label="Peso">' + escLabel(labelData.weight) + ' kg</td>'
+                + '</tr>';
             renderizados++;
         }
 
@@ -4095,182 +4218,243 @@ async function apagarEtiquetasSelecionadas() {
 // ============================================================
 let receiptsLimit = 50;
 
+function mcIsBoxDelivered(b) {
+    const s1 = String((b && b.order_status) || '').toLowerCase().trim();
+    const s2 = String((b && b.status) || '').toLowerCase().trim();
+    return s1 === 'entregue' || s2 === 'entregue';
+}
+
+window.mcSetReceiptTab = function(tab) {
+    window.mcReceiptTab = tab || 'active';
+    window.verHistoricoCompleto = (window.mcReceiptTab === 'all');
+    if (Array.isArray(window._mcRecCache)) {
+        mcRenderReceipts(window._mcRecCache);
+    } else {
+        loadReceipts();
+    }
+};
+
+window.mcSetReceiptLot = function(lot) {
+    window._mcRecLot = lot || '';
+    if (Array.isArray(window._mcRecCache)) {
+        mcRenderReceipts(window._mcRecCache);
+    } else {
+        loadReceipts();
+    }
+};
+
+function mcRenderReceipts(allBoxes) {
+    const list = document.getElementById('receipts-list');
+    const fullList = document.getElementById('full-receipts-list');
+    if (!list) return;
+
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
+    const thClient = document.getElementById('rec-col-client');
+    if (thClient) thClient.style.display = isClient ? 'none' : '';
+
+    let scoped = Array.isArray(allBoxes) ? allBoxes.slice() : [];
+    if (isClient) {
+        scoped = scoped.filter(b => String(b.client_id) === String(currentUser.id));
+    }
+
+    const filterSelect = document.getElementById('receipts-lot-filter');
+    const selectedLot = (typeof window._mcRecLot === 'string' && filterSelect)
+        ? window._mcRecLot
+        : (filterSelect ? filterSelect.value : '');
+
+    if (filterSelect) {
+        const lotesUnicos = [...new Set(scoped.map(b => b.lote || 'Sem Lote'))].sort();
+        let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
+        lotesUnicos.forEach(l => {
+            htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>';
+        });
+        filterSelect.innerHTML = htmlFiltro;
+        if (lotesUnicos.includes(selectedLot) || selectedLot === '') {
+            filterSelect.value = selectedLot;
+        } else {
+            window._mcRecLot = '';
+            filterSelect.value = '';
+        }
+    }
+    const activeLot = filterSelect ? filterSelect.value : '';
+
+    const lotFiltered = activeLot !== ''
+        ? scoped.filter(b => (b.lote || 'Sem Lote') === activeLot)
+        : scoped;
+
+    const activeCount = lotFiltered.filter(b => !mcIsBoxDelivered(b)).length;
+    const deliveredCount = lotFiltered.filter(b => mcIsBoxDelivered(b)).length;
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setTxt('mc-rec-count-active', String(activeCount));
+    setTxt('mc-rec-count-delivered', String(deliveredCount));
+    setTxt('mc-rec-count-all', String(lotFiltered.length));
+
+    const hasTabs = Boolean(document.getElementById('mc-rec-tabs'));
+    if (typeof window.mcReceiptTab === 'undefined') {
+        window.mcReceiptTab = window.verHistoricoCompleto ? 'all' : 'active';
+    }
+    const activeTab = (isClient && hasTabs) ? window.mcReceiptTab : 'all';
+    if (hasTabs) {
+        document.querySelectorAll('.mc-rec-tab').forEach(btn => {
+            const on = btn.getAttribute('data-rec-tab') === activeTab;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+    }
+
+    let boxes = lotFiltered.slice();
+    if (isClient && hasTabs) {
+        if (activeTab === 'active') boxes = boxes.filter(b => !mcIsBoxDelivered(b));
+        else if (activeTab === 'delivered') boxes = boxes.filter(b => mcIsBoxDelivered(b));
+    } else if (isClient && !window.verHistoricoCompleto) {
+        boxes = boxes.filter(b => !mcIsBoxDelivered(b));
+    }
+
+    if (boxes.length === 0) {
+        const goDelivBtn = (isClient && hasTabs && activeTab === 'active' && deliveredCount > 0)
+            ? '<br><button type="button" onclick="mcSetReceiptTab(\'delivered\')">Ver ' + deliveredCount + ' recibo(s) de entregas concluídas</button>'
+            : '';
+        const emptyMsg = (activeTab === 'active' && deliveredCount > 0)
+            ? 'Nenhum recibo em andamento agora.'
+            : (activeTab === 'delivered' ? 'Nenhum recibo de entrega concluída ainda.' : 'Nenhum recibo encontrado para este filtro.');
+        list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state"><strong>Nada por aqui</strong>' + esc(emptyMsg) + goDelivBtn + '</div></td></tr>';
+        if (fullList) fullList.innerHTML = '<div class="mc-rec-state">' + esc(emptyMsg) + '</div>';
+        return;
+    }
+
+    boxes.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+    const priceKg = Number(typeof globalPricePerKg !== 'undefined' ? globalPricePerKg : 0) || 0;
+
+    const gruposPorEncomenda = new Map();
+    boxes.forEach(box => {
+        const loteDaCaixa = box.lote || 'Sem Lote';
+        if (!box.order_id) return;
+        const oid = Number(box.order_id);
+        if (!gruposPorEncomenda.has(oid)) {
+            gruposPorEncomenda.set(oid, {
+                order_id: oid,
+                order_code: box.order_code || ('#' + oid),
+                client_name: box.client_name || 'Cliente',
+                lote: loteDaCaixa,
+                boxes: [],
+                total_valor: 0
+            });
+        }
+        const grp = gruposPorEncomenda.get(oid);
+        grp.boxes.push(String(box.box_code || '-'));
+        const peso = parseFloat(box.order_weight || 0) || 0;
+        const freteEst = peso * priceKg;
+        const vFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEst;
+        const vNf = parseFloat(box.nf_amount) || 0;
+        grp.total_valor += (vFrete + vNf);
+    });
+
+    if (fullList) {
+        const grupos = Array.from(gruposPorEncomenda.values());
+        if (grupos.length === 0) {
+            fullList.innerHTML = '<div class="mc-rec-state">Nenhum recibo completo para este filtro.</div>';
+        } else {
+            fullList.innerHTML = grupos.slice(0, 30).map(g => {
+                const boxesTxt = g.boxes.map(c => '#' + esc(c)).join(', ');
+                return '<div class="mc-rec-full-card">'
+                    + '<div>'
+                    + '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">'
+                    + '<strong style="color:#0b4da2; font-size:13.5px;">' + esc(g.client_name) + '</strong>'
+                    + '<span style="background:#e0f2fe; color:#0369a1; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:999px;">' + g.boxes.length + ' box(es)</span>'
+                    + '</div>'
+                    + '<div style="font-size:12px; color:#475569; margin-top:5px;"><strong>Encomenda:</strong> ' + esc(g.order_code) + ' • <strong>Lote:</strong> ' + esc(g.lote) + '</div>'
+                    + '<div style="font-size:11.5px; color:#64748b; margin-top:3px;"><strong>Boxes:</strong> ' + boxesTxt + '</div>'
+                    + '</div>'
+                    + '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px dashed #cbd5e1;">'
+                    + '<strong style="color:#059669; font-size:13.5px;">' + g.total_valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + '</strong>'
+                    + '<button type="button" class="mc-rec-full-btn" onclick="printFullReceipt(' + Number(g.order_id) + ')"><i class="fas fa-file-invoice"></i> RECIBO COMPLETO</button>'
+                    + '</div></div>';
+            }).join('');
+        }
+    }
+
+    let htmlBuffer = '';
+    let renderizados = 0;
+    const limit = Number(typeof receiptsLimit !== 'undefined' ? receiptsLimit : 50) || 50;
+
+    for (let i = 0; i < boxes.length; i++) {
+        const box = boxes[i];
+        if (renderizados >= limit) break;
+
+        const peso = parseFloat(box.order_weight || 0) || 0;
+        const freteEstimado = peso * priceKg;
+        const valorFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEstimado;
+        const valorNf = parseFloat(box.nf_amount) || 0;
+        const valorReais = (valorFrete + valorNf).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const prodRaw = String(box.products || '---');
+        const prodShort = prodRaw.length > 34 ? prodRaw.substring(0, 34) + '...' : prodRaw;
+        const clientCol = isClient ? '' : '<td data-label="Cliente">' + esc(box.client_name || 'Desconhecido') + '</td>';
+        const boxIdNum = Number(box.id) || 0;
+        const orderIdNum = Number(box.order_id) || 0;
+        const btnCompletoRow = orderIdNum > 0
+            ? '<button type="button" class="mc-rec-btn-all" onclick="printFullReceipt(' + orderIdNum + ')" title="Recibo Completo da Encomenda"><i class="fas fa-layer-group"></i> COMPLETO</button>'
+            : '';
+
+        htmlBuffer += '<tr>'
+            + '<td data-label="N° Box"><strong style="color:#0b4da2;">#' + esc(box.box_code || '-') + '</strong></td>'
+            + clientCol
+            + '<td data-label="Conteúdo"><small>' + esc(prodShort) + '</small></td>'
+            + '<td data-label="Peso">' + peso.toFixed(2) + ' kg</td>'
+            + '<td data-label="Valor" style="font-weight:700; color:#0b4da2;">' + esc(valorReais) + '</td>'
+            + '<td data-label="Ação"><div class="mc-rec-actions"><button type="button" class="mc-rec-btn-ind" onclick="printReceipt(' + boxIdNum + ')"><i class="fas fa-print"></i> RECIBO</button>' + btnCompletoRow + '</div></td>'
+            + '</tr>';
+        renderizados++;
+    }
+
+    if (boxes.length > limit) {
+        htmlBuffer += '<tr><td colspan="6" class="mc-rec-state-cell" style="text-align:center; padding:18px;">'
+            + '<button type="button" onclick="loadMoreReceipts()" style="background:#0284c7; color:#fff; border:none; padding:10px 20px; border-radius:10px; cursor:pointer; font-weight:700; width:100%; max-width:300px;">'
+            + '<i class="fas fa-chevron-down"></i> Mostrar recibos antigos...</button></td></tr>';
+    }
+
+    list.innerHTML = htmlBuffer;
+}
+
 async function loadReceipts() {
     const list = document.getElementById('receipts-list');
     const fullList = document.getElementById('full-receipts-list');
     if (!list) return;
 
-    list.innerHTML = '<tr><td colspan="6" align="center">Carregando recibos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
-    if (fullList) {
-        fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Agrupando encomendas...</div>';
-    }
+    list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell" style="text-align:center; padding:20px;">Carregando recibos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+    if (fullList) fullList.innerHTML = '<div class="mc-rec-state">Agrupando encomendas...</div>';
 
     try {
         const response = await fetch('/api/boxes');
-        let boxes = response.ok ? await response.json() : [];
-
-        if (currentUser && currentUser.role === 'client') {
-            boxes = boxes.filter(b => b.client_id === currentUser.id);
-        }
-        if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto) {
-            boxes = boxes.filter(b => String(b.order_status).toLowerCase() !== 'entregue' && String(b.status).toLowerCase() !== 'entregue');
-        }
-
-        if (boxes.length === 0) {
-            list.innerHTML = '<tr><td colspan="6" align="center">Nenhum recibo disponível.</td></tr>';
-            if (fullList) fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Nenhuma encomenda consolidada disponível.</div>';
+        if (response.status === 401) {
+            list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Sessão expirada</strong>Faça login novamente para ver seus recibos.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            if (fullList) fullList.innerHTML = '';
             return;
         }
-
-        const filterSelect = document.getElementById('receipts-lot-filter');
-        const loteSelecionado = filterSelect ? filterSelect.value : '';
-
-        if (filterSelect) {
-            const todosOsLotes = boxes.map(b => b.lote || 'Sem Lote');
-            const lotesUnicos = [...new Set(todosOsLotes)];
-
-            let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
-            lotesUnicos.sort().forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
-            });
-
-            filterSelect.innerHTML = htmlFiltro;
-            if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
-                filterSelect.value = loteSelecionado;
-            }
+        if (response.status === 429) {
+            list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e clique em atualizar.<br><button type="button" onclick="loadReceipts()">Tentar novamente</button></div></td></tr>';
+            if (fullList) fullList.innerHTML = '';
+            return;
         }
-
-        boxes.sort((a, b) => b.id - a.id);
-
-        // Agrupa caixas por order_id para os Recibos Completos
-        const gruposPorEncomenda = new Map();
-        boxes.forEach(box => {
-            const loteDaCaixa = box.lote || 'Sem Lote';
-            if (loteSelecionado !== '' && loteDaCaixa !== loteSelecionado) return;
-            if (!box.order_id) return;
-
-            if (!gruposPorEncomenda.has(box.order_id)) {
-                gruposPorEncomenda.set(box.order_id, {
-                    order_id: box.order_id,
-                    order_code: box.order_code || ('#' + box.order_id),
-                    client_name: box.client_name || 'Cliente',
-                    lote: loteDaCaixa,
-                    boxes: [],
-                    total_peso: parseFloat(box.order_weight || 0),
-                    total_valor: 0
-                });
-            }
-            const grp = gruposPorEncomenda.get(box.order_id);
-            grp.boxes.push(box.box_code);
-            const peso = parseFloat(box.order_weight || 0);
-            const freteEst = peso * globalPricePerKg;
-            const vFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEst;
-            const vNf = parseFloat(box.nf_amount) || 0;
-            grp.total_valor += (vFrete + vNf);
-        });
-
-        if (fullList) {
-            const grupos = Array.from(gruposPorEncomenda.values());
-            if (grupos.length === 0) {
-                fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Nenhum recibo completo para este filtro.</div>';
-            } else {
-                fullList.innerHTML = grupos.slice(0, 30).map(g => `
-                    <div style="background:#fff; border:1px solid #cbd5e1; border-radius:10px; padding:12px; display:flex; flex-direction:column; justify-content:space-between; gap:8px; box-shadow:0 2px 6px rgba(15,23,42,0.05);">
-                        <div>
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                                <strong style="color:#0b4da2; font-size:13.5px;">${g.client_name}</strong>
-                                <span style="background:#e0f2fe; color:#0369a1; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px;">${g.boxes.length} box(es)</span>
-                            </div>
-                            <div style="font-size:11.5px; color:#475569; margin-top:4px;">
-                                <strong>Encomenda:</strong> ${g.order_code} • <strong>Lote:</strong> ${g.lote}
-                            </div>
-                            <div style="font-size:11px; color:#64748b; margin-top:2px;">
-                                <strong>Boxes:</strong> ${g.boxes.map(c => '#' + c).join(', ')}
-                            </div>
-                        </div>
-                        <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px dashed #e2e8f0;">
-                            <strong style="color:#059669; font-size:13px;">${g.total_valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong>
-                            <button onclick="printFullReceipt(${g.order_id})" class="btn" style="background:#0b4da2; color:#f5c518; border:1px solid #0b4da2; padding:6px 11px; font-size:11px; font-weight:800; border-radius:6px; cursor:pointer;">
-                                <i class="fas fa-file-invoice"></i> RECIBO COMPLETO
-                            </button>
-                        </div>
-                    </div>
-                `).join('');
-            }
+        if (!response.ok) {
+            list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Não foi possível carregar os recibos</strong>Erro ' + Number(response.status) + ' no servidor.<br><button type="button" onclick="loadReceipts()">Tentar novamente</button></div></td></tr>';
+            if (fullList) fullList.innerHTML = '';
+            return;
         }
-
-        let htmlBuffer = '';
-        let renderizados = 0;
-        let totalValidos = 0;
-
-        for (let i = 0; i < boxes.length; i++) {
-            const box = boxes[i];
-            const loteDaCaixa = box.lote || 'Sem Lote';
-
-            if (loteSelecionado !== '' && loteDaCaixa !== loteSelecionado) continue;
-
-            totalValidos++;
-            if (renderizados >= receiptsLimit) continue;
-
-            const peso = parseFloat(box.order_weight || 0);
-            const freteEstimado = peso * globalPricePerKg;
-            const valorFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEstimado;
-            const valorNf = parseFloat(box.nf_amount) || 0;
-            const valorTotalCalculado = valorFrete + valorNf;
-
-            const valorReais = valorTotalCalculado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-            const produtos = box.products || '---';
-
-            let clientCol = '';
-            if (currentUser && currentUser.role !== 'client') {
-                clientCol = `<td>${box.client_name || 'Desconhecido'}</td>`;
-            }
-
-            const btnCompletoRow = (box.order_id)
-                ? `<button onclick="printFullReceipt(${box.order_id})" class="btn" style="background:#0b4da2; color:#fff; border:none; padding:5px 9px; font-size:11px; font-weight:bold; margin-left:4px;" title="Recibo Completo da Encomenda"><i class="fas fa-layer-group"></i> COMPLETO</button>`
-                : '';
-
-            htmlBuffer += `
-                <tr>
-                    <td><strong>#${box.box_code}</strong></td>
-                    ${clientCol}
-                    <td><small>${produtos.substring(0, 30)}...</small></td>
-                    <td>${peso.toFixed(2)} kg</td>
-                    <td style="font-weight:bold; color:#0b4da2;">${valorReais}</td>
-                    <td style="white-space:nowrap;">
-                        <button onclick="printReceipt(${box.id})" class="btn" style="background:#000; color:#d4af37; border:1px solid #d4af37; padding:5px 10px; font-size:11px; font-weight:bold;">
-                            <i class="fas fa-print"></i> RECIBO
-                        </button>
-                        ${btnCompletoRow}
-                    </td>
-                </tr>
-            `;
-            renderizados++;
+        const boxes = await response.json();
+        if (!Array.isArray(boxes)) {
+            list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Resposta inesperada</strong>Tente novamente em instantes.<br><button type="button" onclick="loadReceipts()">Tentar novamente</button></div></td></tr>';
+            if (fullList) fullList.innerHTML = '';
+            return;
         }
-
-        if (totalValidos > receiptsLimit) {
-            htmlBuffer += `
-            <tr>
-                <td colspan="6" style="text-align:center; padding: 20px;">
-                    <button onclick="loadMoreReceipts()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                        <i class="fas fa-chevron-down"></i> Mostrar recibos antigos...
-                    </button>
-                </td>
-            </tr>`;
-        }
-
-        if (renderizados === 0) {
-            list.innerHTML = '<tr><td colspan="6" align="center">Nenhum recibo encontrado para este envio.</td></tr>';
-        } else {
-            list.innerHTML = htmlBuffer;
-        }
-
-        const thClient = document.getElementById('rec-col-client');
-        if (thClient && currentUser && currentUser.role === 'client') thClient.style.display = 'none';
-
+        window._mcRecCache = boxes;
+        mcRenderReceipts(boxes);
     } catch (err) {
-        console.error("Erro ao carregar recibos:", err);
-        list.innerHTML = '<tr><td colspan="6" align="center" style="color:red;">Erro ao carregar dados.</td></tr>';
+        console.error('Erro ao carregar recibos:', err);
+        list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadReceipts()">Tentar novamente</button></div></td></tr>';
+        if (fullList) fullList.innerHTML = '';
     }
 }
 
@@ -4935,116 +5119,195 @@ async function forceBackup() {
 // ==========================================
 
 async function loadExpenses() {
-    // 1. Carrega a Lista
-    const res = await fetch('/api/expenses/list');
-    const list = await res.json();
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const fmtBRL = (v) => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const tbody = document.getElementById('expenses-list');
-    
-    if(tbody) {
-        tbody.innerHTML = '';
-        list.forEach(e => {
-            const val = parseFloat(e.amount).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-            const date = new Date(e.date).toLocaleDateString('pt-BR');
-            tbody.innerHTML += `
-                <tr>
-                    <td>${date}</td>
-                    <td>${e.description}</td>
-                    <td><span class="status-badge" style="background:#eee; color:#333;">${e.category}</span></td>
-                    <td style="color:red; font-weight:bold;">- ${val}</td>
-                    <td><button onclick="deleteExpense(${e.id})" style="color:red; border:none; cursor:pointer;">X</button></td>
-                </tr>
-            `;
-        });
+    if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px;">Carregando despesas... <i class="fas fa-spinner fa-spin"></i></td></tr>';
     }
 
-    // 2. Carrega o Relatório Financeiro (Cards Coloridos)
-    const resFin = await fetch('/api/financial-report');
-    const fin = await resFin.json();
+    try {
+        const res = await fetch('/api/expenses/list');
+        if (res.status === 401) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito ao administrador.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar despesas.</td></tr>';
+        } else if (tbody) {
+            const raw = await res.json();
+            const list = Array.isArray(raw) ? raw : [];
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#64748b;">Nenhuma despesa registrada.</td></tr>';
+            } else {
+                tbody.innerHTML = list.map(e => {
+                    const eid = Number(e.id) || 0;
+                    const dt = e.date ? new Date(e.date) : null;
+                    const date = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : '-';
+                    return '<tr>'
+                        + '<td data-label="Data">' + esc(date) + '</td>'
+                        + '<td data-label="Descrição">' + esc(e.description || '-') + '</td>'
+                        + '<td data-label="Categoria"><span class="status-badge" style="background:#e2e8f0; color:#334155; padding:2px 8px; border-radius:999px; font-size:12px;">' + esc(e.category || '-') + '</span></td>'
+                        + '<td data-label="Valor" style="color:#b91c1c; font-weight:bold;">- ' + esc(fmtBRL(e.amount)) + '</td>'
+                        + '<td data-label="Ação"><button type="button" onclick="deleteExpense(' + eid + ')" title="Excluir despesa" style="color:#b91c1c; background:#fee2e2; border:none; border-radius:6px; padding:4px 9px; cursor:pointer; font-weight:bold;">X</button></td>'
+                        + '</tr>';
+                }).join('');
+            }
+        }
+    } catch (err) {
+        console.error('Erro ao carregar despesas:', err);
+        if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro de conexão ao carregar despesas.</td></tr>';
+    }
 
-    if(document.getElementById('fin-revenue')) {
-        document.getElementById('fin-revenue').innerText = parseFloat(fin.revenue).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-        document.getElementById('fin-expenses').innerText = parseFloat(fin.expenses).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-        
+    try {
+        const resFin = await fetch('/api/financial-report');
+        if (!resFin.ok) return;
+        const fin = await resFin.json();
+        if (!fin || typeof fin !== 'object') return;
+        const revEl = document.getElementById('fin-revenue');
+        const expEl = document.getElementById('fin-expenses');
         const profitEl = document.getElementById('fin-profit');
-        profitEl.innerText = parseFloat(fin.profit).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
-        
-        // Se prejuízo, fica vermelho. Se lucro, verde.
-        profitEl.style.color = fin.profit >= 0 ? '#28a745' : '#dc3545';
+        const profitVal = Number(fin.profit) || 0;
+        if (revEl) revEl.innerText = fmtBRL(fin.revenue);
+        if (expEl) expEl.innerText = fmtBRL(fin.expenses);
+        if (profitEl) {
+            profitEl.innerText = fmtBRL(profitVal);
+            profitEl.style.color = profitVal >= 0 ? '#16a34a' : '#dc2626';
+        }
+    } catch (err) {
+        console.error('Erro ao carregar relatório financeiro:', err);
     }
 }
 
 async function addExpense(e) {
     e.preventDefault();
+    const descEl = document.getElementById('exp-desc');
+    const catEl = document.getElementById('exp-cat');
+    const amountEl = document.getElementById('exp-amount');
+    const dateEl = document.getElementById('exp-date');
     const data = {
-        description: document.getElementById('exp-desc').value,
-        category: document.getElementById('exp-cat').value,
-        amount: document.getElementById('exp-amount').value,
-        date: document.getElementById('exp-date').value
+        description: descEl ? descEl.value.trim() : '',
+        category: catEl ? catEl.value : '',
+        amount: amountEl ? amountEl.value : '',
+        date: dateEl ? dateEl.value : ''
     };
+    const numAmount = Number(String(data.amount).replace(',', '.'));
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
+        return alert('Informe um valor válido maior que zero.');
+    }
+    if (!confirm('Registrar saída de R$ ' + numAmount.toFixed(2).replace('.', ',') + '?')) return;
 
-    if(!confirm(`Registrar saída de R$ ${data.amount}?`)) return;
-
-    await fetch('/api/expenses/add', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
-    });
-    
-    document.getElementById('exp-desc').value = '';
-    document.getElementById('exp-amount').value = '';
-    loadExpenses();
+    try {
+        const res = await fetch('/api/expenses/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao registrar despesa.'));
+        }
+        if (descEl) descEl.value = '';
+        if (amountEl) amountEl.value = '';
+        loadExpenses();
+    } catch (err) {
+        console.error('Erro ao registrar despesa:', err);
+        alert('Erro de conexão ao registrar despesa.');
+    }
 }
 
 async function deleteExpense(id) {
-    if(!confirm('Apagar este registro?')) return;
-    await fetch('/api/expenses/delete', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id})
-    });
-    loadExpenses();
+    if (!confirm('Apagar este registro?')) return;
+    try {
+        const res = await fetch('/api/expenses/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: Number(id) || 0 })
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao apagar despesa.'));
+        }
+        loadExpenses();
+    } catch (err) {
+        console.error('Erro ao apagar despesa:', err);
+        alert('Erro de conexão ao apagar despesa.');
+    }
 }
 // --- FUNÇÃO CORRIGIDA: Ler Logs de Auditoria ---
 async function loadSystemLogs() {
     const list = document.getElementById('logs-list');
-    if(!list) return;
+    if (!list) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-    list.innerHTML = '<tr><td colspan="4" class="text-center">Carregando auditoria...</td></tr>';
+    list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px;">Carregando auditoria... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
     try {
         const res = await fetch('/api/admin/logs');
+        if (res.status === 401) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito ao administrador.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos ao mesmo tempo. Tente novamente em instantes.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar auditoria.</td></tr>';
+            return;
+        }
         const logs = await res.json();
-
-        if (!logs || logs.length === 0) {
-            list.innerHTML = '<tr><td colspan="4" class="text-center">Nenhum registro encontrado.</td></tr>';
+        if (!Array.isArray(logs) || logs.length === 0) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#64748b;">Nenhum registro encontrado.</td></tr>';
             return;
         }
 
         list.innerHTML = logs.map(log => {
-            // Formata a data
-            const date = new Date(log.created_at).toLocaleString('pt-BR');
-            
-            // Define cor baseada na ação
-            let color = '#333';
-            let bg = '#eee';
-            
-            if(log.action === 'EXCLUSÃO') { color = '#721c24'; bg = '#f8d7da'; } // Vermelho
-            if(log.action === 'CRIACAO')  { color = '#155724'; bg = '#d4edda'; } // Verde
-            if(log.action === 'LOGIN')    { color = '#004085'; bg = '#cce5ff'; } // Azul
-
-            return `
-                <tr style="border-bottom: 1px solid #eee;">
-                    <td style="padding: 10px; font-size: 12px; color: #666;">${date}</td>
-                    <td style="padding: 10px; font-weight: bold;">${log.user_name || 'Sistema'}</td>
-                    <td style="padding: 10px;">
-                        <span style="background: ${bg}; color: ${color}; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">
-                            ${log.action}
-                        </span>
-                    </td>
-                    <td style="padding: 10px; font-size: 13px;">${log.details}</td>
-                </tr>
-            `;
+            const dt = new Date(log.created_at);
+            const date = isNaN(dt.getTime()) ? '-' : dt.toLocaleString('pt-BR');
+            const userLabel = log.user_name || log.user_input || 'Sistema';
+            const actionLabel = String(log.action || log.status || '-');
+            const upper = actionLabel.toUpperCase();
+            let color = '#334155';
+            let bg = '#e2e8f0';
+            if (/EXCLUS|FALH|ERRO|BLOQ/.test(upper)) { color = '#991b1b'; bg = '#fee2e2'; }
+            else if (/CRIACA|SUCESS|APROV/.test(upper)) { color = '#166534'; bg = '#dcfce7'; }
+            else if (/LOGIN/.test(upper)) { color = '#1d4ed8'; bg = '#dbeafe'; }
+            const details = log.details || log.reason || log.device || '-';
+            const ip = log.ip_address || '-';
+            return '<tr style="border-bottom:1px solid #eee;">'
+                + '<td style="padding:10px; font-size:12px; color:#64748b;">' + esc(date) + '</td>'
+                + '<td style="padding:10px; font-weight:bold;">' + esc(userLabel) + '</td>'
+                + '<td style="padding:10px;"><span style="background:' + bg + '; color:' + color + '; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:bold;">' + esc(actionLabel) + '</span></td>'
+                + '<td style="padding:10px; font-size:13px;">' + esc(details) + '</td>'
+                + '<td style="padding:10px; font-family:monospace; font-size:12px;">' + esc(ip) + '</td>'
+                + '</tr>';
         }).join('');
-
     } catch (error) {
         console.error(error);
-        list.innerHTML = '<tr><td colspan="4" class="text-center text-danger">Erro ao carregar logs.</td></tr>';
+        list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ao carregar logs.</td></tr>';
     }
 }
 // ==========================================
@@ -5052,157 +5315,216 @@ async function loadSystemLogs() {
 // ==========================================
 
 async function loadShipments() {
-    // 1. Carrega Embarques Existentes
-    const res = await fetch('/api/shipments/list');
-    const shipments = await res.json();
-    
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const table = document.getElementById('shipments-list');
     const select = document.getElementById('target-shipment');
-    
-    table.innerHTML = '';
-    select.innerHTML = '<option value="">-- Selecione para Adicionar --</option>';
-
-    shipments.forEach(s => {
-        // Preenche Tabela
-        table.innerHTML += `
-            <tr>
-                <td><strong>${s.code}</strong></td>
-                <td>${s.type}</td>
-                <td>${new Date(s.departure_date).toLocaleDateString('pt-GB')}</td>
-                <td>${s.box_count} caixas</td>
-                <td>
-                    <button onclick="printManifest(${s.id})" class="btn" style="padding: 5px 10px; font-size: 11px; background: #0b4da2;">
-                        <i class="fas fa-file-alt"></i> MANIFESTO
-                    </button>
-                </td>
-            </tr>
-        `;
-        
-        // Preenche Select (Apenas se estiver Aberto)
-        if(s.status === 'Aberto') {
-            select.innerHTML += `<option value="${s.id}">${s.code} (${s.type})</option>`;
-        }
-    });
-
-    // 2. Carrega Caixas Pendentes (Sem lote)
-    const resBoxes = await fetch('/api/shipments/pending-boxes');
-    const boxes = await resBoxes.json();
     const list = document.getElementById('pending-boxes-list');
-    
-    list.innerHTML = '';
-    if(boxes.length === 0) list.innerHTML = '<li style="padding:10px; text-align:center; color:#777;">Nenhuma caixa pendente.</li>';
 
-    boxes.forEach(b => {
-        list.innerHTML += `
-            <li style="background: white; padding: 10px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                    <strong>${b.box_code}</strong><br>
-                    <small>${b.client_name}</small>
-                </div>
-                <button onclick="addToShipment(${b.id})" style="background: #28a745; color: white; border: none; border-radius: 50%; width: 25px; height: 25px; cursor: pointer;">+</button>
-            </li>
-        `;
-    });
+    if (table) table.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:16px;">Carregando embarques... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+    if (list) list.innerHTML = '<li style="padding:10px; text-align:center; color:#64748b;">Carregando caixas pendentes...</li>';
+
+    try {
+        const res = await fetch('/api/shipments/list');
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito à equipe.'
+                : res.status === 429 ? 'Muitos acessos simultâneos. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar embarques.';
+            if (table) table.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:16px; color:#b91c1c;">' + msg + '</td></tr>';
+            if (list) list.innerHTML = '';
+            return;
+        }
+        const raw = await res.json();
+        const shipments = Array.isArray(raw) ? raw : [];
+        let rowsHtml = '';
+        let optionsHtml = '<option value="">-- Selecione para Adicionar --</option>';
+        shipments.forEach(s => {
+            if (!s) return;
+            const sid = Number(s.id) || 0;
+            const dt = s.departure_date ? new Date(s.departure_date) : null;
+            const dateStr = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-GB') : '-';
+            const count = Number(s.box_count) || 0;
+            rowsHtml += '<tr>'
+                + '<td data-label="Código"><strong>' + esc(s.code || '-') + '</strong></td>'
+                + '<td data-label="Tipo">' + esc(s.type || '-') + '</td>'
+                + '<td data-label="Saída">' + esc(dateStr) + '</td>'
+                + '<td data-label="Caixas">' + count + ' caixas</td>'
+                + '<td data-label="Manifesto"><button type="button" onclick="printManifest(' + sid + ')" class="btn" style="padding:5px 10px; font-size:11px; background:#0b4da2; width:auto;"><i class="fas fa-file-alt"></i> MANIFESTO</button></td>'
+                + '</tr>';
+            if (s.status === 'Aberto') {
+                optionsHtml += '<option value="' + sid + '">' + esc(s.code || '-') + ' (' + esc(s.type || '-') + ')</option>';
+            }
+        });
+        if (table) {
+            table.innerHTML = rowsHtml || '<tr><td colspan="5" style="text-align:center; padding:16px; color:#64748b;">Nenhum embarque cadastrado.</td></tr>';
+        }
+        if (select) select.innerHTML = optionsHtml;
+    } catch (err) {
+        console.error('Erro ao carregar embarques:', err);
+        if (table) table.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:16px; color:#b91c1c;">Erro de conexão ao carregar embarques.</td></tr>';
+    }
+
+    if (!list) return;
+    try {
+        const resBoxes = await fetch('/api/shipments/pending-boxes');
+        if (!resBoxes.ok) {
+            list.innerHTML = '<li style="padding:10px; text-align:center; color:#b91c1c;">Erro ' + Number(resBoxes.status) + ' ao carregar caixas pendentes.</li>';
+            return;
+        }
+        const rawBoxes = await resBoxes.json();
+        const boxes = Array.isArray(rawBoxes) ? rawBoxes : [];
+        if (boxes.length === 0) {
+            list.innerHTML = '<li style="padding:10px; text-align:center; color:#64748b;">Nenhuma caixa pendente.</li>';
+            return;
+        }
+        list.innerHTML = boxes.map(b => {
+            const bid = Number(b.id) || 0;
+            return '<li style="background:#fff; padding:10px; border-bottom:1px solid #ddd; display:flex; justify-content:space-between; align-items:center; gap:8px;">'
+                + '<div><strong>' + esc(b.box_code || '-') + '</strong><br><small>' + esc(b.client_name || '-') + '</small></div>'
+                + '<button type="button" onclick="addToShipment(' + bid + ')" title="Adicionar ao lote" style="background:#28a745; color:#fff; border:none; border-radius:50%; width:28px; height:28px; cursor:pointer; font-weight:bold;">+</button>'
+                + '</li>';
+        }).join('');
+    } catch (err) {
+        console.error('Erro ao carregar caixas pendentes:', err);
+        list.innerHTML = '<li style="padding:10px; text-align:center; color:#b91c1c;">Erro de conexão ao carregar caixas pendentes.</li>';
+    }
 }
 
 // Criar Embarque
 async function createShipment(e) {
     e.preventDefault();
+    const codeEl = document.getElementById('ship-code');
+    const typeEl = document.getElementById('ship-type');
+    const dateEl = document.getElementById('ship-date');
     const data = {
-        code: document.getElementById('ship-code').value,
-        type: document.getElementById('ship-type').value,
-        departure_date: document.getElementById('ship-date').value
+        code: codeEl ? codeEl.value.trim() : '',
+        type: typeEl ? typeEl.value : '',
+        departure_date: dateEl ? dateEl.value : ''
     };
-    
-    await fetch('/api/shipments/create', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
-    });
-    
-    loadShipments();
+    if (!data.code) return alert('Informe o código do embarque.');
+
+    try {
+        const res = await fetch('/api/shipments/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao criar embarque.'));
+        }
+        if (codeEl) codeEl.value = '';
+        loadShipments();
+    } catch (err) {
+        console.error('Erro ao criar embarque:', err);
+        alert('Erro de conexão ao criar embarque.');
+    }
 }
 
 // Adicionar Caixa ao Lote Selecionado
 async function addToShipment(boxId) {
-    const shipId = document.getElementById('target-shipment').value;
-    if(!shipId) return alert("Selecione um Lote de Destino no menu acima primeiro!");
+    const sel = document.getElementById('target-shipment');
+    const shipId = sel ? sel.value : '';
+    if (!shipId) return alert('Selecione um Lote de Destino no menu acima primeiro!');
 
-    await fetch('/api/shipments/add-box', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ shipment_id: shipId, box_id: boxId })
-    });
-    
-    loadShipments(); // Recarrega tudo
+    try {
+        const res = await fetch('/api/shipments/add-box', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shipment_id: shipId, box_id: boxId })
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao adicionar caixa ao lote.'));
+        }
+        loadShipments();
+    } catch (err) {
+        console.error('Erro ao adicionar caixa:', err);
+        alert('Erro de conexão ao adicionar caixa ao embarque.');
+    }
 }
 
 // GERAR PDF DO MANIFESTO
 async function printManifest(shipId) {
-    const res = await fetch(`/api/shipments/manifest/${shipId}`);
-    const data = await res.json();
-    if(!data.success) return alert("Erro ao carregar dados.");
-
-    const s = data.shipment;
-    const items = data.items;
-    let totalWeight = 0;
-
-    // Gera linhas da tabela
-    let rowsHtml = '';
-    items.forEach((item, index) => {
-        const w = parseFloat(item.weight || 0);
-        totalWeight += w;
-        rowsHtml += `
-            <tr style="border-bottom: 1px solid #ccc;">
-                <td style="padding: 8px; text-align: center;">${index + 1}</td>
-                <td style="padding: 8px;">${item.box_code}</td>
-                <td style="padding: 8px;">${item.client_name}<br><small>Doc: ${item.document || '-'}</small></td>
-                <td style="padding: 8px;">${item.country}</td>
-                <td style="padding: 8px; font-size: 11px;">${item.products.substring(0, 50)}</td>
-                <td style="padding: 8px; text-align: center;">${w.toFixed(2)} kg</td>
-            </tr>
-        `;
-    });
-
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const printArea = document.getElementById('print-area');
-    printArea.innerHTML = `
-        <div class="print-container">
-            <div style="text-align: center; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px;">
-                <h1 style="margin: 0;">MANÉ CARGO LOGÍSTICA</h1>
-                <h2 style="margin: 5px 0;">MANIFESTO DE CARGA INTERNACIONAL</h2>
-                <p style="margin: 0;">LOTE: <strong>${s.code}</strong> | TIPO: ${s.type.toUpperCase()}</p>
-                <p style="margin: 0; font-size: 12px;">Saída: ${new Date(s.departure_date).toLocaleDateString('pt-BR')} | Total Volumes: ${items.length}</p>
-            </div>
+    if (!printArea) return alert('Área de impressão não encontrada nesta tela.');
 
-            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
-                <thead>
-                    <tr style="background: #eee; font-weight: bold;">
-                        <th style="border: 1px solid #000; padding: 5px;">#</th>
-                        <th style="border: 1px solid #000; padding: 5px;">BOX ID</th>
-                        <th style="border: 1px solid #000; padding: 5px;">DESTINATÁRIO</th>
-                        <th style="border: 1px solid #000; padding: 5px;">DESTINO</th>
-                        <th style="border: 1px solid #000; padding: 5px;">CONTEÚDO</th>
-                        <th style="border: 1px solid #000; padding: 5px;">PESO</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${rowsHtml}
-                </tbody>
-                <tfoot>
-                    <tr style="background: #000; color: #fff; font-weight: bold;">
-                        <td colspan="5" style="text-align: right; padding: 8px;">PESO TOTAL EMBARCADO:</td>
-                        <td style="padding: 8px; text-align: center;">${totalWeight.toFixed(2)} kg</td>
-                    </tr>
-                </tfoot>
-            </table>
+    try {
+        const res = await fetch('/api/shipments/manifest/' + encodeURIComponent(shipId));
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito à equipe.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        if (!res.ok) return alert('Erro ' + res.status + ' ao carregar manifesto.');
 
-            <br><br>
-            <div style="text-align: center; font-size: 10px;">
-                <p>Certifico que este manifesto representa fielmente a carga consolidada neste lote.</p>
-                <br>
-                __________________________________________<br>
-                Assinatura Responsável Mané Cargo
-            </div>
-        </div>
-    `;
+        const data = await res.json().catch(() => ({}));
+        if (!data || !data.success || !data.shipment) {
+            return alert(data.msg || 'Erro ao carregar dados do manifesto.');
+        }
 
-    setTimeout(() => { window.print(); }, 500);
+        const s = data.shipment;
+        const items = Array.isArray(data.items) ? data.items : [];
+        let totalWeight = 0;
+
+        const rowsHtml = items.map((item, index) => {
+            if (!item) return '';
+            const w = parseFloat(item.weight) || 0;
+            totalWeight += w;
+            const contentPreview = String(item.products || '-').substring(0, 50);
+            return '<tr style="border-bottom:1px solid #ccc;">'
+                + '<td style="padding:8px; text-align:center;">' + (index + 1) + '</td>'
+                + '<td style="padding:8px;">' + esc(item.box_code || '-') + '</td>'
+                + '<td style="padding:8px;">' + esc(item.client_name || '-') + '<br><small>Doc: ' + esc(item.document || '-') + '</small></td>'
+                + '<td style="padding:8px;">' + esc(item.country || '-') + '</td>'
+                + '<td style="padding:8px; font-size:11px;">' + esc(contentPreview) + '</td>'
+                + '<td style="padding:8px; text-align:center;">' + w.toFixed(2) + ' kg</td>'
+                + '</tr>';
+        }).join('');
+
+        const dt = s.departure_date ? new Date(s.departure_date) : null;
+        const dateStr = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : '-';
+
+        printArea.innerHTML = '<div class="print-container">'
+            + '<div style="text-align:center; margin-bottom:20px; border-bottom:2px solid #000; padding-bottom:10px;">'
+            + '<h1 style="margin:0;">MANÉ CARGO LOGÍSTICA</h1>'
+            + '<h2 style="margin:5px 0;">MANIFESTO DE CARGA INTERNACIONAL</h2>'
+            + '<p style="margin:0;">LOTE: <strong>' + esc(s.code || '-') + '</strong> | TIPO: ' + esc(String(s.type || '-').toUpperCase()) + '</p>'
+            + '<p style="margin:0; font-size:12px;">Saída: ' + esc(dateStr) + ' | Total Volumes: ' + items.length + '</p>'
+            + '</div>'
+            + '<table style="width:100%; border-collapse:collapse; font-size:12px;">'
+            + '<thead><tr style="background:#eee; font-weight:bold;">'
+            + '<th style="border:1px solid #000; padding:5px;">#</th>'
+            + '<th style="border:1px solid #000; padding:5px;">BOX ID</th>'
+            + '<th style="border:1px solid #000; padding:5px;">DESTINATÁRIO</th>'
+            + '<th style="border:1px solid #000; padding:5px;">DESTINO</th>'
+            + '<th style="border:1px solid #000; padding:5px;">CONTEÚDO</th>'
+            + '<th style="border:1px solid #000; padding:5px;">PESO</th>'
+            + '</tr></thead>'
+            + '<tbody>' + (rowsHtml || '<tr><td colspan="6" style="padding:12px; text-align:center;">Nenhum volume neste embarque.</td></tr>') + '</tbody>'
+            + '<tfoot><tr style="background:#000; color:#fff; font-weight:bold;">'
+            + '<td colspan="5" style="text-align:right; padding:8px;">PESO TOTAL EMBARCADO:</td>'
+            + '<td style="padding:8px; text-align:center;">' + totalWeight.toFixed(2) + ' kg</td>'
+            + '</tr></tfoot></table>'
+            + '<br><br><div style="text-align:center; font-size:10px;">'
+            + '<p>Certifico que este manifesto representa fielmente a carga consolidada neste lote.</p>'
+            + '<br>__________________________________________<br>Assinatura Responsável Mané Cargo</div>'
+            + '</div>';
+
+        setTimeout(() => { window.print(); }, 500);
+    } catch (err) {
+        console.error('Erro ao gerar manifesto:', err);
+        alert('Erro de conexão ao gerar manifesto.');
+    }
 }
 // --- FUNÇÃO: EXCLUIR ENCOMENDA ---
 async function deleteOrder(id) {
@@ -5383,51 +5705,57 @@ async function loadClientsToSelect() {
 
 // --- FUNÇÃO: Carregar Lista de Funcionários ---
 async function loadEmployees() {
+    const list = document.getElementById('employees-list');
+    if (!list) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px;">Carregando funcionários... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+
     try {
         const res = await fetch('/api/admin/employees');
+        if (res.status === 401) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito ao administrador.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar funcionários.</td></tr>';
+            return;
+        }
         const data = await res.json();
-        const list = document.getElementById('employees-list');
-        
-        // Se a lista não existir no HTML (ex: painel do cliente), para a função
-        if (!list) return;
-
-        list.innerHTML = '';
-
-        if (!data.success || !data.employees || data.employees.length === 0) {
-            list.innerHTML = '<tr><td colspan="4" style="text-align:center;">Nenhum funcionário encontrado.</td></tr>';
+        if (!data || !data.success || !Array.isArray(data.employees) || data.employees.length === 0) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#64748b;">Nenhum funcionário encontrado.</td></tr>';
             return;
         }
 
-        data.employees.forEach(emp => {
-            const isActive = emp.active === 1;
-            // Configuração visual do Status
-            const statusLabel = isActive 
-                ? '<span style="color: green; font-weight: bold;">Ativo</span>' 
-                : '<span style="color: red; font-weight: bold;">Bloqueado</span>';
-            
-            const btnColor = isActive ? '#dc3545' : '#28a745'; // Vermelho p/ desativar, Verde p/ ativar
+        list.innerHTML = data.employees.map(emp => {
+            const empId = Number(emp.id) || 0;
+            const isActive = Number(emp.active) === 1;
+            const statusLabel = isActive
+                ? '<span style="background:#dcfce7; color:#166534; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:bold;">Ativo</span>'
+                : '<span style="background:#fee2e2; color:#991b1b; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:bold;">Bloqueado</span>';
+            const btnColor = isActive ? '#dc3545' : '#28a745';
             const btnText = isActive ? 'Bloquear' : 'Ativar';
             const newStatus = isActive ? 0 : 1;
-
-            const row = `
-                <tr>
-                    <td>${emp.name}</td>
-                    <td>${emp.email}</td>
-                    <td>${statusLabel}</td>
-                    <td>
-                        <button onclick="toggleEmployee(${emp.id}, ${newStatus})" 
-                                class="btn" 
-                                style="padding: 5px 10px; font-size: 12px; background-color: ${btnColor}; color: white;">
-                            ${btnText}
-                        </button>
-                    </td>
-                </tr>
-            `;
-            list.innerHTML += row;
-        });
-
+            return '<tr>'
+                + '<td data-label="Nome" style="font-weight:600;">' + esc(emp.name || '-') + '</td>'
+                + '<td data-label="Email">' + esc(emp.email || '-') + '</td>'
+                + '<td data-label="Status">' + statusLabel + '</td>'
+                + '<td data-label="Ações"><button type="button" onclick="toggleEmployee(' + empId + ', ' + newStatus + ')" class="btn" style="padding:6px 12px; font-size:12px; background-color:' + btnColor + '; color:#fff; width:auto; border-radius:6px;">' + btnText + '</button></td>'
+                + '</tr>';
+        }).join('');
     } catch (error) {
-        console.error("Erro ao carregar funcionários:", error);
+        console.error('Erro ao carregar funcionários:', error);
+        list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b91c1c;">Erro de conexão ao carregar funcionários.</td></tr>';
     }
 }
 
@@ -6096,42 +6424,56 @@ function updateClientNotifications(orders) {
 }
 // --- FUNÇÃO: CARREGAR LOGS DE ACESSO E AUDITORIA ---
 async function loadAccessLogs() {
+    const tbody = document.getElementById('logs-table-body');
+    if (!tbody) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px;">Carregando histórico de acessos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
     try {
         const response = await fetch('/api/admin/logs');
+        if (response.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (response.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito ao administrador.</td></tr>';
+            return;
+        }
+        if (response.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos e tente novamente.</td></tr>';
+            return;
+        }
+        if (!response.ok) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(response.status) + ' ao carregar histórico.</td></tr>';
+            return;
+        }
         const logs = await response.json();
-        
-        const tbody = document.getElementById('logs-table-body');
-        tbody.innerHTML = ''; // Limpa a tabela
+        if (!Array.isArray(logs) || logs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#64748b;">Nenhum acesso registrado.</td></tr>';
+            return;
+        }
 
-        logs.forEach(log => {
-            const tr = document.createElement('tr');
-            
-            // 🎨 MÁGICA DAS CORES: Verde (Sucesso), Vermelho (Exclusão/Falha)
-            let statusColor = '#6c757d'; 
-            if (log.status === 'Sucesso') statusColor = '#28a745';
-            else if (log.status === 'Exclusão') statusColor = '#dc3545'; // Vermelho de Alerta!
-            else statusColor = '#dc3545'; 
-
-            const statusBadge = `<span style="background: ${statusColor}; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">${log.status}</span>`;
-
-            // Formata a data
-            const date = new Date(log.created_at).toLocaleString('pt-BR');
-
-            // Ajustei as cores do texto para o Nome do Usuário e o Motivo ficarem bem destacados
-            tr.innerHTML = `
-                <td style="padding: 10px; border-bottom: 1px solid #eee;">${date}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee; font-weight: bold; color: #003de3;">${log.user_input}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee;">${statusBadge}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee;">${log.device}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee; font-family: monospace;">${log.ip_address}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee; color: #333; font-weight: bold;">${log.reason || '-'}</td>
-            `;
-            tbody.appendChild(tr);
-        });
-
+        tbody.innerHTML = logs.map(log => {
+            const st = String(log.status || '-');
+            let statusColor = '#dc2626';
+            if (st === 'Sucesso') statusColor = '#16a34a';
+            else if (st === 'Exclusão') statusColor = '#dc2626';
+            const dt = new Date(log.created_at);
+            const date = isNaN(dt.getTime()) ? '-' : dt.toLocaleString('pt-BR');
+            return '<tr>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee;">' + esc(date) + '</td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee; font-weight:bold; color:#0b4da2;">' + esc(log.user_input || '-') + '</td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee;"><span style="background:' + statusColor + '; color:#fff; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:bold;">' + esc(st) + '</span></td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee;">' + esc(log.device || '-') + '</td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee; font-family:monospace;">' + esc(log.ip_address || '-') + '</td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee; color:#334155; font-weight:600;">' + esc(log.reason || '-') + '</td>'
+                + '</tr>';
+        }).join('');
     } catch (error) {
-        console.error("Erro ao carregar logs:", error);
-        alert("Erro ao carregar histórico.");
+        console.error('Erro ao carregar logs:', error);
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Erro de conexão ao carregar histórico.</td></tr>';
     }
 }
 // ==========================================
@@ -6140,116 +6482,108 @@ async function loadAccessLogs() {
 let financesLimit = 50;
 
 async function loadFinances() {
+    const tbody = document.getElementById('finances-list');
+    if (!tbody) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px;">Carregando financeiro... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+
     try {
         const res = await fetch('/api/finances/all');
-        const finances = await res.json();
-        const tbody = document.getElementById('finances-list');
-        
-        if (!tbody) return;
-
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Carregando financeiro... <i class="fas fa-spinner fa-spin"></i></td></tr>';
-
+        if (res.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito à equipe.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos ao mesmo tempo. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar faturas.</td></tr>';
+            return;
+        }
+        const rawFinances = await res.json();
+        const finances = Array.isArray(rawFinances) ? rawFinances : [];
         const toggleBtn = document.getElementById('toggle-finances');
         const showCompleted = toggleBtn ? toggleBtn.checked : false;
 
         if (finances.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Nenhum registro encontrado.</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#64748b;">Nenhum registro encontrado.</td></tr>';
             return;
         }
 
-        // ==========================================
-        // 🧠 CÉREBRO DO FILTRO DE LOTES (Aprende sozinho!)
-        // ==========================================
         const filterSelect = document.getElementById('finances-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
-
         if (filterSelect) {
-            // Pega todos os nomes de lotes salvos no financeiro (tira os vazios/nulos)
-            // Usa 'lote' ou 'shipment_id' dependendo de como a rota manda os dados
-            const todosOsLotes = finances.map(f => f.lote || f.shipment_id || 'Sem Lote');
-            const lotesUnicos = [...new Set(todosOsLotes)];
-
+            const lotesUnicos = [...new Set(finances.map(f => String(f.lote || f.shipment_id || 'Sem Lote')))].sort();
             let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
-            lotesUnicos.sort().forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
+            lotesUnicos.forEach(l => {
+                htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>';
             });
-            
             filterSelect.innerHTML = htmlFiltro;
-            
-            // Mantém selecionado o lote que estava antes
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
         }
-        // ==========================================
 
         let htmlBuffer = '';
         let itensRenderizados = 0;
         let totalValidos = 0;
+        const limit = Number(typeof financesLimit !== 'undefined' ? financesLimit : 50) || 50;
 
         for (let i = 0; i < finances.length; i++) {
             const item = finances[i];
-            
-            if (item.type === 'Encomenda') continue;
+            if (!item || item.type === 'Encomenda') continue;
 
-            let statusPt = item.status || '';
+            let statusPt = String(item.status || '');
             const statusLower = statusPt.toLowerCase();
-
             if (statusLower === 'pending') statusPt = 'Pendente';
-            if (statusLower === 'paid' || statusLower === 'approved') statusPt = 'Pago'; 
+            if (statusLower === 'paid' || statusLower === 'approved') statusPt = 'Pago';
             if (statusLower === 'cancelled' || statusLower === 'rejected') statusPt = 'Cancelado';
 
-            // MÁGICA 1: Oculta pagos se o checkbox não estiver marcado
             if (statusPt === 'Pago' && !showCompleted) continue;
-
-            // MÁGICA 2: Freio do Lote! Se não for do lote escolhido, pula!
-            const loteDesteItem = item.lote || item.shipment_id || 'Sem Lote';
-            if (loteSelecionado !== '' && String(loteDesteItem) !== String(loteSelecionado)) continue;
+            const loteDesteItem = String(item.lote || item.shipment_id || 'Sem Lote');
+            if (loteSelecionado !== '' && loteDesteItem !== String(loteSelecionado)) continue;
 
             totalValidos++;
+            if (itensRenderizados >= limit) continue;
 
-            if (itensRenderizados >= financesLimit) continue; 
+            let statusBadge = 'bg-warning';
+            if (statusPt === 'Pago') statusBadge = 'bg-success';
+            if (statusPt === 'Cancelado') statusBadge = 'bg-danger';
+            const pesoText = item.weight ? (esc(item.weight) + ' kg') : '-';
 
-            let statusBadge = 'bg-warning'; 
-            if (statusPt === 'Pago') statusBadge = 'bg-success'; 
-            if (statusPt === 'Cancelado') statusBadge = 'bg-danger'; 
-
-            htmlBuffer += `
-                <tr>
-                    <td data-label="Código" style="font-weight: bold;">${item.id_code || 'N/A'}</td>
-                    <td data-label="Tipo"><span class="badge bg-primary">${item.type}</span></td>
-                    <td data-label="Cliente">${item.client_name || 'Desconhecido'}</td>
-                    <td data-label="Descrição">${item.description || '-'}</td>
-                    <td data-label="Peso" style="text-align: center;">${item.weight ? item.weight + ' kg' : '-'}</td>
-                    <td data-label="Volumes" style="text-align: center; font-weight: bold; color: #d4af37;"><i class="fas fa-boxes"></i> ${item.volumes || '1'}</td>
-                    <td data-label="Status" style="text-align: center;"><span class="badge ${statusBadge}">${statusPt}</span></td>
-                </tr>
-            `;
-            
+            htmlBuffer += '<tr>'
+                + '<td data-label="Código" style="font-weight:bold;">' + esc(item.id_code || 'N/A') + '</td>'
+                + '<td data-label="Tipo"><span class="badge bg-primary">' + esc(item.type || '-') + '</span></td>'
+                + '<td data-label="Cliente">' + esc(item.client_name || 'Desconhecido') + '</td>'
+                + '<td data-label="Descrição">' + esc(item.description || '-') + '</td>'
+                + '<td data-label="Peso" style="text-align:center;">' + pesoText + '</td>'
+                + '<td data-label="Volumes" style="text-align:center; font-weight:bold; color:#d4af37;"><i class="fas fa-boxes"></i> ' + esc(item.volumes || '1') + '</td>'
+                + '<td data-label="Status" style="text-align:center;"><span class="badge ' + statusBadge + '">' + esc(statusPt) + '</span></td>'
+                + '</tr>';
             itensRenderizados++;
         }
 
-        if (totalValidos > financesLimit) {
-            htmlBuffer += `
-            <tr>
-                <td colspan="7" style="text-align:center; padding: 20px;">
-                    <button onclick="loadMoreFinances()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                        <i class="fas fa-chevron-down"></i> Mostrar registros antigos...
-                    </button>
-                </td>
-            </tr>`;
+        if (totalValidos > limit) {
+            htmlBuffer += '<tr><td colspan="7" style="text-align:center; padding:20px;">'
+                + '<button type="button" onclick="loadMoreFinances()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold; width:100%; max-width:300px;">'
+                + '<i class="fas fa-chevron-down"></i> Mostrar registros antigos...</button></td></tr>';
         }
-
         if (itensRenderizados === 0) {
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Nenhum registro encontrado para este envio.</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#64748b;">Nenhum registro encontrado para este envio.</td></tr>';
         } else {
             tbody.innerHTML = htmlBuffer;
         }
-
     } catch (e) {
-        console.error("Erro ao carregar o financeiro", e);
-        const tbody = document.getElementById('finances-list');
-        if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:red;">Erro ao carregar dados.</td></tr>`;
+        console.error('Erro ao carregar o financeiro', e);
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b91c1c;">Erro ao carregar dados.</td></tr>';
     }
 }
 
@@ -6632,152 +6966,131 @@ async function loadInvoices() {
     tbodyPaid.innerHTML = '<tr><td colspan="8" style="text-align:center;">Carregando...</td></tr>';
 
     try {
-        const res = await fetch('/api/invoices/list'); // Certifique-se que o nome bate com o servidor
-        const list = await res.json();
+        const res = await fetch('/api/invoices/list');
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito à equipe.'
+                : res.status === 429 ? 'Muitos acessos simultâneos. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar faturas.';
+            tbodyReview.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:16px; color:#b91c1c;">' + msg + '</td></tr>';
+            tbodyPending.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:16px; color:#b91c1c;">' + msg + '</td></tr>';
+            tbodyPaid.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:16px; color:#b91c1c;">' + msg + '</td></tr>';
+            return;
+        }
+        const rawList = await res.json();
+        const list = Array.isArray(rawList) ? rawList : [];
 
         // Limpa as tabelas para preencher
+        const escInv = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const safeUrlInv = (u) => {
+            const s = String(u || '').trim();
+            if (!s) return '';
+            if (/^(javascript|data|vbscript):/i.test(s)) return '';
+            if (/^https?:\/\//i.test(s)) return s;
+            if (/^[a-zA-Z0-9+.-]+:/.test(s)) return '';
+            return s;
+        };
+
         tbodyReview.innerHTML = '';
         tbodyPending.innerHTML = '';
         tbodyPaid.innerHTML = '';
 
-        // ==========================================
-        // 🧠 CÉREBRO DO FILTRO DE LOTES (Aprende sozinho!)
-        // ==========================================
         const filterSelect = document.getElementById('invoice-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
-
         if (filterSelect) {
-            // Pega todos os nomes de lotes e remove os vazios/repetidos
-            const todosOsLotes = list.map(inv => inv.lote || 'Sem Lote');
-            const lotesUnicos = [...new Set(todosOsLotes)];
-
+            const todosOsLotes = list.map(inv => String((inv && inv.lote) || 'Sem Lote'));
+            const lotesUnicos = [...new Set(todosOsLotes)].sort();
             let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
-            lotesUnicos.sort().forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
+            lotesUnicos.forEach(l => {
+                htmlFiltro += '<option value="' + escInv(l) + '">✈️ ' + escInv(l) + '</option>';
             });
-            
             filterSelect.innerHTML = htmlFiltro;
-            
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
-        }
-        // ==========================================
-
-        if (!Array.isArray(list)) {
-            tbodyReview.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">Nenhuma fatura encontrada.</td></tr>';
-            tbodyPending.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">Nenhuma fatura pendente.</td></tr>';
-            tbodyPaid.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#888;">Nenhuma fatura paga.</td></tr>';
-            return;
         }
 
         let countReview = 0, countPending = 0, countPaid = 0;
         const rowsPaid = [];
         const rowsReview = [];
         const rowsPending = [];
+        const isAdmin = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin');
 
         list.forEach(inv => {
-            // MÁGICA DO FREIO: Se não for do lote escolhido, pula e esconde! 🚀
-            const loteDestaFatura = inv.lote || 'Sem Lote';
-            if (loteSelecionado !== '' && String(loteDestaFatura) !== String(loteSelecionado)) return;
+            if (!inv) return;
+            const loteDestaFatura = String(inv.lote || 'Sem Lote');
+            if (loteSelecionado !== '' && loteDestaFatura !== String(loteSelecionado)) return;
 
+            const invId = Number(inv.id) || 0;
+            const receiptSafe = safeUrlInv(inv.receipt_url);
             let statusHtml = '';
             let deleteBtn = '';
             let actionButtons = '';
 
-            // Lógica dos Botões (Herdada do seu código original)
-            if(currentUser && currentUser.role === 'admin') {
-                deleteBtn = `<button onclick="deleteInvoice(${inv.id})" style="color:red; background:none; border:none; cursor:pointer; margin-left:10px;" title="Excluir"><i class="fas fa-trash"></i></button>`;
-                
+            if (isAdmin) {
+                deleteBtn = '<button type="button" onclick="deleteInvoice(' + invId + ')" style="color:red; background:none; border:none; cursor:pointer; margin-left:10px;" title="Excluir"><i class="fas fa-trash"></i></button>';
                 if (inv.status === 'pending') {
-                    actionButtons = `
-                        <button onclick="forcePayInvoice(${inv.id})" style="background:#f39c12; color:white; border:none; padding:5px 8px; border-radius:3px; cursor:pointer; font-size:12px; font-weight:bold;" title="Marcar como Pago Manualmente">
-                            💰 Mané Confirma pagamento Manual
-                        </button>
-                    `;
+                    actionButtons = '<button type="button" onclick="forcePayInvoice(' + invId + ')" style="background:#f39c12; color:#fff; border:none; padding:5px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; width:auto;" title="Marcar como Pago Manualmente">💰 Mané Confirma pagamento Manual</button>';
                 } else if (inv.status === 'in_review') {
-                    actionButtons = `
-                        <button onclick="viewReceipt(${inv.id}, '${inv.receipt_url}')" style="background:#17a2b8; color:white; border:none; padding:5px 8px; border-radius:3px; cursor:pointer; font-size:12px; margin-right:5px;">
-                            👁️ Ver
-                        </button>
-                        <button onclick="approveInvoice(${inv.id})" style="background:#28a745; color:white; border:none; padding:5px 8px; border-radius:3px; cursor:pointer; font-size:12px; font-weight:bold;">
-                            ✅ Aprovar
-                        </button>
-                    `;
+                    actionButtons = '<button type="button" data-id="' + invId + '" data-url="' + escInv(receiptSafe) + '" onclick="viewReceipt(Number(this.dataset.id), this.dataset.url)" style="background:#17a2b8; color:#fff; border:none; padding:5px 8px; border-radius:4px; cursor:pointer; font-size:12px; margin-right:5px; width:auto;">👁️ Ver</button>'
+                        + '<button type="button" onclick="approveInvoice(' + invId + ')" style="background:#28a745; color:#fff; border:none; padding:5px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; width:auto;">✅ Aprovar</button>';
                 }
             } else {
-                actionButtons = '-'; // Funcionário comum não tem botão de ação
-                deleteBtn = '';
+                actionButtons = '-';
             }
 
             const refCode = inv.order_code || inv.raw_order || inv.box_code || 'Sem Ref.';
-            
-            // MÁGICA REALIZADA AQUI: Adicionado o TD com o checkbox class="invoice-check"
-            const baseRowHTML = `
-                <td style="text-align:center; padding:12px;"><input type="checkbox" class="invoice-check" value="${inv.id}"></td>
-                <td style="font-weight:bold; color:#0b4da2;">${refCode}</td>
-                <td>${inv.client_name}</td>
-                <td>${inv.box_code || '-'}</td>
-                <td style="font-weight:bold;">R$ ${inv.amount}</td> 
-            `;
+            const baseRowHTML = '<td data-label="Sel." style="text-align:center; padding:12px;"><input type="checkbox" class="invoice-check" value="' + invId + '"></td>'
+                + '<td data-label="Ref." style="font-weight:bold; color:#0b4da2;">' + escInv(refCode) + '</td>'
+                + '<td data-label="Cliente">' + escInv(inv.client_name || '-') + '</td>'
+                + '<td data-label="Box">' + escInv(inv.box_code || '-') + '</td>'
+                + '<td data-label="Valor" style="font-weight:bold;">R$ ' + escInv(inv.amount != null ? inv.amount : '0') + '</td>';
 
-            // DISTRIBUINDO NAS FILAS
-            if(inv.status === 'approved' || inv.status === 'paid') {
-                statusHtml = '<span style="color:green; font-weight:bold;">✅ PAGO</span>';
-                let dataFormatada = "Sem data";
-                if (inv.created_at) {
-                    const dataBanco = new Date(inv.created_at);
-                    dataFormatada = dataBanco.toLocaleDateString('pt-BR');
-                }
-
-                rowsPaid.push(`
-                    <tr style="border-bottom: 1px solid #eee;">
-                        ${baseRowHTML}
-                        <td style="color:#555; font-weight:bold;">${dataFormatada}</td>
-                        <td>${statusHtml}</td>
-                        <td><div style="display:flex; gap:5px; align-items:center;">${actionButtons} ${deleteBtn}</div></td>
-                    </tr>`);
+            if (inv.status === 'approved' || inv.status === 'paid') {
+                statusHtml = '<span style="color:#16a34a; font-weight:bold;">✅ PAGO</span>';
+                const dt = inv.created_at ? new Date(inv.created_at) : null;
+                const dataFormatada = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : 'Sem data';
+                rowsPaid.push('<tr style="border-bottom:1px solid #eee;">' + baseRowHTML
+                    + '<td data-label="Data" style="color:#555; font-weight:bold;">' + escInv(dataFormatada) + '</td>'
+                    + '<td data-label="Status">' + statusHtml + '</td>'
+                    + '<td data-label="Ações"><div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' + actionButtons + ' ' + deleteBtn + '</div></td>'
+                    + '</tr>');
                 countPaid++;
-            } 
-            else if(inv.status === 'in_review') {
-                statusHtml = '<span style="background-color:blue; color:white; padding:2px 5px; border-radius:4px; font-weight:bold;">👀 Em Análise</span>';
-                rowsReview.push(`
-                    <tr style="border-bottom: 1px solid #eee;">
-                        ${baseRowHTML}
-                        <td>${statusHtml}</td>
-                        <td><div style="display:flex; gap:5px; align-items:center;">${actionButtons} ${deleteBtn}</div></td>
-                    </tr>`);
+            } else if (inv.status === 'in_review') {
+                statusHtml = '<span style="background-color:#2563eb; color:#fff; padding:2px 6px; border-radius:4px; font-weight:bold;">👀 Em Análise</span>';
+                rowsReview.push('<tr style="border-bottom:1px solid #eee;">' + baseRowHTML
+                    + '<td data-label="Status">' + statusHtml + '</td>'
+                    + '<td data-label="Ações"><div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' + actionButtons + ' ' + deleteBtn + '</div></td>'
+                    + '</tr>');
                 countReview++;
-            } 
-            else {
-                statusHtml = inv.status === 'pending' 
-                    ? '<span style="color:orange; font-weight:bold;">⏳ Pendente</span>' 
-                    : '<span style="color:red;">Cancelado</span>';
-                
-                rowsPending.push(`
-                    <tr style="border-bottom: 1px solid #eee;">
-                        ${baseRowHTML}
-                        <td>${statusHtml}</td>
-                        <td><div style="display:flex; gap:5px; align-items:center;">${actionButtons} ${deleteBtn}</div></td>
-                    </tr>`);
+            } else {
+                statusHtml = inv.status === 'pending'
+                    ? '<span style="color:#d97706; font-weight:bold;">⏳ Pendente</span>'
+                    : '<span style="color:#dc2626; font-weight:bold;">Cancelado</span>';
+                rowsPending.push('<tr style="border-bottom:1px solid #eee;">' + baseRowHTML
+                    + '<td data-label="Status">' + statusHtml + '</td>'
+                    + '<td data-label="Ações"><div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' + actionButtons + ' ' + deleteBtn + '</div></td>'
+                    + '</tr>');
                 countPending++;
             }
         });
 
-        // Injeta todas as linhas de uma so vez no DOM (instantaneo, sem travar a aba)
         tbodyReview.innerHTML = countReview > 0
             ? rowsReview.join('')
-            : '<tr><td colspan="7" style="text-align:center; color:#888;">Nenhuma fatura em análise.</td></tr>';
+            : '<tr><td colspan="7" style="text-align:center; padding:16px; color:#64748b;">Nenhuma fatura em análise.</td></tr>';
         tbodyPending.innerHTML = countPending > 0
             ? rowsPending.join('')
-            : '<tr><td colspan="7" style="text-align:center; color:#888;">Nenhum cliente com pagamento pendente.</td></tr>';
+            : '<tr><td colspan="7" style="text-align:center; padding:16px; color:#64748b;">Nenhum cliente com pagamento pendente.</td></tr>';
         tbodyPaid.innerHTML = countPaid > 0
             ? rowsPaid.join('')
-            : '<tr><td colspan="8" style="text-align:center; color:#888;">Nenhuma fatura paga ainda.</td></tr>';
-
+            : '<tr><td colspan="8" style="text-align:center; padding:16px; color:#64748b;">Nenhuma fatura paga ainda.</td></tr>';
     } catch (err) {
-        console.error("Erro ao carregar faturas:", err);
-        tbodyReview.innerHTML = '<tr><td colspan="7" style="text-align:center; color:red;">Erro ao carregar faturas. Tente atualizar a página.</td></tr>';
+        console.error('Erro ao carregar faturas:', err);
+        tbodyReview.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:16px; color:#b91c1c;">Erro ao carregar faturas. Tente atualizar a página.</td></tr>';
+        tbodyPending.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:16px; color:#b91c1c;">Erro ao carregar faturas.</td></tr>';
+        tbodyPaid.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:16px; color:#b91c1c;">Erro ao carregar faturas.</td></tr>';
     }
 }
 
@@ -6807,26 +7120,26 @@ async function forcePayInvoice(invoiceId) {
 
 // O Administrador clica para abrir a foto do comprovante e aprovar
 function viewReceipt(invoiceId, receiptUrl) {
-    if(!receiptUrl) return alert("Erro: Link do talão não encontrado.");
+    const safeUrl = String(receiptUrl || '').trim();
+    if (!safeUrl || !/^(\/uploads\/|https?:\/\/)/i.test(safeUrl)) {
+        return alert("Erro: Link do comprovante inválido ou não encontrado.");
+    }
 
-    // ISTO FAZ A FOTO ABRIR NUMA NOVA ABA PARA VOCÊ BAIXAR/VER:
-    window.open(receiptUrl, '_blank');
-    
-    // Pergunta se você quer aprovar
+    window.open(safeUrl, '_blank', 'noopener,noreferrer');
+
     setTimeout(async () => {
         const confirmar = confirm("Você abriu o comprovativo na outra aba.\n\nO dinheiro já caiu na sua conta?\nDeseja APROVAR este pagamento agora?");
-        
-        if(confirmar) {
-            try {
-                const res = await fetch(`/api/invoices/${invoiceId}/approve-receipt`, { method: 'POST' });
-                const data = await res.json();
-                if(data.success) {
-                    alert("✅ Pagamento Aprovado com sucesso!");
-                    loadInvoices(); // Fica verdinho como PAGO
-                } else {
-                    alert("Erro ao aprovar: " + data.message);
-                }
-            } catch(err) { alert("Erro de conexão."); }
+        if (!confirmar) return;
+        try {
+            const res = await fetch('/api/invoices/' + encodeURIComponent(invoiceId) + '/approve-receipt', { method: 'POST' });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.success) {
+                return alert('Erro ao aprovar: ' + ((data && (data.message || data.msg)) || ('Erro ' + res.status)));
+            }
+            alert("✅ Pagamento aprovado com sucesso!");
+            if (typeof loadInvoices === 'function') loadInvoices();
+        } catch (err) {
+            alert("Erro de conexão.");
         }
     }, 1500);
 }
@@ -6842,26 +7155,35 @@ function openEcobankModal(invoiceId) {
 // ==========================================
 async function viewDeliveryPhoto(code) {
     try {
-        // Busca a imagem no servidor apenas quando o usuário clica no botão
-        const response = await fetch(`/api/orders/${code}/photo`);
-        const data = await response.json();
+        const response = await fetch('/api/orders/' + encodeURIComponent(code) + '/photo');
+        const data = await response.json().catch(() => null);
 
-        if (!response.ok || !data.proof_image) {
+        if (!response.ok || !data || !data.proof_image) {
             alert("❌ Foto não encontrada para esta encomenda.");
             return;
         }
 
-        // Cria a tela preta transparente por cima de tudo para mostrar a foto
-        const modal = document.createElement('div');
-        modal.style.cssText = "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:10000; display:flex; justify-content:center; align-items:center; flex-direction:column;";
-        
-        modal.innerHTML = `
-            <img src="${data.proof_image}" style="max-width:90%; max-height:80%; border-radius:10px; border:3px solid #009ee3; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
-            <button onclick="this.parentElement.remove()" style="margin-top:20px; padding:12px 25px; background:#dc3545; color:white; border:none; border-radius:5px; font-size:16px; font-weight:bold; cursor:pointer;"><i class="fas fa-times"></i> Fechar Comprovante</button>
-        `;
-        
-        document.body.appendChild(modal);
+        const safeUrl = String(data.proof_image || '').trim();
+        if (!/^(data:image\/(png|jpe?g|webp|gif);base64,|\/uploads\/|https?:\/\/)/i.test(safeUrl)) {
+            alert("❌ Formato de imagem inválido.");
+            return;
+        }
 
+        const modal = document.createElement('div');
+        modal.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:10000; display:flex; justify-content:center; align-items:center; flex-direction:column;';
+        const img = document.createElement('img');
+        img.src = safeUrl;
+        img.alt = 'Comprovante de entrega';
+        img.style.cssText = 'max-width:90%; max-height:80%; border-radius:10px; border:3px solid #009ee3; box-shadow:0 10px 25px rgba(0,0,0,0.5);';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.cssText = 'margin-top:20px; padding:12px 25px; background:#dc3545; color:white; border:none; border-radius:5px; font-size:16px; font-weight:bold; cursor:pointer;';
+        btn.innerHTML = '<i class="fas fa-times"></i> Fechar Comprovante';
+        btn.onclick = () => modal.remove();
+        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+        modal.appendChild(img);
+        modal.appendChild(btn);
+        document.body.appendChild(modal);
     } catch (err) {
         console.error("Erro ao carregar foto:", err);
         alert("❌ Erro de conexão ao buscar a foto do comprovante.");
@@ -6873,84 +7195,94 @@ async function viewDeliveryPhoto(code) {
 // ==========================================
 async function loadDeliveryList() {
     try {
+        const esc = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const list = document.getElementById('delivery-list');
-        if(!list) return;
+        if (!list) return;
 
-        // Tenta usar a memória local primeiro. Se não existir, aí sim busca no banco.
-        let orders = window.todasEncomendas;
+        let orders = Array.isArray(window.todasEncomendas) ? window.todasEncomendas : null;
         if (!orders) {
-            const response = await fetch('/api/orders'); 
-            orders = await response.json();
-            window.todasEncomendas = orders; // Salva para a próxima vez
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px;">Carregando entregas... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+            const response = await fetch('/api/orders');
+            if (response.status === 401) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+                return;
+            }
+            if (response.status === 403) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito à equipe.</td></tr>';
+                return;
+            }
+            if (response.status === 429) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+                return;
+            }
+            if (!response.ok) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(response.status) + ' ao carregar entregas.</td></tr>';
+                return;
+            }
+            const rawOrders = await response.json();
+            if (!Array.isArray(rawOrders)) {
+                list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Resposta inválida ao carregar entregas.</td></tr>';
+                return;
+            }
+            orders = rawOrders;
+            window.todasEncomendas = orders;
         }
 
         const toggleBtn = document.getElementById('toggle-deliveries');
         const showCompleted = toggleBtn ? toggleBtn.checked : false;
-        
         const filterSelect = document.getElementById('delivery-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
 
-        // Atualiza o Filtro de Lotes de forma eficiente
         if (filterSelect) {
-            const todosOsLotes = orders.map(o => o.lote || 'Sem Lote');
+            const todosOsLotes = orders.map(o => String((o && o.lote) || 'Sem Lote'));
             const lotesUnicos = [...new Set(todosOsLotes)].sort();
-
             let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
             lotesUnicos.forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
+                htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>';
             });
             filterSelect.innerHTML = htmlFiltro;
-            
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
         }
 
-        // Variável para acumular o HTML (Evita travar o celular com appendChild)
         let htmlTabela = '';
 
         orders.forEach(order => {
+            if (!order) return;
             const isDelivered = order.status === 'Entregue';
-            
-            // Filtros
             if (isDelivered && !showCompleted) return;
-            const loteDestaOrder = order.lote || 'Sem Lote';
+            const loteDestaOrder = String(order.lote || 'Sem Lote');
             if (loteSelecionado !== '' && loteDestaOrder !== loteSelecionado) return;
 
+            const orderCode = String(order.code || '');
             const volumeExibicao = order.volumes_reais || order.volumes || '1';
+            const actionHtml = isDelivered
+                ? '<span style="color:#27ae60; font-weight:bold;"><i class="fas fa-check-circle"></i> JÁ ENTREGUE</span>'
+                    + '<div style="display:flex; justify-content:center; gap:5px; margin-top:8px; flex-wrap:wrap;">'
+                    + (order.has_proof_image
+                        ? '<button type="button" data-code="' + esc(orderCode) + '" onclick="viewDeliveryPhoto(this.dataset.code)" style="color:#6f42c1; border:1px solid #6f42c1; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;" title="Ver foto enviada"><i class="fas fa-camera"></i> Foto</button>'
+                        : '')
+                    + '<button type="button" data-code="' + esc(orderCode) + '" onclick="undoDelivery(this.dataset.code)" style="color:#dc3545; border:1px solid #dc3545; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;" title="Apagar foto e tentar de novo"><i class="fas fa-undo"></i> Desfazer</button>'
+                    + '</div>'
+                : '<button type="button" data-code="' + esc(orderCode) + '" onclick="confirmDelivery(this.dataset.code)" class="btn" style="background:#27ae60; color:#fff; border:none; padding:8px 15px; border-radius:6px; cursor:pointer; width:auto;"><i class="fas fa-handshake"></i> CONFIRMAR ENTREGA</button>';
 
-            // Acumula a linha na string
-            htmlTabela += `
-                <tr>
-                    <td style="font-weight: bold;">${order.code}</td>
-                    <td>${order.client_name}</td>
-                    <td style="text-align: center; font-weight: bold; color: #0b4da2;">${volumeExibicao}</td>
-                    <td>
-                        <span class="badge" style="background: ${isDelivered ? '#27ae60' : '#f39c12'}; color: white; padding: 4px 8px; border-radius: 4px;">
-                            ${order.status}
-                        </span>
-                    </td>
-                    <td style="text-align: center;">
-                        ${isDelivered 
-                            ? `<span style="color: #27ae60; font-weight: bold;"><i class="fas fa-check-circle"></i> JÁ ENTREGUE</span>
-                               <div style="display:flex; justify-content:center; gap:5px; margin-top:8px;">
-                                   ${order.has_proof_image ? `<button onclick='viewDeliveryPhoto("${order.code}")' style="color:#6f42c1; border:1px solid #6f42c1; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;" title="Ver foto enviada"><i class="fas fa-camera"></i> Foto</button>` : ''}
-                                   <button onclick="undoDelivery('${order.code}')" style="color:#dc3545; border:1px solid #dc3545; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold;" title="Apagar foto e tentar de novo"><i class="fas fa-undo"></i> Desfazer</button>
-                               </div>` 
-                            : `<button onclick="confirmDelivery('${order.code}')" class="btn" style="background: #27ae60; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer;">
-                                <i class="fas fa-handshake"></i> CONFIRMAR ENTREGA
-                               </button>`
-                        }
-                    </td>
-                </tr>
-            `;
+            htmlTabela += '<tr>'
+                + '<td data-label="Código" style="font-weight:bold;">' + esc(orderCode || '-') + '</td>'
+                + '<td data-label="Cliente">' + esc(order.client_name || '-') + '</td>'
+                + '<td data-label="Volumes" style="text-align:center; font-weight:bold; color:#0b4da2;">' + esc(volumeExibicao) + '</td>'
+                + '<td data-label="Status Atual"><span class="badge" style="background:' + (isDelivered ? '#27ae60' : '#f39c12') + '; color:#fff; padding:4px 8px; border-radius:6px;">' + esc(order.status || '-') + '</span></td>'
+                + '<td data-label="Ação" style="text-align:center;">' + actionHtml + '</td>'
+                + '</tr>';
         });
 
-        // Injeta tudo de uma vez só na tela
-        list.innerHTML = htmlTabela;
-
+        list.innerHTML = htmlTabela || '<tr><td colspan="5" style="text-align:center; padding:18px; color:#64748b;">Nenhuma entrega encontrada para os filtros selecionados.</td></tr>';
     } catch (err) {
-        console.error("Erro ao carregar lista de entregas:", err);
+        console.error('Erro ao carregar lista de entregas:', err);
+        const list = document.getElementById('delivery-list');
+        if (list) list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ao carregar entregas. Tente novamente.</td></tr>';
     }
 }
 // ==========================================
@@ -7602,50 +7934,68 @@ function copyManualPix() {
 // CLIENTE ENVIA COMPROVANTE PIX
 // ==========================================
 async function submitPixReceipt() {
-    const orderId = document.getElementById('pay-order-id').value;
+    const orderIdEl = document.getElementById('pay-order-id');
+    const orderId = orderIdEl ? orderIdEl.value : '';
     const fileInput = document.getElementById('pix-file-input');
-    
-    // 👇 CORREÇÃO 1: Atualizamos para o ID novo do botão!
     const btn = document.getElementById('btn-auto-submit-pix');
+    const lbl = document.getElementById('mc-file-label');
 
-    if (!fileInput.files[0]) {
-        return alert("Por favor, selecione a foto do comprovante antes de enviar.");
+    if (!orderId) {
+        return alert('Fatura não identificada. Feche o modal e tente novamente.');
+    }
+    if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+        if (fileInput) fileInput.click();
+        return alert('Por favor, selecione a foto ou PDF do comprovante antes de enviar.');
     }
 
     const formData = new FormData();
     formData.append('receipt', fileInput.files[0]);
 
-    // 👇 CORREÇÃO 2: Trava de segurança para evitar o erro null
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ENVIANDO...';
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
     }
 
     try {
-        const res = await fetch(`/api/invoices/${orderId}/upload-receipt`, {
+        const res = await fetch('/api/invoices/' + encodeURIComponent(orderId) + '/upload-receipt', {
             method: 'POST',
             body: formData
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = null;
+        try { data = rawText ? JSON.parse(rawText) : null; } catch (_) {}
 
-        if (data.success) {
-            alert("✅ Comprovante enviado! O administrador foi notificado no WhatsApp e fará a conferência.");
-            closePaymentModal();
-            if(typeof loadClientInvoices === 'function') loadClientInvoices(); // Atualiza a tabela
-        } else {
-            alert("Erro: " + data.message);
+        if (res.status === 401) {
+            alert('Sua sessão expirou. Faça login novamente para enviar o comprovante.');
+            return;
         }
+        if (res.status === 413) {
+            alert('Arquivo grande demais. Envie uma imagem ou PDF menor.');
+            return;
+        }
+        if (res.status === 429) {
+            alert('Muitos envios em sequência. Aguarde um instante e tente novamente.');
+            return;
+        }
+        if (!res.ok || !data || !data.success) {
+            const msg = (data && (data.message || data.msg || data.error)) || ('Não foi possível enviar o comprovante (erro ' + res.status + ').');
+            alert('Erro: ' + msg);
+            return;
+        }
+
+        alert('✅ Comprovante enviado! O administrador foi notificado e fará a conferência.');
+        closePaymentModal();
+        if (typeof loadClientInvoices === 'function') loadClientInvoices();
     } catch (err) {
         console.error(err);
-        alert("Erro na conexão com o servidor. Tente novamente.");
+        alert('Erro na conexão com o servidor. Tente novamente.');
     } finally {
-        // 👇 CORREÇÃO 3: Restaura o visual do botão novo caso dê erro
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-camera"></i> ANEXAR E ENVIAR';
+            btn.innerHTML = '<i class="fas fa-paper-plane"></i> Enviar';
         }
-        // Limpa a foto da memória para não bugar o próximo envio
-        fileInput.value = '';
+        if (fileInput) fileInput.value = '';
+        if (lbl) lbl.innerText = 'Selecionar comprovante';
     }
 }
 // ==========================================
@@ -8247,104 +8597,104 @@ async function saveReceiver(e) {
 }
 // --- CARREGAR E SOMAR OS ITENS DA LISTA DE EMBARQUE ---
 async function loadManifest() {
+    const tbody = document.getElementById('manifest-list');
+    if (!tbody) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px;">Carregando lista de embarque... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+
     try {
         const res = await fetch('/api/manifest');
+        if (res.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito à equipe.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar lista de embarque.</td></tr>';
+            return;
+        }
         const json = await res.json();
-        
-        if (!json.success) return alert("Erro ao carregar lista de embarque.");
+        if (!json || !json.success || !Array.isArray(json.data)) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Não foi possível carregar a lista de embarque.</td></tr>';
+            return;
+        }
 
-        // 🧠 CÉREBRO DO FILTRO DE LOTE DO MANIFESTO 🧠
         const filterSelect = document.getElementById('manifest-lote-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : 'Todos';
-
-        // 1. Aprende quais lotes vieram do banco e cria as opções
         if (filterSelect) {
-            const lotesUnicos = [...new Set(json.data.map(row => row.lote || 'Sem Lote'))];
-            
-            // Só recria as opções se o select estiver vazio, para não perder a seleção ao atualizar
+            const lotesUnicos = [...new Set(json.data.map(row => String((row && row.lote) || 'Sem Lote')))].sort();
             if (filterSelect.options.length <= 1) {
                 let htmlFiltro = '<option value="Todos">📦 Todos os Envios</option>';
-                lotesUnicos.sort().forEach(l => htmlFiltro += `<option value="${l}">✈️ ${l}</option>`);
+                lotesUnicos.forEach(l => {
+                    htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>';
+                });
                 filterSelect.innerHTML = htmlFiltro;
-                filterSelect.value = loteSelecionado; // Restaura a opção que o usuário clicou
+                filterSelect.value = (loteSelecionado && (loteSelecionado === 'Todos' || lotesUnicos.includes(loteSelecionado))) ? loteSelecionado : 'Todos';
             }
         }
 
-        // 2. FILTRA OS DADOS BASEADO NO LOTE ESCOLHIDO
         let dadosFiltrados = json.data;
         if (loteSelecionado !== 'Todos') {
-            dadosFiltrados = dadosFiltrados.filter(row => (row.lote || 'Sem Lote') === loteSelecionado);
+            dadosFiltrados = dadosFiltrados.filter(row => String((row && row.lote) || 'Sem Lote') === loteSelecionado);
         }
 
-        const tbody = document.getElementById('manifest-list');
-        tbody.innerHTML = '';
-        let itemMap = {};
-
-        // 3. Soma as quantidades usando apenas os dados filtrados!
+        const itemMap = {};
         dadosFiltrados.forEach(row => {
-            if (!row.items) return; 
-            
-            let itemsArray = row.items.split(/,|\n/);
-            
-            itemsArray.forEach(item => {
-                let cleanItem = item.trim();
+            if (!row || !row.items) return;
+            String(row.items).split(/,|\n/).forEach(item => {
+                const cleanItem = item.trim();
                 if (!cleanItem) return;
-
-                let match = cleanItem.match(/^(\d+)\s*(.*)$/) || cleanItem.match(/^(.*)\s+(\d+)$/);
-                let qtd = 1; 
+                const match = cleanItem.match(/^(\d+)\s*(.*)$/) || cleanItem.match(/^(.*)\s+(\d+)$/);
+                let qtd = 1;
                 let nome = cleanItem;
-
                 if (match) {
-                    if (!isNaN(match[1])) { 
-                        qtd = parseInt(match[1]); 
-                        nome = match[2]; 
-                    } else { 
-                        qtd = parseInt(match[2]); 
-                        nome = match[1]; 
+                    if (!isNaN(match[1]) && match[1] !== '') {
+                        qtd = parseInt(match[1], 10);
+                        nome = match[2];
+                    } else {
+                        qtd = parseInt(match[2], 10);
+                        nome = match[1];
                     }
                 }
-
-                nome = nome.trim().toUpperCase();
-                if (nome === "") nome = "ITENS DIVERSOS";
-
-                if (itemMap[nome]) {
-                    itemMap[nome] += qtd;
-                } else {
-                    itemMap[nome] = qtd;
-                }
+                nome = String(nome || '').trim().toUpperCase() || 'ITENS DIVERSOS';
+                itemMap[nome] = (itemMap[nome] || 0) + (isNaN(qtd) ? 1 : qtd);
             });
         });
 
-        // Transforma o dicionário em lista e desenha na tabela
-        let keys = Object.keys(itemMap).sort(); 
-        
-        if(keys.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="2" style="text-align:center;">Nenhum produto encontrado para o filtro: ${loteSelecionado}.</td></tr>`;
+        const keys = Object.keys(itemMap).sort();
+        if (keys.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#64748b;">Nenhum produto encontrado para o filtro: ' + esc(loteSelecionado) + '.</td></tr>';
             return;
         }
 
         let totalGeral = 0;
-
+        let htmlBuffer = '';
         keys.forEach(nome => {
-            let qtd = itemMap[nome];
+            const qtd = itemMap[nome];
             totalGeral += qtd;
-            tbody.innerHTML += `
-                <tr>
-                    <td style="text-align: center; font-weight: bold; font-size: 16px; color: #d32f2f;">${qtd}</td>
-                    <td style="font-weight: bold; color: #0b4da2;">${nome}</td>
-                </tr>
-            `;
+            htmlBuffer += '<tr>'
+                + '<td style="text-align:center; font-weight:bold; font-size:16px; color:#d32f2f;">' + Number(qtd) + '</td>'
+                + '<td style="font-weight:bold; color:#0b4da2;">' + esc(nome) + '</td>'
+                + '</tr>';
         });
-
-        tbody.innerHTML += `
-            <tr style="background-color: #e9ecef;">
-                <td style="text-align: center; font-weight: 900; font-size: 18px;">${totalGeral}</td>
-                <td style="font-weight: 900; font-size: 18px;">TOTAL DE ITENS</td>
-            </tr>
-        `;
-
+        htmlBuffer += '<tr style="background-color:#e9ecef;">'
+            + '<td style="text-align:center; font-weight:900; font-size:18px;">' + Number(totalGeral) + '</td>'
+            + '<td style="font-weight:900; font-size:18px;">TOTAL DE ITENS</td>'
+            + '</tr>';
+        tbody.innerHTML = htmlBuffer;
     } catch (err) {
-        console.error(err);
+        console.error('Erro ao carregar manifesto:', err);
+        tbody.innerHTML = '<tr><td colspan="2" style="text-align:center; padding:18px; color:#b91c1c;">Erro de conexão ao carregar lista de embarque.</td></tr>';
     }
 }
 // --- BAIXAR PDF DA LISTA DE EMBARQUE ---
@@ -8993,45 +9343,70 @@ window.adminProductsCache = [];
 
 async function adicionarProdutoLoja(e) {
     e.preventDefault();
+    const getVal = (id, fallback) => {
+        const el = document.getElementById(id);
+        return el ? el.value : fallback;
+    };
     const formData = new FormData();
-    formData.append('name', document.getElementById('prod-name').value);
-    formData.append('category', document.getElementById('prod-category').value);
-    formData.append('price_brl', document.getElementById('prod-price').value);
-    formData.append('old_price_brl', document.getElementById('prod-old-price')?.value || 0);
-    formData.append('weight_kg', document.getElementById('prod-weight')?.value || 0.5);
-    formData.append('stock', document.getElementById('prod-stock').value);
-    formData.append('description', document.getElementById('prod-desc').value);
+    formData.append('name', getVal('prod-name', ''));
+    formData.append('category', getVal('prod-category', ''));
+    formData.append('price_brl', getVal('prod-price', '0'));
+    formData.append('old_price_brl', getVal('prod-old-price', 0) || 0);
+    formData.append('weight_kg', getVal('prod-weight', 0.5) || 0.5);
+    formData.append('stock', getVal('prod-stock', '0'));
+    formData.append('description', getVal('prod-desc', ''));
 
-    const imageFile = document.getElementById('prod-image').files[0];
+    const imgInput = document.getElementById('prod-image');
+    const imageFile = (imgInput && imgInput.files) ? imgInput.files[0] : null;
     if (imageFile) formData.append('image', imageFile);
 
-    const btn = e.target.querySelector('button[type="submit"]');
-    const oldText = btn.innerHTML;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando na vitrine...';
-    btn.disabled = true;
+    const btn = e.target ? e.target.querySelector('button[type="submit"]') : null;
+    const oldText = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando na vitrine...';
+        btn.disabled = true;
+    }
 
     try {
         const res = await fetch('/api/admin/store/products', { method: 'POST', body: formData });
-        const json = await res.json();
-        if (json.success) {
-            alert("✅ Produto cadastrado com sucesso e já está disponível na loja!");
-            e.target.reset();
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json.success) {
+            alert('✅ Produto cadastrado com sucesso e já está disponível na loja!');
+            if (e.target && typeof e.target.reset === 'function') e.target.reset();
             carregarProdutosAdmin();
         } else {
-            alert("Erro: " + json.msg);
+            alert('Erro: ' + (json.msg || ('HTTP ' + res.status)));
         }
     } catch (err) {
-        alert("Erro de conexão ao salvar produto.");
+        console.error('Erro ao salvar produto:', err);
+        alert('Erro de conexão ao salvar produto.');
     } finally {
-        btn.innerHTML = oldText;
-        btn.disabled = false;
+        if (btn) {
+            btn.innerHTML = oldText;
+            btn.disabled = false;
+        }
     }
 }
 
 async function popularCatalogoDemo() {
-    const res = await fetch('/api/admin/store/seed-demo', { method: 'POST' }).then(r => r.json());
-    alert(res.msg || 'Catálogo atualizado!');
-    carregarProdutosAdmin();
+    try {
+        const res = await fetch('/api/admin/store/seed-demo', { method: 'POST' });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao popular catálogo.'));
+        }
+        alert(json.msg || 'Catálogo atualizado!');
+        carregarProdutosAdmin();
+    } catch (err) {
+        console.error('Erro ao popular catálogo:', err);
+        alert('Erro de conexão ao popular catálogo.');
+    }
 }
 
 async function carregarProdutosAdmin() {
@@ -9041,8 +9416,16 @@ async function carregarProdutosAdmin() {
 
     try {
         const res = await fetch('/api/admin/store/products');
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito ao administrador.'
+                : res.status === 429 ? 'Muitos acessos simultâneos. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar produtos.';
+            grid.innerHTML = '<p style="grid-column:1/-1; text-align:center; padding:20px; color:#b91c1c;">' + msg + '</p>';
+            return;
+        }
         const json = await res.json();
-        window.adminProductsCache = json.products || [];
+        window.adminProductsCache = (json && Array.isArray(json.products)) ? json.products : [];
 
         if (!json.success || !window.adminProductsCache.length) {
             grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:30px;background:#fff;border-radius:14px;">
@@ -9054,34 +9437,42 @@ async function carregarProdutosAdmin() {
             return;
         }
 
+        const escProd = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const safeImg = (u) => {
+            const s = String(u || '').trim();
+            if (/^(\/|https?:\/\/)/i.test(s)) return s;
+            return '/logo.png';
+        };
+
         grid.innerHTML = window.adminProductsCache.map(p => {
-            const foto = p.image_url || '/logo.png';
+            if (!p) return '';
+            const pid = Number(p.id) || 0;
+            const foto = safeImg(p.image_url);
             const ativo = Number(p.active) === 1;
-            return `
-                <div style="background: white; border: 1px solid #e1e8ed; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 8px rgba(0,0,0,0.05); display: flex; flex-direction: column; opacity: ${ativo ? '1' : '0.65'};">
-                    <div style="position:relative;">
-                        <img src="${foto}" style="width: 100%; height: 150px; object-fit: cover; border-bottom: 2px solid #0284C7;" onerror="this.src='/logo.png'">
-                        <span style="position:absolute;top:8px;left:8px;background:${ativo ? '#16a34a' : '#64748b'};color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;">${ativo ? 'ATIVO' : 'PAUSADO'}</span>
-                    </div>
-                    <div style="padding: 12px; flex-grow: 1; display: flex; flex-direction: column;">
-                        <span style="font-size: 10px; color: #0284C7; font-weight: 900; text-transform: uppercase;">${p.category} • ${Number(p.weight_kg || 0.5).toFixed(2)}kg</span>
-                        <h4 style="margin: 6px 0; color: #0b4da2; font-size: 14px; line-height: 1.3;">${p.name}</h4>
-                        <p style="font-size: 16px; font-weight: 900; color: #0f172a; margin: 4px 0;">R$ ${parseFloat(p.price_brl).toFixed(2)}</p>
-                        <p style="font-size: 12px; color: #64748b; margin-bottom: 12px;"><i class="fas fa-box"></i> Estoque: <b>${p.stock}</b> un.</p>
-                        <div style="margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                            <button onclick="abrirModalEditarProduto(${p.id})" style="background: #0284C7; color: white; border: none; padding: 8px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px;">
-                                <i class="fas fa-edit"></i> Editar
-                            </button>
-                            <button onclick="deletarProdutoLoja(${p.id})" style="background: #dc3545; color: white; border: none; padding: 8px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px;">
-                                <i class="fas fa-trash"></i> Excluir
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            `;
+            const peso = Number(p.weight_kg || 0.5);
+            const preco = Number(p.price_brl);
+            const pesoStr = Number.isFinite(peso) ? peso.toFixed(2) : '0.50';
+            const precoStr = Number.isFinite(preco) ? preco.toFixed(2) : '0.00';
+            return '<div style="background:#fff; border:1px solid #e1e8ed; border-radius:12px; overflow:hidden; box-shadow:0 4px 8px rgba(0,0,0,0.05); display:flex; flex-direction:column; opacity:' + (ativo ? '1' : '0.65') + ';">'
+                + '<div style="position:relative;">'
+                + '<img src="' + escProd(foto) + '" alt="' + escProd(p.name || 'Produto') + '" style="width:100%; height:150px; object-fit:cover; border-bottom:2px solid #0284C7;" onerror="this.onerror=null;this.src=\'/logo.png\'">'
+                + '<span style="position:absolute; top:8px; left:8px; background:' + (ativo ? '#16a34a' : '#64748b') + '; color:#fff; font-size:10px; font-weight:800; padding:3px 8px; border-radius:999px;">' + (ativo ? 'ATIVO' : 'PAUSADO') + '</span>'
+                + '</div>'
+                + '<div style="padding:12px; flex-grow:1; display:flex; flex-direction:column;">'
+                + '<span style="font-size:10px; color:#0284C7; font-weight:900; text-transform:uppercase;">' + escProd(p.category || '-') + ' • ' + pesoStr + 'kg</span>'
+                + '<h4 style="margin:6px 0; color:#0b4da2; font-size:14px; line-height:1.3;">' + escProd(p.name || 'Sem nome') + '</h4>'
+                + '<p style="font-size:16px; font-weight:900; color:#0f172a; margin:4px 0;">R$ ' + precoStr + '</p>'
+                + '<p style="font-size:12px; color:#64748b; margin-bottom:12px;"><i class="fas fa-box"></i> Estoque: <b>' + escProd(p.stock != null ? p.stock : 0) + '</b> un.</p>'
+                + '<div style="margin-top:auto; display:grid; grid-template-columns:1fr 1fr; gap:6px;">'
+                + '<button type="button" onclick="abrirModalEditarProduto(' + pid + ')" style="background:#0284C7; color:#fff; border:none; padding:8px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fas fa-edit"></i> Editar</button>'
+                + '<button type="button" onclick="deletarProdutoLoja(' + pid + ')" style="background:#dc3545; color:#fff; border:none; padding:8px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fas fa-trash"></i> Excluir</button>'
+                + '</div></div></div>';
         }).join('');
     } catch (err) {
-        grid.innerHTML = '<p style="color:red;">Erro ao carregar produtos.</p>';
+        console.error('Erro ao carregar produtos:', err);
+        grid.innerHTML = '<p style="grid-column:1/-1; text-align:center; padding:20px; color:#b91c1c;">Erro de conexão ao carregar produtos.</p>';
     }
 }
 
@@ -9129,61 +9520,146 @@ async function salvarEdicaoProduto(e) {
 }
 
 async function deletarProdutoLoja(id) {
-    if (!confirm("Tem certeza que deseja retirar este produto da vitrine?")) return;
-    const res = await fetch(`/api/admin/store/products/${id}`, { method: 'DELETE' }).then(r => r.json());
-    if (res.success) carregarProdutosAdmin();
-    else alert("Erro ao remover produto.");
+    const prodId = Number(id);
+    if (!Number.isInteger(prodId) || prodId <= 0) return alert('ID de produto inválido.');
+    if (!confirm('Tem certeza que deseja retirar este produto da vitrine?')) return;
+    try {
+        const res = await fetch('/api/admin/store/products/' + encodeURIComponent(prodId), { method: 'DELETE' });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            carregarProdutosAdmin();
+        } else {
+            alert(data.msg || ('Erro ' + res.status + ' ao remover produto.'));
+        }
+    } catch (err) {
+        console.error('Erro ao remover produto:', err);
+        alert('Erro de conexão ao remover produto.');
+    }
 }
 
 async function carregarCuponsAdmin() {
     const list = document.getElementById('admin-coupons-list');
     if (!list) return;
-    const res = await fetch('/api/admin/store/coupons').then(r => r.json());
-    if (!res.success || !res.coupons.length) {
-        list.innerHTML = '<p style="color:#64748b;font-size:13px;">Nenhum cupom cadastrado ainda.</p>';
-        return;
+    const escCp = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    try {
+        const res = await fetch('/api/admin/store/coupons');
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito ao administrador.'
+                : res.status === 429 ? 'Muitas requisições. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar cupons.';
+            list.innerHTML = '<p style="color:#b91c1c; font-size:13px;">' + escCp(msg) + '</p>';
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
+        const coupons = (data && Array.isArray(data.coupons)) ? data.coupons : [];
+        if (!data.success || !coupons.length) {
+            list.innerHTML = '<p style="color:#64748b; font-size:13px;">Nenhum cupom cadastrado ainda.</p>';
+            return;
+        }
+        list.innerHTML = coupons.map(c => {
+            if (!c) return '';
+            const cid = Number(c.id) || 0;
+            const ativo = Boolean(Number(c.active));
+            const minVal = Number(c.min_order_brl);
+            const minStr = Number.isFinite(minVal) ? minVal.toFixed(2) : '0.00';
+            return '<div style="display:flex; justify-content:space-between; align-items:center; padding:12px; border:1px solid #e2e8f0; border-radius:12px; background:#f8fafc; gap:8px; flex-wrap:wrap;">'
+                + '<div>'
+                + '<strong style="color:#0284C7; font-size:15px;">' + escCp(c.code || '-') + '</strong>'
+                + '<span style="background:#dcfce7; color:#16a34a; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:800; margin-left:6px;">' + escCp(c.discount_percent != null ? c.discount_percent : 0) + '% OFF</span>'
+                + '<div style="font-size:11px; color:#64748b; margin-top:3px;">Mín: R$ ' + minStr + ' • Usos: ' + escCp(c.used_count != null ? c.used_count : 0) + '/' + escCp(c.max_uses != null ? c.max_uses : 0) + '</div>'
+                + '</div>'
+                + '<div style="display:flex; gap:6px;">'
+                + '<button type="button" onclick="alternarCupomAdmin(' + cid + ')" style="padding:6px 10px; border-radius:8px; border:none; background:' + (ativo ? '#f59e0b' : '#16a34a') + '; color:#fff; font-size:11px; font-weight:700; cursor:pointer;">' + (ativo ? 'Pausar' : 'Ativar') + '</button>'
+                + '<button type="button" onclick="excluirCupomAdmin(' + cid + ')" style="padding:6px 10px; border-radius:8px; border:none; background:#ef4444; color:#fff; font-size:11px; font-weight:700; cursor:pointer;"><i class="fas fa-trash"></i></button>'
+                + '</div></div>';
+        }).join('');
+    } catch (err) {
+        console.error('Erro ao carregar cupons:', err);
+        list.innerHTML = '<p style="color:#b91c1c; font-size:13px;">Erro de conexão ao carregar cupons.</p>';
     }
-    list.innerHTML = res.coupons.map(c => `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;gap:8px;flex-wrap:wrap;">
-            <div>
-                <strong style="color:#0284C7;font-size:15px;">${c.code}</strong>
-                <span style="background:#dcfce7;color:#16a34a;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;margin-left:6px;">${c.discount_percent}% OFF</span>
-                <div style="font-size:11px;color:#64748b;margin-top:3px;">Mín: R$ ${Number(c.min_order_brl).toFixed(2)} • Usos: ${c.used_count}/${c.max_uses}</div>
-            </div>
-            <div style="display:flex;gap:6px;">
-                <button onclick="alternarCupomAdmin(${c.id})" style="padding:6px 10px;border-radius:8px;border:none;background:${c.active ? '#f59e0b' : '#16a34a'};color:#fff;font-size:11px;font-weight:700;cursor:pointer;">${c.active ? 'Pausar' : 'Ativar'}</button>
-                <button onclick="excluirCupomAdmin(${c.id})" style="padding:6px 10px;border-radius:8px;border:none;background:#ef4444;color:#fff;font-size:11px;font-weight:700;cursor:pointer;"><i class="fas fa-trash"></i></button>
-            </div>
-        </div>
-    `).join('');
 }
 
 async function criarCupomAdmin(e) {
     e.preventDefault();
-    const payload = {
-        code: document.getElementById('cp-code').value,
-        discount_percent: document.getElementById('cp-percent').value,
-        min_order_brl: document.getElementById('cp-min').value,
-        max_uses: document.getElementById('cp-max').value
+    const getVal = (id) => {
+        const el = document.getElementById(id);
+        return el ? el.value : '';
     };
-    const res = await fetch('/api/admin/store/coupons', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-    }).then(r => r.json());
-    alert(res.msg || 'Cupom processado!');
-    if (res.success) { e.target.reset(); carregarCuponsAdmin(); }
+    const payload = {
+        code: getVal('cp-code'),
+        discount_percent: getVal('cp-percent'),
+        min_order_brl: getVal('cp-min'),
+        max_uses: getVal('cp-max')
+    };
+    try {
+        const res = await fetch('/api/admin/store/coupons', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        alert(data.msg || (res.ok ? 'Cupom processado!' : 'Erro ' + res.status + ' ao salvar cupom.'));
+        if (res.ok && data.success) {
+            if (e.target && typeof e.target.reset === 'function') e.target.reset();
+            carregarCuponsAdmin();
+        }
+    } catch (err) {
+        console.error('Erro ao criar cupom:', err);
+        alert('Erro de conexão ao criar cupom.');
+    }
 }
 
 async function alternarCupomAdmin(id) {
-    await fetch('/api/admin/store/coupons/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-    carregarCuponsAdmin();
+    const cid = Number(id);
+    if (!Number.isInteger(cid) || cid <= 0) return alert('ID de cupom inválido.');
+    try {
+        const res = await fetch('/api/admin/store/coupons/toggle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: cid })
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+            return alert(data.msg || ('Erro ' + res.status + ' ao alternar cupom.'));
+        }
+        carregarCuponsAdmin();
+    } catch (err) {
+        console.error('Erro ao alternar cupom:', err);
+        alert('Erro de conexão ao alternar cupom.');
+    }
 }
 
 async function excluirCupomAdmin(id) {
+    const cid = Number(id);
+    if (!Number.isInteger(cid) || cid <= 0) return alert('ID de cupom inválido.');
     if (!confirm('Excluir este cupom?')) return;
-    await fetch(`/api/admin/store/coupons/${id}`, { method: 'DELETE' });
-    carregarCuponsAdmin();
+    try {
+        const res = await fetch('/api/admin/store/coupons/' + encodeURIComponent(cid), { method: 'DELETE' });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+            return alert(data.msg || ('Erro ' + res.status + ' ao excluir cupom.'));
+        }
+        carregarCuponsAdmin();
+    } catch (err) {
+        console.error('Erro ao excluir cupom:', err);
+        alert('Erro de conexão ao excluir cupom.');
+    }
 }
 
 // =======================================================
@@ -9323,32 +9799,36 @@ function voltarParaCarrinho() {
 // =======================================================
 
 async function carregarEstatisticasLoja() {
+    const alertaContainer = document.getElementById('low-stock-list');
+    const escSt = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     try {
         const res = await fetch('/api/admin/store/stats');
-        const data = await res.json();
-
-        if (data.success) {
-            // 1. Renderiza o Gráfico de Top Estoque
-            renderizarGraficoEstoque(data.topStock);
-
-            // 2. Renderiza os Alertas de Estoque Baixo
-            const alertaContainer = document.getElementById('low-stock-list');
-            if (data.lowStock.length === 0) {
-                alertaContainer.innerHTML = '<p style="color: green; font-size: 13px;">✅ Tudo sob controle! Nenhum produto acabando.</p>';
-            } else {
-                let html = '';
-                data.lowStock.forEach(p => {
-                    html += `
-                        <div style="display:flex; justify-content:space-between; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 13px;">
-                            <span><b>${p.name}</b> (${p.category})</span>
-                            <span style="color: #d32f2f; font-weight: 900;">Restam ${p.stock}</span>
-                        </div>
-                    `;
-                });
-                alertaContainer.innerHTML = html;
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            if (alertaContainer) alertaContainer.innerHTML = '<p style="color:#b91c1c; font-size:13px;">Erro ' + Number(res.status) + ' ao carregar estatísticas.</p>';
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (data && data.success) {
+            const topStock = Array.isArray(data.topStock) ? data.topStock : [];
+            const lowStock = Array.isArray(data.lowStock) ? data.lowStock : [];
+            if (typeof renderizarGraficoEstoque === 'function') renderizarGraficoEstoque(topStock);
+            if (alertaContainer) {
+                if (lowStock.length === 0) {
+                    alertaContainer.innerHTML = '<p style="color:#16a34a; font-size:13px;">✅ Tudo sob controle! Nenhum produto acabando.</p>';
+                } else {
+                    alertaContainer.innerHTML = lowStock.map(p => {
+                        if (!p) return '';
+                        return '<div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #eee; font-size:13px;">'
+                            + '<span><b>' + escSt(p.name || 'Produto') + '</b> (' + escSt(p.category || '-') + ')</span>'
+                            + '<span style="color:#d32f2f; font-weight:900;">Restam ' + escSt(p.stock != null ? p.stock : 0) + '</span>'
+                            + '</div>';
+                    }).join('');
+                }
             }
         }
-    } catch (err) { console.error("Erro nas estatísticas:", err); }
+    } catch (err) { console.error('Erro nas estatísticas:', err); }
 }
 
 function renderizarGraficoEstoque(produtos) {
@@ -9380,23 +9860,26 @@ function renderizarGraficoEstoque(produtos) {
 async function dispararPromoçaoEstoque() {
     try {
         const res = await fetch('/api/admin/store/stats');
-        const data = await res.json();
-
-        if (data.success && data.topStock.length > 0) {
-            const produtoMaisEstoque = data.topStock[0]; // Pega o que tem mais unidades
-            
-            const msgSugestao = `🔥 *PROMOÇÃO RELÂMPAGO MANÉ CARGO* 🔥\n\nAproveite agora: *${produtoMaisEstoque.name}* em estoque! 📦\n\nGaranta o seu antes que acabe direto no nosso painel.\n🔗 https://manecargo.onrender.com`;
-
-            // Abre o modal de broadcast que você já tem, preenchendo os campos automaticamente
-            document.getElementById('broadcast-subject').value = `Promoção: ${produtoMaisEstoque.name}`;
-            document.getElementById('broadcast-message').value = msgSugestao;
-            
-            // Abre o modal (ajuste o ID conforme o seu sistema de modal)
-            openModal('broadcast-modal'); 
-            
-            alert(`Ayla selecionou: ${produtoMaisEstoque.name} (${produtoMaisEstoque.stock} unidades).`);
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        if (!res.ok) return alert('Erro ' + res.status + ' ao consultar estoque.');
+        const data = await res.json().catch(() => ({}));
+        const topStock = (data && Array.isArray(data.topStock)) ? data.topStock : [];
+        if (data.success && topStock.length > 0 && topStock[0]) {
+            const produtoMaisEstoque = topStock[0];
+            const nome = produtoMaisEstoque.name || 'Produto';
+            const msgSugestao = '🔥 *PROMOÇÃO RELÂMPAGO MANÉ CARGO* 🔥\n\nAproveite agora: *' + nome + '* em estoque! 📦\n\nGaranta o seu antes que acabe direto no nosso painel.\n🔗 https://manecargo.onrender.com';
+            const subj = document.getElementById('broadcast-subject');
+            const msgEl = document.getElementById('broadcast-message');
+            if (subj) subj.value = 'Promoção: ' + nome;
+            if (msgEl) msgEl.value = msgSugestao;
+            if (typeof openModal === 'function') openModal('broadcast-modal');
+            alert('Ayla selecionou: ' + nome + ' (' + (produtoMaisEstoque.stock != null ? produtoMaisEstoque.stock : 0) + ' unidades).');
+        } else {
+            alert('Nenhum produto com estoque disponível encontrado.');
         }
-    } catch (err) { alert("Erro ao preparar promoção."); }
+    } catch (err) { console.error('Erro ao preparar promoção:', err); alert('Erro ao preparar promoção.'); }
 }
 
 // 2. Fica "escutando" o cliente digitar na barra de pesquisa em tempo real
@@ -9687,20 +10170,29 @@ async function carregarPedidosLojaAdmin() {
     const grid = document.getElementById('admin-orders-grid');
     if (!grid) return;
 
-    grid.innerHTML = '<div style="text-align:center; padding: 40px; grid-column: 1/-1;"><i class="fas fa-spinner fa-spin fa-2x" style="color: #dfaf12;"></i><p>Sincronizando Centro de Comando...</p></div>';
+    grid.innerHTML = '<div style="text-align:center; padding:40px; grid-column:1/-1;"><i class="fas fa-spinner fa-spin fa-2x" style="color:#dfaf12;"></i><p>Sincronizando Centro de Comando...</p></div>';
 
     try {
         const res = await fetch('/api/admin/store/orders');
-        const data = await res.json();
-
-        if (data.success) {
-            window.todosPedidosAdmin = data.orders; // Salva na memória!
-            atualizarDashboardFinanceiro(); // 💰 Calcula o faturamento
-            filtrarPedidosAdminPainel(); // 🔍 Desenha os pedidos na tela
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito à equipe.'
+                : res.status === 429 ? 'Muitas requisições. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar pedidos.';
+            grid.innerHTML = '<p style="color:#b91c1c; text-align:center; grid-column:1/-1; padding:24px;">' + msg + '</p>';
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (data && data.success) {
+            window.todosPedidosAdmin = Array.isArray(data.orders) ? data.orders : [];
+            if (typeof atualizarDashboardFinanceiro === 'function') atualizarDashboardFinanceiro();
+            if (typeof filtrarPedidosAdminPainel === 'function') filtrarPedidosAdminPainel();
+        } else {
+            grid.innerHTML = '<p style="color:#b91c1c; text-align:center; grid-column:1/-1; padding:24px;">Não foi possível carregar os pedidos.</p>';
         }
     } catch (err) {
-        console.error(err);
-        grid.innerHTML = '<p style="color:red; text-align:center; grid-column: 1/-1;">Erro de conexão com o banco de dados.</p>';
+        console.error('Erro ao carregar pedidos da loja:', err);
+        grid.innerHTML = '<p style="color:#b91c1c; text-align:center; grid-column:1/-1; padding:24px;">Erro de conexão com o banco de dados.</p>';
     }
 }
 
@@ -9751,35 +10243,42 @@ function mudarFiltroAdmin(status, botao) {
 }
 
 // 🔍 A Mágica de Filtrar Instantaneamente (Busca + Status + Data) (BLINDADA)
+function abrirModalPedidoLojaPorId(id) {
+    const lista = Array.isArray(window.todosPedidosAdmin) ? window.todosPedidosAdmin : [];
+    const order = lista.find(o => o && String(o.id) === String(id));
+    if (!order) return alert('Pedido não encontrado. Atualize a lista.');
+    if (typeof abrirModalPedidoLoja === 'function') abrirModalPedidoLoja(order);
+}
+
 function filtrarPedidosAdminPainel() {
     const grid = document.getElementById('admin-orders-grid');
     if (!grid) return;
-    
-    const inputBusca = document.getElementById('admin-search-order');
-    const termoBusca = inputBusca && inputBusca.value ? String(inputBusca.value).toLowerCase() : '';
 
-    // 👇 Pegando os valores de Mês e Ano
+    const escPed = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const inputBusca = document.getElementById('admin-search-order');
+    const termoBusca = inputBusca && inputBusca.value ? String(inputBusca.value).toLowerCase().trim() : '';
+
     const selectMes = document.getElementById('filtro-mes-loja');
     const mesEscolhido = selectMes ? selectMes.value : 'Todos';
-    
+
     const selectAno = document.getElementById('filtro-ano-loja');
     const anoEscolhido = selectAno ? selectAno.value : 'Todos';
 
-    let filtrados = window.todosPedidosAdmin || [];
-    
+    let filtrados = Array.isArray(window.todosPedidosAdmin) ? window.todosPedidosAdmin.slice() : [];
     const filtroStatus = window.filtroStatusAdmin ? String(window.filtroStatusAdmin).toLowerCase() : 'todos';
 
-    // 1. Filtra pelo Status do Botão (Todos, Pendentes, Pagos...)
     if (filtroStatus !== 'todos') {
         filtrados = filtrados.filter(order => {
             if (!order) return false;
             let status = String(order.status || '').toLowerCase();
-            if(status === 'pending') status = 'aguardando pagamento';
+            if (status === 'pending') status = 'aguardando pagamento';
             return status.includes(filtroStatus);
         });
     }
 
-    // 2. Filtra pela barra de pesquisa
     if (termoBusca !== '') {
         filtrados = filtrados.filter(order => {
             if (!order) return false;
@@ -9790,179 +10289,208 @@ function filtrarPedidosAdminPainel() {
         });
     }
 
-    // 👇 3. NOVO: Filtro de Mês e Ano 👇
     if (mesEscolhido !== 'Todos' || anoEscolhido !== 'Todos') {
         filtrados = filtrados.filter(order => {
             if (!order || !order.created_at) return false;
-            
-            // Exemplo de created_at: "2026-05-17 12:01:00"
-            const dataPedido = new Date(order.created_at);
-            
-            // Pega o mês (0-11, então +1) e formata com dois dígitos (ex: "05")
+            const rawDate = String(order.created_at).trim().replace(' ', 'T');
+            const dataPedido = new Date(rawDate);
+            if (Number.isNaN(dataPedido.getTime())) return false;
             const mesPedido = String(dataPedido.getMonth() + 1).padStart(2, '0');
             const anoPedido = String(dataPedido.getFullYear());
-
-            let mesOk = true;
-            let anoOk = true;
-
-            if (mesEscolhido !== 'Todos' && mesPedido !== mesEscolhido) mesOk = false;
-            if (anoEscolhido !== 'Todos' && anoPedido !== anoEscolhido) anoOk = false;
-
-            return mesOk && anoOk;
+            if (mesEscolhido !== 'Todos' && mesPedido !== mesEscolhido) return false;
+            if (anoEscolhido !== 'Todos' && anoPedido !== anoEscolhido) return false;
+            return true;
         });
     }
 
-    // Desenha na tela
     if (filtrados.length === 0) {
-        grid.innerHTML = '<div style="text-align:center; color:#666; grid-column: 1/-1; padding: 40px;"><i class="fas fa-search-minus fa-3x" style="margin-bottom:15px; color:#ccc;"></i><p>Nenhum pedido encontrado com este filtro.</p></div>';
+        grid.innerHTML = '<div style="text-align:center; color:#666; grid-column:1/-1; padding:40px;"><i class="fas fa-search-minus fa-3x" style="margin-bottom:15px; color:#ccc;"></i><p>Nenhum pedido encontrado com este filtro.</p></div>';
         return;
     }
 
-    let html = '';
-    filtrados.forEach(order => {
-        let statusColor = '#f39c12'; // Aguardando
+    const html = filtrados.map(order => {
+        if (!order) return '';
+        let statusColor = '#f39c12';
         let statusTratado = order.status ? String(order.status) : 'Pendente';
-        
-        if(statusTratado.toLowerCase() === 'pending') statusTratado = 'Aguardando Pagamento';
+        if (statusTratado.toLowerCase() === 'pending') statusTratado = 'Aguardando Pagamento';
         if (statusTratado === 'Pago') statusColor = '#27ae60';
+        if (statusTratado === 'Em Separação') statusColor = '#0284c7';
         if (statusTratado === 'Enviado') statusColor = '#2980b9';
         if (statusTratado === 'Entregue') statusColor = '#8e44ad';
+        if (statusTratado === 'Cancelado') statusColor = '#ef4444';
 
-        const valorSeguro = parseFloat(order.total_brl) || 0;
+        const valorNum = parseFloat(order.total_brl);
+        const valorSeguro = Number.isFinite(valorNum) ? valorNum : 0;
+        const dt = order.created_at ? new Date(String(order.created_at).trim().replace(' ', 'T')) : null;
+        const dataFmt = (dt && !Number.isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : 'Sem data';
+        const qtdItens = Array.isArray(order.items) ? order.items.length : 0;
+        const orderIdEsc = escPed(order.id != null ? order.id : '');
 
-        html += `
-            <div style="background: white; border-radius: 12px; padding: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-top: 4px solid ${statusColor}; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; height: 100%; transition: 0.3s;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'" onclick='abrirModalPedidoLoja(${JSON.stringify(order)})'>
-                
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-                    <h3 style="margin: 0; color: #0b4da2; font-size: 14px; font-weight: 900;">#${order.id}</h3>
-                    <span style="background: ${statusColor}22; color: ${statusColor}; padding: 3px 6px; border-radius: 6px; font-size: 9px; font-weight: 900; text-transform: uppercase;">${statusTratado}</span>
-                </div>
-                
-                <div style="flex-grow: 1;">
-                    <p style="margin: 0 0 4px 0; font-size: 12px; color: #1e293b; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><i class="fas fa-user" style="color:#dfaf12; width: 14px;"></i> ${order.client_name || 'Anônimo'}</p>
-                    <p style="margin: 0; font-size: 10px; color: #64748b;"><i class="fas fa-clock" style="width: 14px;"></i> // Substitua a linha da data por esta:
-${order.created_at ? new Date(order.created_at).toLocaleDateString('pt-BR') : 'Sem data'}</p>
-                </div>
-                
-                <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 10px; color: #64748b; font-weight: bold; background: #f1f5f9; padding: 3px 6px; border-radius: 4px;">${order.items ? order.items.length : 0} it.</span>
-                    <span style="font-size: 13px; font-weight: 900; color: #d32f2f;">R$ ${valorSeguro.toFixed(2)}</span>
-                </div>
-            </div>
-        `;
-    });
+        return '<div data-order-id="' + orderIdEsc + '" onclick="abrirModalPedidoLojaPorId(this.dataset.orderId)" style="background:white; border-radius:12px; padding:12px; box-shadow:0 4px 10px rgba(0,0,0,0.05); border-top:4px solid ' + statusColor + '; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; height:100%; transition:0.3s;" onmouseover="this.style.transform=\'translateY(-3px)\'" onmouseout="this.style.transform=\'translateY(0)\'">'
+            + '<div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">'
+            + '<h3 style="margin:0; color:#0b4da2; font-size:14px; font-weight:900;">#' + orderIdEsc + '</h3>'
+            + '<span style="background:' + statusColor + '22; color:' + statusColor + '; padding:3px 6px; border-radius:6px; font-size:9px; font-weight:900; text-transform:uppercase;">' + escPed(statusTratado) + '</span>'
+            + '</div>'
+            + '<div style="flex-grow:1;">'
+            + '<p style="margin:0 0 4px 0; font-size:12px; color:#1e293b; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><i class="fas fa-user" style="color:#dfaf12; width:14px;"></i> ' + escPed(order.client_name || 'Anônimo') + '</p>'
+            + '<p style="margin:0; font-size:10px; color:#64748b;"><i class="fas fa-clock" style="width:14px;"></i> ' + escPed(dataFmt) + '</p>'
+            + '</div>'
+            + '<div style="margin-top:10px; padding-top:10px; border-top:1px dashed #e2e8f0; display:flex; justify-content:space-between; align-items:center;">'
+            + '<span style="font-size:10px; color:#64748b; font-weight:bold; background:#f1f5f9; padding:3px 6px; border-radius:4px;">' + qtdItens + ' it.</span>'
+            + '<span style="font-size:13px; font-weight:900; color:#d32f2f;">R$ ' + valorSeguro.toFixed(2) + '</span>'
+            + '</div></div>';
+    }).join('');
+
     grid.innerHTML = html;
 }
 
 // =======================================================
-// 👑 ADMIN: GESTÃO DE PEDIDOS (BLINDADO DEFINITIVAMENTE)
+// ADMIN: GESTAO DE PEDIDOS
 // =======================================================
 
 function abrirModalPedidoLoja(order) {
-    // Usamos o "window." para o navegador nunca perder esta variável de memória
-    window.pedidoAtualAdmin = order; 
+    if (!order || typeof order !== 'object') return;
+    window.pedidoAtualAdmin = order;
 
-    // Preenche os dados básicos
-    document.getElementById('modal-order-id').innerText = order.id;
-    document.getElementById('modal-order-client').innerText = order.client_name || 'Desconhecido';
-    document.getElementById('modal-order-phone').innerText = order.client_phone || 'Não informado';
-    document.getElementById('modal-order-address').innerText = order.delivery_address || 'Não informado';
-    
-    // Moeda correta
-    let simbolo = order.currency_used === 'CFA' ? 'XOF' : (order.currency_used === 'EUR' ? '€' : (order.currency_used === 'USD' ? '$' : 'R$'));
-    
-    // 🛡️ CORREÇÃO 1: Blinda o valor total do pedido
-    const totalSeguro = parseFloat(order.total_brl) || 0;
-    document.getElementById('modal-order-total').innerText = `${simbolo} ${totalSeguro.toFixed(2)}`;
-    
-    // Trata o status (Se vier 'pending' do banco de dados, muda para 'Aguardando Pagamento')
-    let statusCorreto = order.status;
-    if(statusCorreto === 'pending') statusCorreto = 'Aguardando Pagamento';
-    document.getElementById('modal-order-status').value = statusCorreto;
+    const escAdm = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-    // Desenha a lista de produtos comprados no recibo
-    let itemsHtml = '';
-    if (order.items && order.items.length > 0) {
-        order.items.forEach(item => {
-            // 🛡️ CORREÇÃO 2: Blinda o preço de cada item da lista
-            const precoItemSeguro = parseFloat(item.price_brl) || 0;
+    const safeImgAdm = (url) => {
+        const rawUrl = String(url || '').trim();
+        if (!rawUrl) return '/logo.png';
+        if (/^(https?:\/\/|\/|data:image\/)/i.test(rawUrl)) return escAdm(rawUrl);
+        return '/logo.png';
+    };
 
-            itemsHtml += `
-            <div style="display: flex; align-items: center; gap: 15px; padding-bottom: 15px; border-bottom: 1px solid #e2e8f0; margin-bottom: 10px;">
-                <img src="${item.image_url || '/logo.png'}" style="width: 50px; height: 50px; border-radius: 10px; object-fit: cover; border: 1px solid #e2e8f0;">
-                <div style="flex: 1;">
-                    <h5 style="margin: 0; color: #0f172a; font-size: 14px;">${item.product_name}</h5>
-                    <span style="font-size: 12px; color: #64748b; font-weight: bold;">Qtd: ${item.quantity}</span>
-                </div>
-                <span style="font-size: 14px; font-weight: 900; color: #0f172a;">R$ ${precoItemSeguro.toFixed(2)}</span>
-            </div>`;
-        });
-    } else {
-        itemsHtml = '<p style="color: #64748b; font-size: 13px;">Nenhum item detalhado.</p>';
+    const setTxt = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    };
+
+    setTxt('modal-order-id', order.id != null ? String(order.id) : '-');
+    setTxt('modal-order-client', order.client_name || 'Desconhecido');
+    setTxt('modal-order-phone', order.client_phone || 'Não informado');
+    setTxt('modal-order-address', order.delivery_address || 'Não informado');
+
+    const cur = String(order.currency_chosen || order.currency_used || 'BRL').toUpperCase();
+    const simbolo = (cur === 'CFA' || cur === 'XOF') ? 'XOF' : (cur === 'EUR' ? '€' : (cur === 'USD' ? '$' : 'R$'));
+    const totalNum = parseFloat(order.total_brl);
+    const totalSeguro = Number.isFinite(totalNum) ? totalNum : 0;
+    setTxt('modal-order-total', simbolo + ' ' + totalSeguro.toFixed(2));
+
+    const statusEl = document.getElementById('modal-order-status');
+    if (statusEl) {
+        let statusCorreto = order.status ? String(order.status) : 'Aguardando Pagamento';
+        if (statusCorreto.toLowerCase() === 'pending') statusCorreto = 'Aguardando Pagamento';
+        statusEl.value = statusCorreto;
     }
-    document.getElementById('modal-order-items').innerHTML = itemsHtml;
 
-    // Mostra o Modal lindo na tela!
-    document.getElementById('modal-store-order-details').style.display = 'flex';
+    const itemsContainer = document.getElementById('modal-order-items');
+    if (itemsContainer) {
+        const items = Array.isArray(order.items) ? order.items : [];
+        if (items.length > 0) {
+            itemsContainer.innerHTML = items.map(item => {
+                if (!item) return '';
+                const precoNum = parseFloat(item.price_brl);
+                const precoItemSeguro = Number.isFinite(precoNum) ? precoNum : 0;
+                const qtd = Number.isFinite(Number(item.quantity)) ? Number(item.quantity) : 1;
+                return '<div style="display:flex; align-items:center; gap:15px; padding-bottom:15px; border-bottom:1px solid #e2e8f0; margin-bottom:10px;">'
+                    + '<img src="' + safeImgAdm(item.image_url) + '" alt="' + escAdm(item.product_name || 'Produto') + '" onerror="this.onerror=null;this.src=\'/logo.png\';" style="width:50px; height:50px; border-radius:10px; object-fit:cover; border:1px solid #e2e8f0;">'
+                    + '<div style="flex:1;">'
+                    + '<h5 style="margin:0; color:#0f172a; font-size:14px;">' + escAdm(item.product_name || 'Produto') + '</h5>'
+                    + '<span style="font-size:12px; color:#64748b; font-weight:bold;">Qtd: ' + escAdm(qtd) + '</span>'
+                    + '</div>'
+                    + '<span style="font-size:14px; font-weight:900; color:#0f172a;">R$ ' + precoItemSeguro.toFixed(2) + '</span>'
+                    + '</div>';
+            }).join('');
+        } else {
+            itemsContainer.innerHTML = '<p style="color:#64748b; font-size:13px;">Nenhum item detalhado.</p>';
+        }
+    }
+
+    const modal = document.getElementById('modal-store-order-details');
+    if (modal) modal.style.display = 'flex';
 }
 
-async function salvarStatusPedido() {
+async function salvarStatusPedido(ev) {
     if (!window.pedidoAtualAdmin) return;
-    const novoStatus = document.getElementById('modal-order-status').value;
-    
-    const btnSalvar = event.currentTarget;
-    const textoOriginal = btnSalvar.innerHTML;
-    btnSalvar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
-    
+    const statusEl = document.getElementById('modal-order-status');
+    if (!statusEl) return alert('Campo de status não encontrado.');
+    const novoStatus = String(statusEl.value || '').trim();
+    if (!novoStatus) return alert('Selecione um status válido.');
+
+    const btnSalvar = (ev && ev.currentTarget)
+        ? ev.currentTarget
+        : (typeof window !== 'undefined' && window.event ? window.event.currentTarget : null);
+    const textoOriginal = btnSalvar ? btnSalvar.innerHTML : '';
+    if (btnSalvar) {
+        btnSalvar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
+        btnSalvar.disabled = true;
+    }
+
     try {
-        const res = await fetch('/api/admin/store/orders/status', { 
-            method: 'POST', 
-            headers: { 'Content-Type': 'application/json' }, 
-            body: JSON.stringify({ order_id: window.pedidoAtualAdmin.id, new_status: novoStatus }) 
+        const res = await fetch('/api/admin/store/orders/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: Number(window.pedidoAtualAdmin.id), new_status: novoStatus })
         });
-        const data = await res.json();
-        
-        if (data.success) { 
-            alert("✅ Status atualizado com sucesso!"); 
-            window.pedidoAtualAdmin.status = novoStatus; 
-            carregarPedidosLojaAdmin(); // Atualiza a tabela lá atrás
-            document.getElementById('modal-store-order-details').style.display = 'none'; // Fecha o modal
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok && data.success) {
+            alert(data.msg || '✅ Status atualizado com sucesso!');
+            window.pedidoAtualAdmin.status = novoStatus;
+            if (typeof carregarPedidosLojaAdmin === 'function') carregarPedidosLojaAdmin();
+            const modal = document.getElementById('modal-store-order-details');
+            if (modal) modal.style.display = 'none';
         } else {
-            alert("Erro ao salvar: " + data.msg);
+            alert('Erro ao salvar: ' + (data.msg || ('HTTP ' + res.status)));
         }
-    } catch(e) { 
-        alert("Erro de conexão."); 
+    } catch (e) {
+        console.error('Erro ao salvar status do pedido:', e);
+        alert('Erro de conexão.');
     } finally {
-        btnSalvar.innerHTML = textoOriginal;
+        if (btnSalvar) {
+            btnSalvar.innerHTML = textoOriginal;
+            btnSalvar.disabled = false;
+        }
     }
 }
 
 function enviarReciboAylaNoZap() {
     if (!window.pedidoAtualAdmin) return;
-    let order = window.pedidoAtualAdmin;
-    let tel = order.client_phone.replace(/\D/g, '');
-    
-    let msg = `✨ Olá ${order.client_name}! Aqui é a *Ayla*, da Mané Cargo! 🤖💙\n\n`;
-    
+    const order = window.pedidoAtualAdmin;
+    const tel = String(order.client_phone || '').replace(/\D/g, '');
+    if (!tel) return alert('Telefone do cliente não informado neste pedido.');
+
+    const nome = order.client_name || 'Cliente';
+    let msg = '✨ Olá ' + nome + '! Aqui é a *Ayla*, da Mané Cargo! 🤖💙\n\n';
+
     if (order.status === 'Aguardando Pagamento' || order.status === 'pending') {
-        msg += `Recebi o seu pedido *#${order.id}* na nossa loja! 🛍️\nEstou aguardando a confirmação do pagamento para pedir pro pessoal separar seu pacote, tá bem?\n\n`;
+        msg += 'Recebi o seu pedido *#' + order.id + '* na nossa loja! 🛍️\nEstou aguardando a confirmação do pagamento para pedir pro pessoal separar seu pacote, tá bem?\n\n';
     } else if (order.status === 'Pago') {
-        msg += `Uhuu! 🎉 O pagamento do seu pedido *#${order.id}* foi *APROVADO*! ✅\nJá estamos separando tudo com muito carinho. 📦💨\n\n`;
+        msg += 'Uhuu! 🎉 O pagamento do seu pedido *#' + order.id + '* foi *APROVADO*! ✅\nJá estamos separando tudo com muito carinho. 📦💨\n\n';
     } else if (order.status === 'Enviado') {
-        msg += `Seu pacote está a caminho! ✈️📦\nO pedido *#${order.id}* acabou de ser despachado para: _${order.delivery_address}_\n\n`;
+        msg += 'Seu pacote está a caminho! ✈️📦\nO pedido *#' + order.id + '* acabou de ser despachado para: _' + (order.delivery_address || 'Endereço informado') + '_\n\n';
     } else if (order.status === 'Entregue') {
-        msg += `Festa! 🎉 O seu pedido *#${order.id}* consta como entregue! Esperamos que goste muito! 🥰\n\n`;
+        msg += 'Festa! 🎉 O seu pedido *#' + order.id + '* consta como entregue! Esperamos que goste muito! 🥰\n\n';
     }
 
-    msg += `*🧾 RESUMO:*\n`;
-    if(order.items) {
+    msg += '*🧾 RESUMO:*\n';
+    if (Array.isArray(order.items)) {
         order.items.forEach(item => {
-            msg += `▪️ ${item.quantity}x ${item.product_name}\n`;
+            if (!item) return;
+            msg += '▪️ ' + (Number(item.quantity) || 1) + 'x ' + (item.product_name || 'Produto') + '\n';
         });
     }
-    msg += `\n*Total Pago:* R$ ${order.total_brl.toFixed(2)}\n`;
-    
-    window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`, '_blank');
+    const totalNum = parseFloat(order.total_brl);
+    const totalStr = Number.isFinite(totalNum) ? totalNum.toFixed(2) : '0.00';
+    msg += '\n*Total Pago:* R$ ' + totalStr + '\n';
+
+    window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank', 'noopener,noreferrer');
 }
 
 
@@ -10482,23 +11010,27 @@ function concluirPedidoAposPix() {
 // 🎉 A MÁGICA DOS CONFETES (QUANDO O CLIENTE RECEBE)
 // =======================================================
 async function confirmarRecebimentoCliente(orderId) {
-    if(!confirm("Atenção: Apenas confirme se já estiver com o pacote em mãos. Deseja confirmar?")) return;
-    
+    const oid = Number(orderId);
+    if (!Number.isInteger(oid) || oid <= 0) return alert('ID de pedido inválido.');
+    if (!confirm('Atenção: Apenas confirme se já estiver com o pacote em mãos. Deseja confirmar?')) return;
+
     try {
-        // Envia para o Admin que o pacote foi entregue
-        const res = await fetch('/api/admin/store/orders/status', {
+        const res = await fetch('/api/store/orders/' + encodeURIComponent(oid) + '/confirm-delivery', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ order_id: orderId, new_status: 'Entregue' })
+            headers: { 'Content-Type': 'application/json' }
         });
-        
-        const data = await res.json();
-        if(data.success) {
-            dispararConfetesDaAyla(); // FESTA!
-            abrirMeusPedidosLoja(); // Recarrega a tela para a barra ficar no 100% (Entregue)
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            if (typeof dispararConfetesDaAyla === 'function') dispararConfetesDaAyla();
+            if (typeof abrirMeusPedidosLoja === 'function') abrirMeusPedidosLoja();
+        } else {
+            alert(data.msg || ('Erro ' + res.status + ' ao confirmar recebimento.'));
         }
-    } catch(e) {
-        alert("Erro na conexão.");
+    } catch (e) {
+        console.error('Erro ao confirmar recebimento:', e);
+        alert('Erro na conexão.');
     }
 }
 
@@ -10783,85 +11315,188 @@ async function loadClientInvoices(loteFiltro = '') {
             }
         }
 
-        // 2. BUSCA AS FATURAS NO SERVIDOR
-        const res = await fetch('/api/invoices/my_invoices'); 
-        let list = await res.json();
-
-        // ==========================================
-        // 🛡️ O ESCUDO ANTIMÍSSEIS VEM AQUI!
-        // ==========================================
-        if (!Array.isArray(list)) {
-            console.warn("⚠️ Servidor bloqueou o pedido (Erro 429). Protegendo o site...", list);
-            list = []; // Transforma a resposta errada em uma lista vazia para não quebrar a tela!
+        // 2. BUSCA AS FATURAS NO SERVIDOR (com tratamento real de 401/429, abas e anti-XSS)
+        const moedaEl = document.getElementById('moeda-fatura');
+        const moedaAtual = (moedaEl && moedaEl.value ? moedaEl.value : 'BRL').toUpperCase();
+        const res = await fetch('/api/invoices/my_invoices');
+        if (res.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Sessão expirada</strong>Faça login novamente para acessar suas faturas.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            return;
         }
-        // ==========================================
+        if (res.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e tente atualizar novamente.<br><button type="button" onclick="loadClientInvoices()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Não foi possível carregar suas faturas</strong>Erro ' + Number(res.status) + ' no servidor. Tente novamente em instantes.<br><button type="button" onclick="loadClientInvoices()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
 
-        // Filtro de Lote
-        if (loteFiltro && loteFiltro !== '') {
-            list = list.filter(inv => (inv.lote || 'Sem Lote') === loteFiltro);
-        }
+        const list = await res.json();
+        if (!Array.isArray(list)) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Resposta inesperada do servidor</strong>Não foi possível exibir suas faturas agora.<br><button type="button" onclick="loadClientInvoices()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
 
-        // Filtro de Histórico (Esconde pagas se não quiser ver todas)
-        if (!window.verHistoricoCompleto) {
-            list = list.filter(inv => {
-                const statusStr = String(inv.status || '').toLowerCase();
-                const isPago = (statusStr === 'pago' || statusStr === 'approved' || statusStr === 'paid');
-                return !isPago; 
-            });
-        }
+        if (typeof window.mcInvoiceTab === 'undefined') {
+            window.mcInvoiceTab = window.verHistoricoCompleto ? 'all' : 'pending';
+        } else if (window.verHistoricoCompleto) {
+            window.mcInvoiceTab = 'all';
+        }
 
-        tbody.innerHTML = '';
-        if(list.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 20px;">Nenhuma fatura pendente ${loteFiltro ? 'para este envio' : ''}.</td></tr>`;
-            return;
-        }
+        window._mcInvState = {
+            list,
+            taxaConversao: Number.isFinite(Number(taxaConversao)) && Number(taxaConversao) > 0 ? Number(taxaConversao) : 1,
+            simboloMoeda: simboloMoeda || 'R$',
+            moedaAtual,
+            loteFiltro: loteFiltro || ''
+        };
+        mcRenderClientInvoices(window._mcInvState);
 
-        list.forEach(inv => {
-            let statusHtml = '';
-            let actionHtml = '';
-
-            let rawDesc = inv.box_code ? `Box ${inv.box_code}` : `Fatura #${inv.id}`;
-            let safeDesc = rawDesc.replace(/'/g, "&#39;").replace(/"/g, "&quot;");
-
-            // 🧮 3. CALCULA O VALOR NA MOEDA ESCOLHIDA
-            const valorEmReais = parseFloat(inv.amount) || 0;
-            const valorConvertido = valorEmReais * taxaConversao;
-
-            if(inv.status === 'approved') {
-                statusHtml = '<span style="color:green; font-weight:bold;">✅ PAGO</span>';
-                actionHtml = '<span style="color:#ccc; font-size:12px;">Concluído</span>';
-            } else if(inv.status === 'in_review') {
-                statusHtml = '<span style="background-color:blue; color:white; padding:2px 5px; border-radius:4px; font-weight:bold;">👀 Em Análise</span>';
-                actionHtml = '<span style="color:#ccc; font-size:12px;">Aguardando o Admin</span>';
-            } else if(inv.status === 'pending') {
-                statusHtml = '<span style="color:orange; font-weight:bold;">⏳ Pendente</span>';
-                
-                actionHtml = `
-                <div style="display:flex; justify-content:center; gap:8px;">
-                    <button class="btn-pisca" onclick="openPaymentModal('${inv.id}', '${safeDesc}', '${valorEmReais}')" style="background:#00b1ea; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-size:12px; box-shadow: 0 2px 5px rgba(0,0,0,0.2);">
-                        💸 Pagar 
-                    </button>
-                </div>`;
-            } else {
-                statusHtml = '<span style="color:red;">Cancelado</span>';
-                actionHtml = '-';
-            }
-
-            tbody.innerHTML += `
-            <tr style="border-bottom: 1px solid #eee;">
-                <td style="padding:12px; font-weight:bold; color:#0b4da2;">#${inv.id}</td>
-                <td>${rawDesc}</td>
-                <td style="font-weight:bold; color:#0b4da2;">${simboloMoeda} ${valorConvertido.toFixed(2)}</td>
-                <td>${statusHtml}</td>
-                <td style="text-align:center;">${actionHtml}</td>
-            </tr>`;
-        });
-
-    } catch (err) {
-        console.error(err);
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:red;">Erro ao carregar faturas.</td></tr>';
-    }
+    } catch (err) {
+        console.error(err);
+        tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadClientInvoices()">Tentar novamente</button></div></td></tr>';
+    }
 }
+
+function mcEscHtml(v) {
+    return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function mcNormInvStatus(st) {
+    const s = String(st || '').toLowerCase().trim();
+    if (s === 'approved' || s === 'pago' || s === 'paid') return 'approved';
+    if (s === 'in_review' || s === 'em_analise' || s === 'analyzing' || s === 'analysis') return 'in_review';
+    if (s === 'pending' || s === 'pendente') return 'pending';
+    return 'other';
+}
+
+function mcRenderClientInvoices(state) {
+    const tbody = document.getElementById('client-invoices-list');
+    if (!tbody || !state) return;
+
+    const { list, taxaConversao, simboloMoeda, moedaAtual, loteFiltro } = state;
+    const fmtVal = (v) => {
+        const n = Number(v) || 0;
+        const dec = moedaAtual === 'XOF' ? 0 : 2;
+        return n.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    };
+    const fmtBrl = (v) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const baseList = (loteFiltro && loteFiltro !== '')
+        ? list.filter(inv => (inv.lote || 'Sem Lote') === loteFiltro)
+        : list;
+
+    const counts = { pending: 0, in_review: 0, approved: 0, all: baseList.length };
+    const sums = { pending: 0, in_review: 0, approved: 0 };
+    baseList.forEach(inv => {
+        const st = mcNormInvStatus(inv.status);
+        const brl = parseFloat(inv.amount) || 0;
+        if (st === 'pending' || st === 'in_review' || st === 'approved') {
+            counts[st]++;
+            sums[st] += brl;
+        }
+    });
+
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setTxt('mc-inv-count-pending', String(counts.pending));
+    setTxt('mc-inv-count-review', String(counts.in_review));
+    setTxt('mc-inv-count-approved', String(counts.approved));
+    setTxt('mc-inv-count-all', String(counts.all));
+    setTxt('mc-bill-kpi-pending', simboloMoeda + ' ' + fmtVal(sums.pending * taxaConversao));
+    setTxt('mc-bill-kpi-review', simboloMoeda + ' ' + fmtVal(sums.in_review * taxaConversao));
+    setTxt('mc-bill-kpi-paid', simboloMoeda + ' ' + fmtVal(sums.approved * taxaConversao));
+
+    const note = document.getElementById('mc-bill-currency-note');
+    const noteTxt = document.getElementById('mc-bill-currency-note-text');
+    if (note) {
+        if (moedaAtual !== 'BRL') {
+            note.classList.add('show');
+            if (noteTxt) noteTxt.textContent = 'Valores em ' + moedaAtual + ' apenas para referência. Pagamentos via Pix no Brasil são sempre cobrados em Reais (R$).';
+        } else {
+            note.classList.remove('show');
+        }
+    }
+
+    const activeTab = window.mcInvoiceTab || 'pending';
+    document.querySelectorAll('.mc-bill-tab').forEach(btn => {
+        const on = btn.getAttribute('data-inv-tab') === activeTab;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    const filtered = activeTab === 'all'
+        ? baseList
+        : baseList.filter(inv => mcNormInvStatus(inv.status) === activeTab);
+
+    if (filtered.length === 0) {
+        const emptyMsg = activeTab === 'pending' && counts.approved > 0
+            ? 'Nenhuma fatura pendente no momento. Você tem ' + counts.approved + ' fatura(s) paga(s) na aba Pagas.'
+            : (activeTab === 'in_review'
+                ? 'Nenhum comprovante em análise agora.'
+                : (activeTab === 'approved'
+                    ? 'Nenhuma fatura paga registrada ainda.'
+                    : 'Nenhuma fatura encontrada' + (loteFiltro ? ' para este envio.' : '.')));
+        const goPaidBtn = (activeTab === 'pending' && counts.approved > 0)
+            ? '<br><button type="button" onclick="setClientInvoiceTab(\'approved\')">Ver faturas pagas</button>'
+            : '';
+        tbody.innerHTML = '<tr><td colspan="5" class="mc-bill-state-cell"><div class="mc-bill-state"><strong>Tudo tranquilo por aqui</strong>' + mcEscHtml(emptyMsg) + goPaidBtn + '</div></td></tr>';
+        return;
+    }
+
+    const rowsHtml = filtered.map(inv => {
+        const st = mcNormInvStatus(inv.status);
+        const rawId = String(inv.id == null ? '' : inv.id);
+        const rawDesc = inv.box_code ? ('Box ' + inv.box_code) : ('Fatura #' + rawId);
+        const escId = mcEscHtml(rawId);
+        const escDesc = mcEscHtml(rawDesc);
+        const loteHtml = inv.lote ? '<span class="mc-bill-lote">' + mcEscHtml(inv.lote) + '</span>' : '';
+        const valorEmReais = parseFloat(inv.amount) || 0;
+        const valorConvertido = valorEmReais * taxaConversao;
+        const brlSubHtml = moedaAtual !== 'BRL' ? '<span class="mc-bill-brl-sub">Pix: R$ ' + fmtBrl(valorEmReais) + '</span>' : '';
+
+        let statusHtml = '';
+        let actionHtml = '';
+        if (st === 'approved') {
+            statusHtml = '<span class="mc-bill-badge approved"><i class="fas fa-check-circle"></i> Pago</span>';
+            actionHtml = '<button type="button" class="mc-bill-btn-receipt" onclick="showSection(\'receipts-view\')"><i class="fas fa-file-invoice"></i> Ver recibo</button>';
+        } else if (st === 'in_review') {
+            statusHtml = '<span class="mc-bill-badge in_review"><i class="fas fa-clock"></i> Em análise</span>';
+            actionHtml = '<span style="color:#64748b; font-size:12px; font-weight:600;">Aguardando confirmação</span>';
+        } else if (st === 'pending') {
+            statusHtml = '<span class="mc-bill-badge pending"><i class="fas fa-hourglass-half"></i> Pendente</span>';
+            actionHtml = '<button type="button" class="mc-bill-btn-pay" data-inv-id="' + escId + '" data-inv-desc="' + escDesc + '" data-inv-amount="' + mcEscHtml(String(valorEmReais)) + '" onclick="openPaymentModal(this.dataset.invId, this.dataset.invDesc, this.dataset.invAmount)"><i class="fas fa-qrcode"></i> Pagar</button>';
+        } else {
+            statusHtml = '<span class="mc-bill-badge other">Cancelado</span>';
+            actionHtml = '<span style="color:#94a3b8;">—</span>';
+        }
+
+        return '<tr>'
+            + '<td data-label="Código"><span class="mc-bill-code">#' + escId + '</span></td>'
+            + '<td data-label="Referência"><div class="mc-bill-ref">' + escDesc + '</div>' + loteHtml + '</td>'
+            + '<td data-label="Valor"><div class="mc-bill-amt">' + mcEscHtml(simboloMoeda) + ' ' + fmtVal(valorConvertido) + '</div>' + brlSubHtml + '</td>'
+            + '<td data-label="Status">' + statusHtml + '</td>'
+            + '<td data-label="Ação">' + actionHtml + '</td>'
+            + '</tr>';
+    });
+
+    tbody.innerHTML = rowsHtml.join('');
+}
+
+window.setClientInvoiceTab = function(tab) {
+    window.mcInvoiceTab = tab || 'pending';
+    window.verHistoricoCompleto = (window.mcInvoiceTab === 'all');
+    if (window._mcInvState) {
+        mcRenderClientInvoices(window._mcInvState);
+    } else if (typeof loadClientInvoices === 'function') {
+        loadClientInvoices();
+    }
+};
 // =======================================================
 // 🛍️ MÁGICA DO CARRINHO PERSISTENTE (NUNCA DESAPARECE)
 // =======================================================

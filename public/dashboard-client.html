@@ -538,322 +538,683 @@
     <div class="container">
 
         <section id="home-view">
-            <div class="vip-header" style="background: linear-gradient(135deg, #0284C7, #1a365d); padding: 25px 20px; border-radius: 15px; margin-bottom: 25px; box-shadow: 0 8px 20px rgba(10, 25, 49, 0.15); display: flex; align-items: center; justify-content: space-between; position: relative; overflow: hidden;">
-                
-                <div style="position: absolute; right: -20px; top: -20px; width: 150px; height: 150px; background: rgba(255,255,255,0.05); border-radius: 50%;"></div>
-                <div style="position: absolute; right: 80px; bottom: -30px; width: 100px; height: 100px; background: rgba(255,255,255,0.05); border-radius: 50%;"></div>
+    <style id="mc-home-v2-style">
+        .mc-home-hero { background:linear-gradient(135deg,#0b4da2 0%,#1e3a8a 100%); padding:24px 22px; border-radius:18px; margin-bottom:18px; box-shadow:0 12px 28px rgba(11,77,162,.18); display:flex; align-items:center; justify-content:space-between; gap:14px; position:relative; overflow:hidden; }
+        .mc-home-hero::before, .mc-home-hero::after { content:''; position:absolute; border-radius:50%; background:rgba(255,255,255,.06); pointer-events:none; }
+        .mc-home-hero::before { right:-28px; top:-32px; width:160px; height:160px; }
+        .mc-home-hero::after { right:88px; bottom:-44px; width:110px; height:110px; }
+        .mc-home-user { display:flex; align-items:center; gap:15px; z-index:1; min-width:0; }
+        .mc-home-avatar-wrap { position:relative; flex-shrink:0; }
+        .mc-home-avatar { width:70px; height:70px; border-radius:50%; object-fit:cover; border:3px solid #f5c542; background:#f8fafc; box-shadow:0 4px 12px rgba(0,0,0,.22); display:block; }
+        .mc-home-active-dot { position:absolute; bottom:0; right:0; background:#16a34a; color:#fff; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; border:2px solid #0b4da2; }
+        .mc-home-greet { color:#bfdbfe; font-size:13px; margin:0 0 2px; }
+        .mc-home-name { color:#fff; margin:0; font-size:22px; font-weight:800; line-height:1.2; word-break:break-word; }
+        .mc-home-sub { color:#e2e8f0; font-size:12px; margin:5px 0 0; opacity:.92; }
+        .mc-home-cog { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.22); color:#fff; width:44px; height:44px; border-radius:12px; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; z-index:1; transition:.15s; }
+        .mc-home-cog:hover { background:rgba(255,255,255,.24); transform:translateY(-1px); }
+        .mc-home-bio { background:#f0f9ff; border:1px solid #bae6fd; border-left:4px solid #0284c7; padding:16px 18px; border-radius:16px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; box-shadow:0 4px 12px rgba(2,132,199,.06); }
+        .mc-home-bio-info { display:flex; align-items:center; gap:14px; flex:1; min-width:220px; }
+        .mc-home-bio-icon { width:46px; height:46px; border-radius:12px; background:#e0f2fe; color:#0284c7; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; }
+        .mc-home-bio-info h3 { margin:0 0 3px; font-size:15px; color:#0f172a; }
+        .mc-home-bio-info p { margin:0; font-size:13px; color:#475569; line-height:1.45; }
+        .mc-home-bio-btn { background:#0b4da2; color:#fff; border:none; padding:11px 18px; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; box-shadow:0 4px 12px rgba(11,77,162,.2); transition:.15s; white-space:nowrap; }
+        .mc-home-bio-btn:hover { background:#083b7d; transform:translateY(-1px); }
+        .mc-home-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+        .mc-home-stats .stat-card { background:#fff; border:1px solid #e2e8f0; border-bottom-width:4px; border-radius:16px; padding:18px 14px; text-align:center; cursor:pointer; transition:transform .15s, box-shadow .15s; box-shadow:0 4px 12px rgba(15,23,42,.04); }
+        .mc-home-stats .stat-card:hover { transform:translateY(-2px); box-shadow:0 10px 20px rgba(15,23,42,.09); }
+        .mc-home-stats .stat-card:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
+        .mc-home-chart-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; margin-bottom:18px; box-shadow:0 6px 18px rgba(15,23,42,.05); }
+        .mc-home-chart-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+        .mc-home-chart-head h3 { margin:0; font-size:17px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-home-pill { font-size:12px; font-weight:700; color:#475569; background:#f1f5f9; padding:5px 11px; border-radius:999px; }
+        .mc-home-actions-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 6px 18px rgba(15,23,42,.05); }
+        .mc-home-actions-card h3 { margin:0 0 14px; font-size:17px; color:#0f172a; }
+        .mc-home-actions-grid { display:flex; gap:10px; flex-wrap:wrap; }
+        .mc-home-action-btn { border:none; padding:11px 16px; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; transition:.15s; }
+        .mc-home-action-btn:hover { filter:brightness(1.06); transform:translateY(-1px); }
+        .mc-act-primary { background:#0b4da2; color:#fff; }
+        .mc-act-pay { background:#f1f5f9; color:#0b4da2; border:1px solid #cbd5e1; }
+        .mc-act-box { background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; }
+        .mc-act-wa { background:#16a34a; color:#fff; }
+        @media (max-width:900px) {
+            .mc-home-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+        }
+        @media (max-width:560px) {
+            .mc-home-hero { padding:18px 16px; }
+            .mc-home-avatar { width:58px; height:58px; }
+            .mc-home-name { font-size:19px; }
+            .mc-home-bio-btn, .mc-home-action-btn { width:100%; justify-content:center; }
+            .mc-home-chart-card, .mc-home-actions-card { padding:14px; }
+        }
+    </style>
 
-                <div style="display: flex; align-items: center; gap: 15px; z-index: 1;">
-                    <div style="position: relative;">
-                        <img id="vip-profile-img" 
-                             src="https://cdn-icons-png.flaticon.com/512/149/149071.png" 
-                             onerror="this.src='https://cdn-icons-png.flaticon.com/512/149/149071.png'"
-                             alt="Foto de Perfil" 
-                             style="width: 70px; height: 70px; border-radius: 50%; object-fit: cover; border: 3px solid #d4af37; background-color: #f8f9fa; box-shadow: 0 4px 10px rgba(0,0,0,0.2);">
-                        
-                        <div style="position: absolute; bottom: 0; right: 0; background: #28a745; color: rgb(160, 131, 131); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; border: 2px solid #0284C7;" title="Conta Ativa">
-                            <i class="fas fa-check"></i>
-                        </div>
-                    </div>
-                      
-                    <div>
-                        <p style="color: #a0aec0; font-size: 14px; margin: 0; margin-bottom: 2px;">Bem-vindo de volta,</p>
-                        <h2 style="color: white; margin: 0; font-size: 22px; font-weight: bold;">
-                            <span id="user-name-display">Cliente</span> 👋
-                        </h2>
-                        <p style="color: #e2e8f0; font-size: 12px; margin: 0; margin-top: 4px; opacity: 0.9;">
-                            <i class="fas fa-globe-africa"></i> Suas importações em tempo real
-                        </p>
-                    </div>
-                </div>
-
-                <button onclick="showSection('profile-view')" style="background: rgba(255,255,255,0.1); border: none; color: white; width: 45px; height: 45px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s; z-index: 1;">
-                    <i class="fas fa-cog" style="font-size: 20px;"></i>
-                </button>
-            </div>
-            
-        <div style="background: #f8f9fa; padding: 20px; border-radius: 12px; margin: 20px 0; border: 2px dashed #009ee3; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-    <div style="font-size: 30px; color: #0284C7; margin-bottom: 10px;">
-        <i class="fas fa-fingerprint"></i>
-    </div>
-    <h3 style="color: #0284C7; margin-bottom: 8px; font-size: 18px;">Login Ultra Seguro</h3>
-    <p style="color: #555; font-size: 14px; margin-bottom: 15px; line-height: 1.5;">
-        Cansado de digitar senhas? Ative a entrada por <b>Impressão Digital</b> ou <b>FaceID</b> e acesse a sua conta num piscar de olhos na próxima vez!
-    </p>
-    <button onclick="registarBiometria()" style="background: #0284C7; color: #d4af37; border: 1px solid #d4af37; padding: 12px 25px; border-radius: 25px; font-weight: bold; font-size: 15px; cursor: pointer; transition: all 0.3s; display: inline-flex; align-items: center; gap: 10px;">
-        <i class="fas fa-plus-circle"></i> Ativar Impressão Digital Agora
-    </button>
-</div>
-
-            <div class="stats-grid">
-                <div class="stat-card" style="border-bottom-color: #007bff;" onclick="showSection('orders-view')">
-                    <div class="stat-icon" style="color: #007bff;"><i class="fas fa-box-open"></i></div>
-                    <div class="stat-number" id="dash-orders-count">-</div>
-                    <div class="stat-label">Minhas Encomendas</div>
-                </div>
-                
-                <div class="chart-container">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-        <h3 style="color:#0284C7; margin:0;">📊 Resumo de Importações</h3>
-        <span style="font-size:12px; color:#666; background:#eee; padding:5px 10px; border-radius:15px;">Últimos 6 meses</span>
-    </div>
-
-    <div style="height: 300px; width: 100%;">
-        <canvas id="shipmentChart"></canvas>
-    </div>
-</div>
-                 
-                <div class="stat-card" style="border-bottom-color: #d4af37;" onclick="showSection('box-view')">
-                    <div class="stat-icon" style="color: #d4af37;"><i class="fas fa-cubes"></i></div>
-                    <div class="stat-number" id="dash-boxes-count">-</div>
-                    <div class="stat-label">Boxes Criados</div>
-                </div>
-
-                <div class="stat-card" style="border-bottom-color: #dc3545;" onclick="showSection('billing-view')">
-                    <div class="stat-icon" style="color: #dc3545;"><i class="fas fa-file-invoice-dollar"></i></div>
-                    <div class="stat-number" id="dash-invoices-count">-</div>
-                    <div class="stat-label">Faturas Pendentes</div>
-                </div>
-                     
-                <div class="stat-card" style="border-bottom-color: #28a745;" onclick="showSection('videos-section')">
-                    <div class="stat-icon" style="color: #28a745;"><i class="fas fa-video"></i></div>
-                    <div class="stat-number">Ver</div>
-                    <div class="stat-label">Vídeos de Pesagem</div>
+    <div class="vip-header mc-home-hero">
+        <div class="mc-home-user">
+            <div class="mc-home-avatar-wrap">
+                <img id="vip-profile-img" class="mc-home-avatar"
+                     src="https://cdn-icons-png.flaticon.com/512/149/149071.png"
+                     onerror="this.src='https://cdn-icons-png.flaticon.com/512/149/149071.png'"
+                     alt="Foto de Perfil">
+                <div class="mc-home-active-dot" title="Conta Ativa" aria-label="Conta Ativa">
+                    <i class="fas fa-check"></i>
                 </div>
             </div>
-
-            <div class="card">
-                <h3>🚀 Ações Rápidas</h3>
-                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 15px;">
-                    <button onclick="showSection('schedule-view')" class="btn-primary" style="width: auto;">
-                        <i class="far fa-calendar-alt"></i> Agendar Atendimento
-                    </button>
-                    <button onclick="abrirZapSuporteManeCargo()" class="btn" style="width: auto; background: #25d366; color: white;">
-                        <i class="fab fa-whatsapp"></i> Falar com Suporte
-                    </button>
-                </div>
+            <div>
+                <p class="mc-home-greet">Bem-vindo de volta,</p>
+                <h2 class="mc-home-name"><span id="user-name-display">Cliente</span> 👋</h2>
+                <p class="mc-home-sub"><i class="fas fa-globe-africa"></i> Suas importações em tempo real</p>
             </div>
-        </section>
+        </div>
+        <button type="button" class="mc-home-cog" onclick="showSection('profile-view')" title="Meus Dados e Senha" aria-label="Abrir configurações do perfil">
+            <i class="fas fa-cog" style="font-size:19px;"></i>
+        </button>
+    </div>
+
+    <div class="mc-home-bio">
+        <div class="mc-home-bio-info">
+            <div class="mc-home-bio-icon"><i class="fas fa-fingerprint"></i></div>
+            <div>
+                <h3>Login mais rápido e seguro</h3>
+                <p>Ative <strong>Impressão Digital</strong> ou <strong>FaceID</strong> para entrar sem precisar digitar a senha toda vez.</p>
+            </div>
+        </div>
+        <button type="button" class="mc-home-bio-btn" onclick="registarBiometria()">
+            <i class="fas fa-plus-circle"></i> Ativar Biometria
+        </button>
+    </div>
+
+    <div class="stats-grid mc-home-stats">
+        <div class="stat-card" style="border-bottom-color:#0b4da2;" role="button" tabindex="0" onclick="showSection('orders-view')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSection('orders-view');}">
+            <div class="stat-icon" style="color:#0b4da2;"><i class="fas fa-box-open"></i></div>
+            <div class="stat-number" id="dash-orders-count">-</div>
+            <div class="stat-label">Minhas Encomendas</div>
+        </div>
+        <div class="stat-card" style="border-bottom-color:#d4af37;" role="button" tabindex="0" onclick="showSection('box-view')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSection('box-view');}">
+            <div class="stat-icon" style="color:#b78b00;"><i class="fas fa-cubes"></i></div>
+            <div class="stat-number" id="dash-boxes-count">-</div>
+            <div class="stat-label">Boxes Criados</div>
+        </div>
+        <div class="stat-card" style="border-bottom-color:#dc2626;" role="button" tabindex="0" onclick="showSection('billing-view')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSection('billing-view');}">
+            <div class="stat-icon" style="color:#dc2626;"><i class="fas fa-file-invoice-dollar"></i></div>
+            <div class="stat-number" id="dash-invoices-count">-</div>
+            <div class="stat-label">Faturas Pendentes</div>
+        </div>
+        <div class="stat-card" style="border-bottom-color:#16a34a;" role="button" tabindex="0" onclick="showSection('videos-section')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSection('videos-section');}">
+            <div class="stat-icon" style="color:#16a34a;"><i class="fas fa-video"></i></div>
+            <div class="stat-number">Ver</div>
+            <div class="stat-label">Vídeos de Pesagem</div>
+        </div>
+    </div>
+
+    <div class="chart-container mc-home-chart-card">
+        <div class="mc-home-chart-head">
+            <h3><i class="fas fa-chart-line" style="color:#0b4da2;"></i> Resumo de Importações</h3>
+            <span class="mc-home-pill">Últimos 6 meses</span>
+        </div>
+        <div style="height:280px; width:100%; position:relative;">
+            <canvas id="shipmentChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card mc-home-actions-card">
+        <h3><i class="fas fa-bolt" style="color:#d4af37;"></i> Ações Rápidas</h3>
+        <div class="mc-home-actions-grid">
+            <button type="button" onclick="showSection('schedule-view')" class="mc-home-action-btn mc-act-primary">
+                <i class="far fa-calendar-alt"></i> Agendar Atendimento
+            </button>
+            <button type="button" onclick="showSection('billing-view')" class="mc-home-action-btn mc-act-pay">
+                <i class="fas fa-qrcode"></i> Ver Faturas e Pagar
+            </button>
+            <button type="button" onclick="showSection('box-view')" class="mc-home-action-btn mc-act-box">
+                <i class="fas fa-cubes"></i> Meus Box
+            </button>
+            <button type="button" onclick="abrirZapSuporteManeCargo()" class="mc-home-action-btn mc-act-wa">
+                <i class="fab fa-whatsapp"></i> Falar com Suporte
+            </button>
+        </div>
+    </div>
+</section>
 
         <section id="orders-view" class="hidden">
-            <div class="card">
-                <h3>📦 Minhas Encomendas</h3>
-                <div style="overflow-x:auto;">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Código</th>
-                                <th style="display:none;">Cliente</th>
-                                <th>Descrição</th>
-                                <th>Peso</th>
-                                <th>Valor</th> 
-                                <th>Status</th>
-                                <th>Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody id="orders-list"></tbody>
-                    </table>
-                </div>
+    <style id="mc-list-v2-style">
+        .mc-list-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+        .mc-list-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+        .mc-list-top h3, .mc-list-top h2 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-list-top p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-list-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .mc-list-search { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; font-size:13px; min-width:210px; background:#f8fafc; color:#0f172a; }
+        .mc-list-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-list-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-list-table { width:100%; border-collapse:collapse; }
+        .mc-list-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-list-table td { padding:13px 12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
+        .mc-list-table tr:last-child td { border-bottom:none; }
+        .mc-ord-status-cell { min-width:240px; }
+        .mc-ord-btn-pay { background:#16a34a; color:#fff; border:none; padding:8px 14px; border-radius:9px; cursor:pointer; font-weight:700; font-size:12.5px; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 10px rgba(22,163,74,.2); }
+        .mc-ord-btn-pay:hover { filter:brightness(1.06); }
+        .mc-ord-btn-detail { padding:7px 12px; border:1px solid #cbd5e1; background:#fff; color:#334155; cursor:pointer; border-radius:9px; font-weight:700; font-size:12px; display:inline-flex; align-items:center; gap:5px; }
+        .mc-ord-btn-detail:hover { background:#f8fafc; }
+        .mc-list-state { text-align:center; padding:26px 14px; color:#64748b; font-size:13px; }
+        .mc-list-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-list-state.error strong { color:#b91c1c; }
+        .mc-list-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        @media (max-width:720px) {
+            .mc-list-card { padding:14px; }
+            .mc-list-controls, .mc-list-search, .mc-list-refresh { width:100%; min-width:0; }
+            .mc-list-table thead { display:none; }
+            .mc-list-table, .mc-list-table tbody, .mc-list-table tr, .mc-list-table td { display:block; width:100%; box-sizing:border-box; }
+            .mc-list-table tr { border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+            .mc-list-table td { border:none; padding:6px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:right; }
+            .mc-list-table td[style*="display:none"], .mc-list-table td[style*="display: none"] { display:none !important; }
+            .mc-list-table td::before { content:attr(data-label); font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; text-align:left; flex-shrink:0; }
+            .mc-list-table td.mc-ord-status-cell { min-width:0; display:block; text-align:left; padding-top:8px; }
+            .mc-list-table td.mc-ord-status-cell::before { display:block; margin-bottom:6px; }
+            .mc-list-table td.mc-list-actions-cell { padding-top:10px; margin-top:4px; border-top:1px dashed #e2e8f0; justify-content:center; }
+            .mc-list-table td.mc-list-actions-cell::before { display:none; }
+            .mc-list-table td.mc-list-state-cell { display:block; text-align:center; }
+            .mc-list-table td.mc-list-state-cell::before { display:none; }
+            .mc-ord-btn-pay, .mc-ord-btn-detail { width:100%; justify-content:center; }
+        }
+    </style>
+    <div class="mc-list-card">
+        <div class="mc-list-top">
+            <div>
+                <h3><i class="fas fa-box-open" style="color:#0b4da2;"></i> Minhas Encomendas</h3>
+                <p>Acompanhe cada etapa do envio em tempo real.</p>
             </div>
-        </section>
+            <div class="mc-list-controls">
+                <button type="button" onclick="loadOrders()" class="mc-list-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-list-table">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th style="display:none;">Cliente</th>
+                        <th>Descrição</th>
+                        <th>Peso</th>
+                        <th>Valor</th>
+                        <th>Status</th>
+                        <th style="text-align:center;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="orders-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
-        <section id="history-view" class="hidden">
-            <div class="header-flex">
-                <h2>📜 Histórico de Envios</h2>
-                <input type="text" id="history-search" onkeyup="filterHistory()" placeholder="Filtrar..." class="form-control" style="max-width: 300px; display: none;"> 
+<section id="history-view" class="hidden">
+    <div class="mc-list-card">
+        <div class="mc-list-top">
+            <div>
+                <h2><i class="fas fa-history" style="color:#0b4da2;"></i> Histórico de Envios</h2>
+                <p>Registro cronológico das suas últimas encomendas (até 100 mais recentes).</p>
             </div>
-            <div class="card-table">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Data</th>
-                            <th>Código</th>
-                            <th id="hist-col-client">Cliente</th> <th>Descrição</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody id="history-list"></tbody>
-                </table>
+            <div class="mc-list-controls">
+                <input type="text" id="history-search" onkeyup="filterHistory()" placeholder="Buscar código ou descrição..." class="form-control mc-list-search" aria-label="Filtrar histórico">
+                <button type="button" onclick="loadHistory()" class="mc-list-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
             </div>
-        </section>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-list-table">
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Código</th>
+                        <th id="hist-col-client" style="display:none;">Cliente</th>
+                        <th>Descrição</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="history-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
-        <section id="box-view" class="hidden">
-            <div class="card">
-                <h3>📦 Meus Box</h3>
-                <div style="overflow-x:auto;">
-                    <table class="data-table">
-                        <thead>
-                             <tr>
-                                <th>N° Box</th>
-                                <th style="display:none;">Cliente</th>
-                                <th>Ref. Encomenda</th>
-                                <th>Peso</th>
-                                <th>Valor Estimado</th>
-                                <th>Produtos</th>
-                                <th>Ações</th> </tr>
-                        </thead>
-                        <tbody id="box-table-body"></tbody>
-                    </table>
-                    </div> </div> </section>
+<section id="box-view" class="hidden">
+    <div class="mc-list-card">
+        <div class="mc-list-top">
+            <div>
+                <h3><i class="fas fa-cubes" style="color:#d4af37;"></i> Meus Box</h3>
+                <p>Confira suas caixas, valores estimados e informe o destinatário de retirada.</p>
+            </div>
+            <div class="mc-list-controls">
+                <button type="button" onclick="loadBoxes()" class="mc-list-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-list-table">
+                <thead>
+                    <tr>
+                        <th>N° Box</th>
+                        <th style="display:none;">Cliente</th>
+                        <th>Ref. Encomenda</th>
+                        <th>Peso</th>
+                        <th>Valor Estimado</th>
+                        <th>Produtos</th>
+                        <th style="text-align:center;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="box-table-body"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
                 
 
         <section id="receipts-view" class="hidden">
-            <div class="card">
-                <h3><i class="fas fa-file-invoice"></i> Recibos e Comprovantes</h3>
-                <p style="color:#666; font-size:13px; margin-bottom:15px;">
-                    Recibos gerados automaticamente.
-                </p>
-                <div style="overflow-x:auto;">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>N° Box</th>
-                                <th id="rec-col-client">Cliente</th> 
-                                <th>Conteúdo</th>
-                                <th>Peso</th>
-                                <th>Valor</th>
-                                <th>Ação</th>
-                            </tr>
-                        </thead>
-                        <tbody id="receipts-list"></tbody>
-                    </table>
-                </div>
+    <style id="mc-rec-v2-style">
+        .mc-rec-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); margin-bottom:16px; }
+        .mc-rec-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+        .mc-rec-top h3 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-rec-top p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-rec-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .mc-rec-select { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; font-weight:700; font-size:13px; color:#0b4da2; background:#f8fafc; cursor:pointer; max-width:240px; }
+        .mc-rec-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-rec-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-rec-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; padding:5px; background:#f1f5f9; border-radius:12px; }
+        .mc-rec-tab { flex:1; min-width:110px; padding:9px 12px; border:none; border-radius:9px; background:transparent; color:#475569; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; transition:.15s; }
+        .mc-rec-tab.active { background:#fff; color:#0b4da2; box-shadow:0 2px 6px rgba(15,23,42,.08); }
+        .mc-rec-count { font-size:11px; padding:2px 7px; border-radius:999px; background:#e2e8f0; color:#334155; font-weight:800; }
+        .mc-rec-tab.active .mc-rec-count { background:#dbeafe; color:#1d4ed8; }
+        .mc-rec-subhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 12px; }
+        .mc-rec-subhead h4 { margin:0; font-size:15px; color:#0f172a; display:flex; align-items:center; gap:7px; }
+        .mc-rec-full-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:12px; }
+        .mc-rec-full-card { background:#f8fafc; border:1px solid #cbd5e1; border-radius:14px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; }
+        .mc-rec-full-btn { background:#0b4da2; color:#f5c518; border:1px solid #0b4da2; padding:7px 12px; font-size:11px; font-weight:800; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+        .mc-rec-full-btn:hover { filter:brightness(1.08); }
+        .mc-rec-table { width:100%; border-collapse:collapse; }
+        .mc-rec-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-rec-table td { padding:13px 12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
+        .mc-rec-table tr:last-child td { border-bottom:none; }
+        .mc-rec-table th:last-child, .mc-rec-table td:last-child { text-align:center; }
+        .mc-rec-actions { display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+        .mc-rec-btn-ind { background:#0f172a; color:#f5c518; border:1px solid #d4af37; padding:6px 11px; font-size:11px; font-weight:700; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
+        .mc-rec-btn-all { background:#0b4da2; color:#fff; border:none; padding:6px 11px; font-size:11px; font-weight:700; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
+        .mc-rec-state { text-align:center; padding:24px 14px; color:#64748b; font-size:13px; grid-column:1/-1; }
+        .mc-rec-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-rec-state.error strong { color:#b91c1c; }
+        .mc-rec-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        @media (max-width:640px) {
+            .mc-rec-card { padding:14px; }
+            .mc-rec-controls, .mc-rec-select, .mc-rec-refresh { width:100%; max-width:none; }
+            .mc-rec-tab { min-width:calc(33% - 6px); font-size:12px; padding:8px 6px; }
+            .mc-rec-table thead { display:none; }
+            .mc-rec-table, .mc-rec-table tbody, .mc-rec-table tr, .mc-rec-table td { display:block; width:100%; box-sizing:border-box; }
+            .mc-rec-table tr { border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+            .mc-rec-table td { border:none; padding:6px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:right; }
+            .mc-rec-table td::before { content:attr(data-label); font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; text-align:left; flex-shrink:0; }
+            .mc-rec-table td:last-child { padding-top:10px; margin-top:4px; border-top:1px dashed #e2e8f0; justify-content:center; }
+            .mc-rec-table td:last-child::before { display:none; }
+            .mc-rec-actions { width:100%; }
+            .mc-rec-btn-ind, .mc-rec-btn-all { flex:1; justify-content:center; padding:9px 10px; }
+            .mc-rec-table td.mc-rec-state-cell { display:block; text-align:center; }
+            .mc-rec-table td.mc-rec-state-cell::before { display:none; }
+        }
+    </style>
+    <div class="mc-rec-card">
+        <div class="mc-rec-top">
+            <div>
+                <h3><i class="fas fa-file-invoice" style="color:#0b4da2;"></i> Recibos e Comprovantes</h3>
+                <p>Emita recibos individuais por box ou consolidados por encomenda.</p>
             </div>
-        </section>
+            <div class="mc-rec-controls">
+                <select id="receipts-lot-filter" class="mc-rec-select" onchange="mcSetReceiptLot(this.value)" aria-label="Filtrar por lote">
+                    <option value="">📦 Todos os Envios/Lotes</option>
+                </select>
+                <button type="button" onclick="loadReceipts()" class="mc-rec-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            </div>
+        </div>
+        <div id="mc-rec-tabs" class="mc-rec-tabs" role="tablist" aria-label="Filtrar recibos por status">
+            <button type="button" class="mc-rec-tab active" data-rec-tab="active" role="tab" aria-selected="true" onclick="mcSetReceiptTab('active')">Em andamento <span class="mc-rec-count" id="mc-rec-count-active">0</span></button>
+            <button type="button" class="mc-rec-tab" data-rec-tab="delivered" role="tab" aria-selected="false" onclick="mcSetReceiptTab('delivered')">Entregues <span class="mc-rec-count" id="mc-rec-count-delivered">0</span></button>
+            <button type="button" class="mc-rec-tab" data-rec-tab="all" role="tab" aria-selected="false" onclick="mcSetReceiptTab('all')">Todos <span class="mc-rec-count" id="mc-rec-count-all">0</span></button>
+        </div>
+        <div class="mc-rec-subhead">
+            <h4><i class="fas fa-layer-group" style="color:#0284c7;"></i> Recibos Completos por Encomenda</h4>
+        </div>
+        <div id="full-receipts-list" class="mc-rec-full-grid">
+            <div style="font-size:12px; color:#64748b;">Carregando encomendas...</div>
+        </div>
+    </div>
+    <div class="mc-rec-card">
+        <div class="mc-rec-subhead">
+            <h4><i class="fas fa-cubes" style="color:#d4af37;"></i> Recibos por Box</h4>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-rec-table">
+                <thead>
+                    <tr>
+                        <th>N° Box</th>
+                        <th id="rec-col-client" style="display:none;">Cliente</th>
+                        <th>Conteúdo</th>
+                        <th>Peso</th>
+                        <th>Valor</th>
+                        <th>Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="receipts-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
         <section id="billing-view" class="hidden">
-            <div class="card">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 10px;">
-                    <h3>💲 Minhas Faturas</h3>
-                    <div style="display: flex; gap: 10px; align-items: center;">
-                        <select id="moeda-fatura" onchange="loadClientInvoices()" style="padding: 6px; border-radius: 6px; border: 1px solid #ccc; font-weight: bold; color: #0284C7; background: #f8f9fa;">
-                            <option value="BRL">🇧🇷 Real (R$)</option>
-                            <option value="XOF">🌍 Franco (CFA)</option>
-                            <option value="EUR">🇪🇺 Euro (€)</option>
-                            <option value="USD">🇺🇸 Dólar ($)</option>
-                        </select>
-                        <button onclick="loadClientInvoices()" class="btn-secondary" style="font-size:12px;">🔄 Atualizar</button>
-                    </div>
-                </div>
-                <div style="overflow-x:auto; margin-top:15px;">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Codigo</th>
-                                <th>Referência (Box)</th>
-                                <th>Valor</th>
-                                <th>Status</th>
-                                <th>Ação</th>
-                            </tr>
-                        </thead>
-                        <tbody id="client-invoices-list"></tbody>
-                    </table>
-                </div>
+    <style id="mc-billing-v2-style">
+        .mc-bill-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+        .mc-bill-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+        .mc-bill-title h3 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-bill-title p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-bill-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .mc-bill-select { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; font-weight:700; font-size:13px; color:#0b4da2; background:#f8fafc; cursor:pointer; }
+        .mc-bill-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-bill-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-bill-note { display:none; align-items:center; gap:10px; padding:11px 14px; border-radius:12px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; font-size:13px; font-weight:600; margin-bottom:14px; }
+        .mc-bill-note.show { display:flex; }
+        .mc-bill-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+        .mc-bill-kpi { padding:14px 16px; border-radius:14px; border:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-bill-kpi small { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#64748b; font-weight:700; margin-bottom:4px; }
+        .mc-bill-kpi strong { font-size:18px; color:#0f172a; }
+        .mc-bill-kpi.is-pending { border-left:4px solid #f59e0b; background:#fffbeb; }
+        .mc-bill-kpi.is-review { border-left:4px solid #2563eb; background:#eff6ff; }
+        .mc-bill-kpi.is-paid { border-left:4px solid #059669; background:#ecfdf5; }
+        .mc-bill-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; padding:5px; background:#f1f5f9; border-radius:12px; }
+        .mc-bill-tab { flex:1; min-width:110px; padding:9px 12px; border:none; border-radius:9px; background:transparent; color:#475569; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; transition:.15s; }
+        .mc-bill-tab.active { background:#fff; color:#0b4da2; box-shadow:0 2px 6px rgba(15,23,42,.08); }
+        .mc-bill-count { font-size:11px; padding:2px 7px; border-radius:999px; background:#e2e8f0; color:#334155; font-weight:800; }
+        .mc-bill-tab.active .mc-bill-count { background:#dbeafe; color:#1d4ed8; }
+        .mc-bill-table { width:100%; border-collapse:collapse; }
+        .mc-bill-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-bill-table td { padding:14px 12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
+        .mc-bill-table tr:last-child td { border-bottom:none; }
+        .mc-bill-table th:last-child, .mc-bill-table td:last-child { text-align:center; }
+        .mc-bill-code { font-weight:800; color:#0b4da2; }
+        .mc-bill-ref { font-weight:600; color:#0f172a; }
+        .mc-bill-lote { display:inline-block; margin-top:3px; font-size:11px; padding:2px 7px; border-radius:6px; background:#f1f5f9; color:#475569; font-weight:600; }
+        .mc-bill-amt { font-weight:800; color:#0f172a; white-space:nowrap; }
+        .mc-bill-brl-sub { display:block; font-size:11px; font-weight:600; color:#64748b; margin-top:2px; }
+        .mc-bill-badge { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; }
+        .mc-bill-badge.pending { background:#fef3c7; color:#b45309; }
+        .mc-bill-badge.in_review { background:#dbeafe; color:#1d4ed8; }
+        .mc-bill-badge.approved { background:#d1fae5; color:#047857; }
+        .mc-bill-badge.other { background:#fee2e2; color:#b91c1c; }
+        .mc-bill-btn-pay { background:linear-gradient(135deg,#0284c7,#0b4da2); color:#fff; border:none; padding:9px 16px; border-radius:10px; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 12px rgba(11,77,162,.22); transition:.15s; }
+        .mc-bill-btn-pay:hover { filter:brightness(1.06); transform:translateY(-1px); }
+        .mc-bill-btn-receipt { background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:8px 14px; border-radius:10px; font-weight:700; font-size:12px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+        .mc-bill-btn-receipt:hover { background:#d1fae5; }
+        .mc-bill-state { text-align:center; padding:28px 16px; color:#64748b; }
+        .mc-bill-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-bill-state.error strong { color:#b91c1c; }
+        .mc-bill-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        .mc-pay-note { display:flex; align-items:center; gap:8px; margin-bottom:12px; padding:9px 12px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:12px; font-weight:600; }
+        .mc-auto-tag { display:inline-block; margin-left:4px; padding:2px 6px; border-radius:999px; background:#d1fae5; color:#047857; font-size:10px; font-weight:800; vertical-align:middle; }
+        @media (max-width:640px) {
+            .mc-bill-card { padding:14px; }
+            .mc-bill-kpis { grid-template-columns:1fr; gap:8px; }
+            .mc-bill-tab { min-width:calc(50% - 4px); font-size:12px; padding:8px; }
+            .mc-bill-table thead { display:none; }
+            .mc-bill-table, .mc-bill-table tbody, .mc-bill-table tr, .mc-bill-table td { display:block; width:100%; box-sizing:border-box; }
+            .mc-bill-table tr { border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+            .mc-bill-table td { border:none; padding:6px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:right; }
+            .mc-bill-table td::before { content:attr(data-label); font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; text-align:left; flex-shrink:0; }
+            .mc-bill-table td:last-child { padding-top:10px; margin-top:4px; border-top:1px dashed #e2e8f0; justify-content:flex-end; }
+            .mc-bill-table td:last-child::before { display:none; }
+            .mc-bill-btn-pay, .mc-bill-btn-receipt { width:100%; justify-content:center; }
+            .mc-bill-table td.mc-bill-state-cell { display:block; text-align:center; }
+            .mc-bill-table td.mc-bill-state-cell::before { display:none; }
+        }
+    </style>
+    <div class="mc-bill-card">
+        <div class="mc-bill-top">
+            <div class="mc-bill-title">
+                <h3><i class="fas fa-file-invoice-dollar" style="color:#0b4da2;"></i> Minhas Faturas</h3>
+                <p>Acompanhe pagamentos pendentes, em análise e recibos confirmados.</p>
             </div>
-            </section>
+            <div class="mc-bill-controls">
+                <select id="moeda-fatura" class="mc-bill-select" onchange="loadClientInvoices()" aria-label="Moeda de visualização">
+                    <option value="BRL">🇧🇷 Real (R$)</option>
+                    <option value="XOF">🌍 Franco (CFA)</option>
+                    <option value="EUR">🇪🇺 Euro (€)</option>
+                    <option value="USD">🇺🇸 Dólar ($)</option>
+                </select>
+                <button type="button" onclick="loadClientInvoices()" class="mc-bill-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            </div>
+        </div>
+        <div id="mc-bill-currency-note" class="mc-bill-note" role="status">
+            <i class="fas fa-info-circle"></i>
+            <span id="mc-bill-currency-note-text">Valores convertidos apenas para referência. Pagamentos via Pix são sempre cobrados em Reais (R$).</span>
+        </div>
+        <div class="mc-bill-kpis">
+            <div class="mc-bill-kpi is-pending"><small>Em aberto</small><strong id="mc-bill-kpi-pending">—</strong></div>
+            <div class="mc-bill-kpi is-review"><small>Em análise</small><strong id="mc-bill-kpi-review">—</strong></div>
+            <div class="mc-bill-kpi is-paid"><small>Total pago</small><strong id="mc-bill-kpi-paid">—</strong></div>
+        </div>
+        <div class="mc-bill-tabs" role="tablist" aria-label="Filtrar faturas por status">
+            <button type="button" class="mc-bill-tab active" data-inv-tab="pending" role="tab" aria-selected="true" onclick="setClientInvoiceTab('pending')">Pendentes <span class="mc-bill-count" id="mc-inv-count-pending">0</span></button>
+            <button type="button" class="mc-bill-tab" data-inv-tab="in_review" role="tab" aria-selected="false" onclick="setClientInvoiceTab('in_review')">Em análise <span class="mc-bill-count" id="mc-inv-count-review">0</span></button>
+            <button type="button" class="mc-bill-tab" data-inv-tab="approved" role="tab" aria-selected="false" onclick="setClientInvoiceTab('approved')">Pagas <span class="mc-bill-count" id="mc-inv-count-approved">0</span></button>
+            <button type="button" class="mc-bill-tab" data-inv-tab="all" role="tab" aria-selected="false" onclick="setClientInvoiceTab('all')">Todas <span class="mc-bill-count" id="mc-inv-count-all">0</span></button>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-bill-table">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Referência (Box)</th>
+                        <th>Valor</th>
+                        <th>Status</th>
+                        <th>Ação</th>
+                    </tr>
+                </thead>
+                <tbody id="client-invoices-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
     
 
 <section id="schedule-view" class="hidden">
-            <div class="card" style="margin-bottom: 20px;">
-                <h3>📅 Agendar Horário</h3>
-                <p>Selecione um horário disponível para atendimento.</p>
-                <div id="available-slots-container" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:10px; margin-top:10px;">
-                </div>
+    <style id="mc-sched-v2-style">
+        .mc-sch-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); margin-bottom:16px; }
+        .mc-sch-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+        .mc-sch-top h3 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-sch-top p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-sch-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-sch-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-sch-groups { display:flex; flex-direction:column; gap:14px; margin-top:12px; }
+        .mc-sch-day { background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; }
+        .mc-sch-day h4 { margin:0 0 12px; padding-bottom:8px; border-bottom:1px solid #e2e8f0; color:#0b4da2; font-size:15px; text-transform:capitalize; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+        .mc-sch-day-tag { font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:#fee2e2; color:#b91c1c; text-transform:none; }
+        .mc-sch-slots { display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:8px; }
+        .mc-sch-slot { border:1px solid #16a34a; background:#fff; color:#15803d; padding:10px 8px; border-radius:10px; font-weight:700; font-size:13.5px; cursor:pointer; text-align:center; transition:.15s; }
+        .mc-sch-slot:hover:not(:disabled) { background:#16a34a; color:#fff; transform:translateY(-1px); }
+        .mc-sch-slot:disabled { border-color:#cbd5e1; background:#e2e8f0; color:#94a3b8; cursor:not-allowed; }
+        .mc-sch-state { text-align:center; padding:26px 16px; color:#64748b; font-size:13px; border-radius:14px; background:#f8fafc; border:1px solid #e2e8f0; }
+        .mc-sch-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-sch-state.warn { background:#fffbeb; border-color:#fcd34d; color:#92400e; }
+        .mc-sch-state.warn strong { color:#78350f; }
+        .mc-sch-state.error strong { color:#b91c1c; }
+        .mc-sch-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        .mc-sch-table { width:100%; border-collapse:collapse; }
+        .mc-sch-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-sch-table td { padding:12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
+        .mc-sch-table tr:last-child td { border-bottom:none; }
+        .mc-sch-badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; background:#e0f2fe; color:#0369a1; }
+        .mc-sch-badge.cancelled { background:#fee2e2; color:#b91c1c; }
+        .mc-sch-badge.ok { background:#d1fae5; color:#047857; }
+        .mc-sch-cancel { color:#dc2626; border:1px solid #fca5a5; background:#fff; padding:6px 12px; border-radius:8px; cursor:pointer; font-weight:700; font-size:12px; }
+        .mc-sch-cancel:hover { background:#fef2f2; }
+        @media (max-width:640px) {
+            .mc-sch-card { padding:14px; }
+            .mc-sch-refresh { width:100%; }
+            .mc-sch-table thead { display:none; }
+            .mc-sch-table, .mc-sch-table tbody, .mc-sch-table tr, .mc-sch-table td { display:block; width:100%; box-sizing:border-box; }
+            .mc-sch-table tr { border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+            .mc-sch-table td { border:none; padding:5px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+            .mc-sch-table td::before { content:attr(data-label); font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; }
+            .mc-sch-table td.mc-sch-state-cell { display:block; text-align:center; }
+            .mc-sch-table td.mc-sch-state-cell::before { display:none; }
+        }
+    </style>
+    <div class="mc-sch-card">
+        <div class="mc-sch-top">
+            <div>
+                <h3><i class="far fa-calendar-alt" style="color:#0b4da2;"></i> Agendar Horário</h3>
+                <p>Selecione um horário disponível para retirada ou atendimento.</p>
             </div>
-            <div class="card">
-                <h3>Meu Histórico</h3>
-                <table class="data-table">
-                    <thead><tr><th>Data</th><th>Horário</th><th>Status</th><th>Ações</th></tr></thead>
-                    <tbody id="client-schedule-list"></tbody>
-                </table>
+            <button type="button" onclick="loadSchedules()" class="mc-sch-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+        </div>
+        <div id="available-slots-container" class="mc-sch-groups"></div>
+    </div>
+    <div class="mc-sch-card">
+        <div class="mc-sch-top" style="margin-bottom:10px;">
+            <div>
+                <h3 style="font-size:17px;"><i class="fas fa-history" style="color:#0284c7;"></i> Meu Histórico de Agendamentos</h3>
             </div>
-        </section>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-sch-table">
+                <thead><tr><th>Data</th><th>Horário</th><th>Status</th><th>Ações</th></tr></thead>
+                <tbody id="client-schedule-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
         <section id="videos-section" class="hidden">
-            <div class="card">
-                <h3>🎥 Vídeos das Encomendas</h3>
-                <p>Acompanhe o preparo e pesagem das suas encomendas.</p>
-                <div id="client-video-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px; margin-top: 20px;">
-                </div>
+    <style id="mc-vid-v2-style">
+        .mc-vid-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+        .mc-vid-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+        .mc-vid-top h3 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-vid-top p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-vid-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-vid-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-vid-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; padding:5px; background:#f1f5f9; border-radius:12px; }
+        .mc-vid-tab { flex:1; min-width:100px; padding:9px 12px; border:none; border-radius:9px; background:transparent; color:#475569; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; transition:.15s; }
+        .mc-vid-tab.active { background:#fff; color:#0b4da2; box-shadow:0 2px 6px rgba(15,23,42,.08); }
+        .mc-vid-count { font-size:11px; padding:2px 7px; border-radius:999px; background:#e2e8f0; color:#334155; font-weight:800; }
+        .mc-vid-tab.active .mc-vid-count { background:#dbeafe; color:#1d4ed8; }
+        .mc-vid-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; }
+        .mc-vid-item { border:1px solid #e2e8f0; padding:14px; border-radius:14px; background:#fff; box-shadow:0 3px 10px rgba(15,23,42,.05); }
+        .mc-vid-dl { padding:7px 12px; text-decoration:none; font-size:12px; border-radius:8px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:#0b4da2; color:#fff; transition:.15s; }
+        .mc-vid-dl:hover { filter:brightness(1.08); }
+        .mc-vid-state { grid-column:1 / -1; text-align:center; padding:28px 16px; color:#64748b; font-size:13px; border-radius:14px; background:#f8fafc; border:1px solid #e2e8f0; }
+        .mc-vid-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-vid-state.error strong { color:#b91c1c; }
+        .mc-vid-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        @media (max-width:640px) {
+            .mc-vid-card { padding:14px; }
+            .mc-vid-refresh { width:100%; }
+            .mc-vid-tab { font-size:12px; padding:8px 6px; }
+        }
+    </style>
+    <div class="mc-vid-card">
+        <div class="mc-vid-top">
+            <div>
+                <h3><i class="fas fa-video" style="color:#16a34a;"></i> Vídeos das Encomendas</h3>
+                <p>Acompanhe o preparo e a pesagem das suas caixas.</p>
             </div>
-        </section>
+            <button type="button" onclick="loadClientVideos(window._mcVidLot || '')" class="mc-vid-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+        </div>
+        <div id="mc-vid-tabs" class="mc-vid-tabs" role="tablist" aria-label="Filtrar vídeos por status">
+            <button type="button" class="mc-vid-tab active" data-vid-tab="active" role="tab" aria-selected="true" onclick="mcSetVideoTab('active')">Em andamento <span class="mc-vid-count" id="mc-vid-count-active">0</span></button>
+            <button type="button" class="mc-vid-tab" data-vid-tab="delivered" role="tab" aria-selected="false" onclick="mcSetVideoTab('delivered')">Entregues <span class="mc-vid-count" id="mc-vid-count-delivered">0</span></button>
+            <button type="button" class="mc-vid-tab" data-vid-tab="all" role="tab" aria-selected="false" onclick="mcSetVideoTab('all')">Todos <span class="mc-vid-count" id="mc-vid-count-all">0</span></button>
+        </div>
+        <div id="client-video-grid" class="mc-vid-grid"></div>
+    </div>
+</section>
 
        <section id="profile-view" class="hidden">
-            <div class="card" style="max-width: 500px; margin: 0 auto;">
-                <h3>👤 Meus Dados</h3>
-                <div style="text-align: center; margin-bottom: 25px;">
-                    <div style="position: relative; display: inline-block;">
-                        <img id="profile-img-display" 
-                             src="https://cdn-icons-png.flaticon.com/512/149/149071.png" 
-                             onerror="this.src='https://cdn-icons-png.flaticon.com/512/149/149071.png'"
-                             alt="Foto" 
-                             style="width:120px; height:120px; border-radius:50%; object-fit:cover; border:4px solid #0284C7; background-color: #ccc;">
-                        <label for="profile-upload" style="position:absolute; bottom:5px; right:5px; background:#d4af37; color:white; width:35px; height:35px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer;">
-                            <i class="fas fa-camera"></i>
-                        </label>
-                        <input type="file" id="profile-upload" accept="image/*" style="display:none;" onchange="previewImage(event)">
-                    </div>
-                </div>    
-              
-                <div class="form-group">
-                    <label>Nome Completo</label>
-                <input type="text" id="profile-name" class="form-control"> 
+    <style id="mc-prof-v2-style">
+        .mc-prof-wrap { max-width:540px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+        .mc-prof-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:22px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+        .mc-prof-card h3 { margin:0 0 6px; font-size:19px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-prof-sub { margin:0 0 18px; font-size:13px; color:#64748b; line-height:1.45; }
+        .mc-prof-avatar-box { text-align:center; margin:8px 0 22px; }
+        .mc-prof-avatar-rel { position:relative; display:inline-block; }
+        .mc-prof-avatar { width:116px; height:116px; border-radius:50%; object-fit:cover; border:4px solid #0284c7; background:#e2e8f0; box-shadow:0 6px 18px rgba(2,132,199,.18); }
+        .mc-prof-cam { position:absolute; bottom:4px; right:4px; background:#f5c542; color:#0f172a; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; border:2px solid #fff; box-shadow:0 3px 8px rgba(15,23,42,.18); }
+        .mc-prof-cam:hover { filter:brightness(0.95); }
+        .mc-prof-card .form-group { margin-bottom:14px; }
+        .mc-prof-card label { display:block; font-size:12.5px; font-weight:700; color:#334155; margin-bottom:5px; }
+        .mc-prof-card .form-control { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; font-size:14px; color:#0f172a; background:#f8fafc; }
+        .mc-prof-card .form-control:focus { outline:none; border-color:#0b4da2; background:#fff; box-shadow:0 0 0 3px rgba(11,77,162,.12); }
+        .mc-prof-btn { width:100%; border:none; border-radius:11px; padding:12px 16px; font-weight:700; font-size:14px; cursor:pointer; transition:.15s; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+        .mc-prof-btn:hover:not(:disabled) { filter:brightness(1.06); transform:translateY(-1px); }
+        .mc-prof-btn:disabled { opacity:.65; cursor:not-allowed; }
+        .mc-prof-btn-save { background:linear-gradient(135deg,#0284c7,#0b4da2); color:#fff; }
+        .mc-prof-btn-pass { background:#1e293b; color:#fff; }
+        .mc-prof-btn-del { background:#dc2626; color:#fff; }
+        .mc-prof-card.pass-card { border-left:5px solid #d4af37; }
+        .mc-prof-card.danger-card { border-left:5px solid #dc2626; background:#fff5f5; border-color:#fecaca; }
+        @media (max-width:560px) { .mc-prof-card { padding:16px; } }
+    </style>
+    <div class="mc-prof-wrap">
+        <div class="mc-prof-card">
+            <h3><i class="fas fa-user-circle" style="color:#0b4da2;"></i> Meus Dados</h3>
+            <p class="mc-prof-sub">Mantenha sua foto e contato atualizados para receber notificações.</p>
+            <div class="mc-prof-avatar-box">
+                <div class="mc-prof-avatar-rel">
+                    <img id="profile-img-display" class="mc-prof-avatar"
+                         src="https://cdn-icons-png.flaticon.com/512/149/149071.png"
+                         onerror="this.src='https://cdn-icons-png.flaticon.com/512/149/149071.png'"
+                         alt="Foto de perfil">
+                    <label for="profile-upload" class="mc-prof-cam" title="Trocar foto de perfil" aria-label="Trocar foto de perfil">
+                        <i class="fas fa-camera"></i>
+                    </label>
+                    <input type="file" id="profile-upload" accept="image/*" style="display:none;" onchange="previewImage(event)">
                 </div>
-                <div class="form-group">
-                    <label>Email</label>
-                    <input type="email" id="profile-email" class="form-control">
-                </div>
-                <div class="form-group">
-                    <label>Telefone</label>
-                    <input type="text" id="profile-phone" class="form-control">
-                </div>
-                <button onclick="updateProfile()" class="btn btn-primary" style="width:100%;">Salvar Alterações</button>
             </div>
-
-            <div class="card" style="max-width: 500px; margin: 25px auto; border-left: 5px solid #d4af37;">
-                <h3>🔐 Alterar Senha</h3>
-                <p style="margin-bottom: 15px; font-size: 13px; color: #666;">
-                    Preencha abaixo para definir uma nova senha de acesso.
-                </p>
-                
-                <div class="form-group">
-                    <label>Senha Atual</label>
-                    <input type="password" id="profile-current-pass" class="form-control" placeholder="Digite sua senha atual">
-                </div>
-
-                <div class="form-group">
-                    <label>Nova Senha</label>
-                    <input type="password" id="profile-new-pass" class="form-control" placeholder="Mínimo 6 caracteres">
-                </div>
-
-                <div class="form-group">
-                    <label>Confirmar Nova Senha</label>
-                    <input type="password" id="profile-confirm-pass" class="form-control" placeholder="Repita a nova senha">
-                </div>
-                
-                <button onclick="changePassword()" class="btn" style="width:100%; background-color: #2c3e50; color: white;">
-                    Atualizar Senha
-                </button>
+            <div class="form-group">
+                <label for="profile-name">Nome Completo</label>
+                <input type="text" id="profile-name" class="form-control" autocomplete="name">
             </div>
-        
-<!-- ZONA DE PERIGO: EXCLUIR CONTA -->
-            <div class="card" style="max-width: 500px; margin: 25px auto; border-left: 5px solid #dc3545; background: #fff5f5;">
-                <h3 style="color: #dc3545;"><i class="fas fa-exclamation-triangle"></i> Zona de Perigo</h3>
-                <p style="margin-bottom: 15px; font-size: 13px; color: #666;">
-                    A exclusão da conta é permanente e irreversível. Todos os seus dados pessoais e histórico de acesso serão removidos do aplicativo.
-                </p>
-                <button onclick="excluirMinhaConta()" class="btn" style="width:100%; background-color: #dc3545; color: white; font-weight: bold; border: none;">
-                    <i class="fas fa-trash-alt"></i> Excluir Minha Conta Definitivamente
-                </button>
+            <div class="form-group">
+                <label for="profile-email">Email</label>
+                <input type="email" id="profile-email" class="form-control" autocomplete="email">
             </div>
+            <div class="form-group">
+                <label for="profile-phone">Telefone / WhatsApp</label>
+                <input type="text" id="profile-phone" class="form-control" autocomplete="tel">
+            </div>
+            <button type="button" onclick="updateProfile()" class="mc-prof-btn mc-prof-btn-save"><i class="fas fa-save"></i> Salvar Alterações</button>
+        </div>
 
+        <div class="mc-prof-card pass-card">
+            <h3><i class="fas fa-lock" style="color:#b78b00;"></i> Alterar Senha</h3>
+            <p class="mc-prof-sub">Preencha abaixo para definir uma nova senha de acesso.</p>
+            <div class="form-group">
+                <label for="profile-current-pass">Senha Atual</label>
+                <input type="password" id="profile-current-pass" class="form-control" placeholder="Digite sua senha atual" autocomplete="current-password">
+            </div>
+            <div class="form-group">
+                <label for="profile-new-pass">Nova Senha</label>
+                <input type="password" id="profile-new-pass" class="form-control" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
+            </div>
+            <div class="form-group">
+                <label for="profile-confirm-pass">Confirmar Nova Senha</label>
+                <input type="password" id="profile-confirm-pass" class="form-control" placeholder="Repita a nova senha" autocomplete="new-password">
+            </div>
+            <button type="button" onclick="changePassword()" class="mc-prof-btn mc-prof-btn-pass"><i class="fas fa-key"></i> Atualizar Senha</button>
+        </div>
+
+        <div class="mc-prof-card danger-card">
+            <h3 style="color:#dc2626;"><i class="fas fa-exclamation-triangle"></i> Zona de Perigo</h3>
+            <p class="mc-prof-sub">A exclusão da conta é permanente e irreversível. Todos os seus dados pessoais e histórico de acesso serão removidos do aplicativo.</p>
+            <button type="button" onclick="excluirMinhaConta()" class="mc-prof-btn mc-prof-btn-del"><i class="fas fa-trash-alt"></i> Excluir Minha Conta Definitivamente</button>
+        </div>
+    </div>
 </section>
         <div id="modal-payment" class="mc-pay-overlay" style="display:none;" onclick="if(event.target===this) closePaymentModal()">
     <div class="mc-pay-dialog" role="dialog" aria-modal="true" aria-labelledby="mc-pay-title">
         <!-- Cabeçalho Institucional -->
         <div class="mc-pay-header">
             <div class="mc-pay-badge">
-                <i class="fas fa-shield-alt"></i> Pagamento Seguro • Baixa Automática
+                <i class="fas fa-shield-alt"></i> Pagamento Seguro • Pix e Europa
             </div>
             <button type="button" class="mc-pay-close" onclick="closePaymentModal()" aria-label="Fechar">&times;</button>
             <h3 id="mc-pay-title">Finalizar Pagamento</h3>
@@ -867,30 +1228,31 @@
 
         <!-- Seletor de Canal (3 Abas Limpas) -->
         <div class="mc-pay-tabs" role="tablist">
-            <button type="button" class="mc-pay-tab active" data-tab="c6" onclick="switchPayTab('c6')">
-                <i class="fas fa-university"></i> C6 Bank
+            <button type="button" class="mc-pay-tab active" data-tab="cora" role="tab" aria-selected="true" onclick="switchPayTab('cora')">
+                <i class="fas fa-university"></i> Banco Cora
             </button>
-            <button type="button" class="mc-pay-tab" data-tab="mp" onclick="switchPayTab('mp')">
+            <button type="button" class="mc-pay-tab" data-tab="mp" role="tab" aria-selected="false" onclick="switchPayTab('mp')">
                 <i class="fas fa-bolt"></i> Mercado Pago
             </button>
-            <button type="button" class="mc-pay-tab" data-tab="europa" onclick="switchPayTab('europa')">
+            <button type="button" class="mc-pay-tab" data-tab="europa" role="tab" aria-selected="false" onclick="switchPayTab('europa')">
                 <i class="fas fa-globe-europe"></i> Europa (EUR)
             </button>
         </div>
 
         <div class="mc-pay-body">
-            <!-- ABA 1: C6 BANK -->
-            <div id="pay-pane-c6" class="mc-pay-pane active">
-                <button type="button" class="mc-pay-cta mc-cta-c6" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'c6', event)">
-                    <i class="fas fa-copy"></i> Copiar Pix Copia e Cola (C6 Bank)
+            <!-- ABA 1: BANCO CORA -->
+            <div id="pay-pane-cora" class="mc-pay-pane active">
+                <div class="mc-pay-note"><i class="fas fa-info-circle"></i> Cobrança Pix processada sempre em Reais (R$).</div>
+                <button type="button" class="mc-pay-cta mc-cta-cora" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'cora', event)">
+                    <i class="fas fa-copy"></i> Copiar Pix Copia e Cola (Banco Cora)
                 </button>
-                <p class="mc-pay-hint">Cole no aplicativo do seu banco. A Ayla identifica o valor exato e aprova automaticamente.</p>
+                <p class="mc-pay-hint">Cole no app do seu banco. Após pagar, envie o comprovante abaixo para confirmação rápida (ou use a aba Mercado Pago para baixa automática).</p>
 
                 <div class="mc-pay-card">
-                    <div class="mc-pay-card-title">Dados Bancários • Banco C6 S.A. (336)</div>
+                    <div class="mc-pay-card-title">Dados Bancários • 403 - Cora SCFI</div>
                     <div class="mc-pay-row">
-                        <span>Favorecido</span>
-                        <strong>MANE CARGO</strong>
+                        <span>Empresa</span>
+                        <strong>AGENCIA IBI BRAZIL</strong>
                     </div>
                     <div class="mc-pay-row">
                         <span>CNPJ</span>
@@ -898,14 +1260,14 @@
                     </div>
                     <div class="mc-pay-row">
                         <span>Agência / Conta</span>
-                        <strong>Ag. 0001 • CC 34002091-1</strong>
+                        <strong>Ag. 0001 • CC 1086999-0</strong>
                     </div>
                     <div class="mc-pay-key-box">
                         <div class="mc-pay-key-info">
                             <small>Chave Pix (Aleatória)</small>
-                            <code>1ea4dfea-d7ed-424c-b8dc-d02fefe49687</code>
+                            <code>957f2f76-de64-4771-b996-04495b873574</code>
                         </div>
-                        <button type="button" class="mc-mini-copy" onclick="copyModalField('1ea4dfea-d7ed-424c-b8dc-d02fefe49687', 'Chave Pix C6 Bank copiada!', this)">
+                        <button type="button" class="mc-mini-copy" onclick="copyModalField('957f2f76-de64-4771-b996-04495b873574', 'Chave Pix Banco Cora copiada!', this)">
                             Copiar
                         </button>
                     </div>
@@ -914,13 +1276,14 @@
 
             <!-- ABA 2: MERCADO PAGO -->
             <div id="pay-pane-mp" class="mc-pay-pane" style="display:none;">
+                <div class="mc-pay-note"><i class="fas fa-bolt"></i> Cobrança Pix em Reais (R$) <span class="mc-auto-tag">Baixa automática</span></div>
                 <button type="button" class="mc-pay-cta mc-cta-mp" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'mp', event)">
                     <i class="fas fa-qrcode"></i> Copiar Pix Copia e Cola (Mercado Pago)
                 </button>
-                <p class="mc-pay-hint">Gera o código Pix oficial com o valor exato da sua fatura para compensação imediata.</p>
+                <p class="mc-pay-hint">Gera o código Pix com o valor exato da sua fatura para compensação e aprovação automática.</p>
 
                 <div class="mc-pay-card">
-                    <div class="mc-pay-card-title">Como funciona a aprovação rápida</div>
+                    <div class="mc-pay-card-title">Como funciona a aprovação automática</div>
                     <div class="mc-pay-steps">
                         <div><strong>1.</strong> Clique no botão azul acima para copiar o código Pix.</div>
                         <div><strong>2.</strong> Abra o app do seu banco e escolha <em>Pix Copia e Cola</em>.</div>
@@ -1122,7 +1485,7 @@
         transition: transform 0.1s, opacity 0.15s;
     }
     .mc-pay-cta:active { transform: scale(0.99); }
-    .mc-cta-c6 { background: #18181b; box-shadow: 0 6px 14px rgba(24, 24, 27, 0.2); }
+    .mc-cta-cora { background: linear-gradient(135deg, #d81b60 0%, #be123c 100%); box-shadow: 0 6px 14px rgba(216, 27, 96, 0.25); }
     .mc-cta-mp { background: #009ee3; box-shadow: 0 6px 14px rgba(0, 158, 227, 0.25); }
     .mc-cta-eu { background: #0b4da2; box-shadow: 0 6px 14px rgba(11, 77, 162, 0.22); }
     .mc-pay-hint {
@@ -1254,7 +1617,11 @@
 function showPayToast(msg) {
     var toast = document.getElementById('pay-copy-toast');
     if (!toast) return;
-    toast.innerHTML = '<i class="fas fa-check-circle"></i> ' + msg;
+    toast.textContent = '';
+    var toastIcon = document.createElement('i');
+    toastIcon.className = 'fas fa-check-circle';
+    toast.appendChild(toastIcon);
+    toast.appendChild(document.createTextNode(' ' + String(msg || '')));
     toast.style.display = 'block';
     clearTimeout(window._payToastTimer);
     window._payToastTimer = setTimeout(function() {
@@ -1263,19 +1630,32 @@ function showPayToast(msg) {
 }
 
 function switchPayTab(tabName) {
+    var resolved = tabName === 'c6' ? 'cora' : (tabName || 'cora');
     document.querySelectorAll('.mc-pay-tab').forEach(function(btn) {
-        btn.classList.toggle('active', btn.getAttribute('data-tab') === tabName);
+        var isActive = btn.getAttribute('data-tab') === resolved;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
     document.querySelectorAll('.mc-pay-pane').forEach(function(pane) {
-        pane.style.display = pane.id === ('pay-pane-' + tabName) ? 'block' : 'none';
+        pane.style.display = pane.id === ('pay-pane-' + resolved) ? 'block' : 'none';
     });
 }
 
 window.togglePixKey = function() {
-    switchPayTab('c6');
+    switchPayTab('cora');
     var lbl = document.getElementById('mc-file-label');
     if (lbl) lbl.innerText = 'Selecionar comprovante';
 };
+
+if (!window._mcPayEscBound) {
+    window._mcPayEscBound = true;
+    document.addEventListener('keydown', function(e) {
+        var modal = document.getElementById('modal-payment');
+        if (e.key === 'Escape' && modal && modal.style.display !== 'none' && typeof closePaymentModal === 'function') {
+            closePaymentModal();
+        }
+    });
+}
 
 async function copyModalField(valor, mensagemToast, btnEl) {
     var copiou = false;
@@ -1337,10 +1717,11 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
         }
 
         if (dados.sucesso && dados.pix_copia_cola) {
-            var nomeBanco = banco === 'mp' ? 'Mercado Pago' : (banco === 'c6' ? 'C6 Bank' : 'Mané Cargo');
+            var nomeBanco = banco === 'mp' ? 'Mercado Pago' : ((banco === 'cora' || banco === 'c6') ? 'Banco Cora' : 'Mané Cargo');
+            var valorFmt = Number(dados.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             await copyModalField(
                 dados.pix_copia_cola,
-                'Pix ' + nomeBanco + ' (R$ ' + dados.valor + ') copiado! Cole no app do seu banco.',
+                'Pix ' + nomeBanco + ' (R$ ' + valorFmt + ') copiado! Cole no app do seu banco.',
                 btnClicado
             );
 
@@ -1483,7 +1864,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=5.0"></script>
+    <script src="script.js?v=6.5"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar
@@ -1556,21 +1937,26 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
 
         // Função para Trocar a Senha
         async function changePassword() {
-            const currentPass = document.getElementById('profile-current-pass').value;
-            const newPass = document.getElementById('profile-new-pass').value;
-            const confirmPass = document.getElementById('profile-confirm-pass').value;
+            const curEl = document.getElementById('profile-current-pass');
+            const newEl = document.getElementById('profile-new-pass');
+            const confEl = document.getElementById('profile-confirm-pass');
+            const currentPass = curEl ? curEl.value : '';
+            const newPass = newEl ? newEl.value : '';
+            const confirmPass = confEl ? confEl.value : '';
 
             if (!currentPass || !newPass || !confirmPass) {
                 return alert("Por favor, preencha todos os campos de senha.");
             }
-
             if (newPass !== confirmPass) {
                 return alert("❌ A nova senha e a confirmação não coincidem.");
             }
-
             if (newPass.length < 6) {
                 return alert("⚠️ A nova senha deve ter pelo menos 6 caracteres.");
             }
+
+            const btn = document.querySelector('#profile-view .mc-prof-btn-pass');
+            const oldHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Atualizando...'; }
 
             try {
                 const res = await fetch('/api/users/change-password', {
@@ -1578,20 +1964,28 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ currentPass, newPass })
                 });
-                
-                const data = await res.json();
-                
-                if (data.success) {
-                    alert(data.message);
-                    document.getElementById('profile-current-pass').value = '';
-                    document.getElementById('profile-new-pass').value = '';
-                    document.getElementById('profile-confirm-pass').value = '';
-                } else {
-                    alert(data.message);
+                const data = await res.json().catch(() => null);
+                if (res.status === 401) {
+                    alert("Sua sessão expirou. Faça login novamente.");
+                    window.location.href = '/';
+                    return;
                 }
+                if (res.status === 429) {
+                    alert("Muitas tentativas seguidas. Aguarde alguns segundos e tente novamente.");
+                    return;
+                }
+                if (!res.ok || !data || !data.success) {
+                    return alert((data && (data.message || data.msg)) || ('Erro ' + res.status + ' ao atualizar senha.'));
+                }
+                alert(data.message || 'Senha atualizada com sucesso!');
+                if (curEl) curEl.value = '';
+                if (newEl) newEl.value = '';
+                if (confEl) confEl.value = '';
             } catch (error) {
                 console.error(error);
                 alert("Erro ao conectar com o servidor.");
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
             }
         }
     </script>

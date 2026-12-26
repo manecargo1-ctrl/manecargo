@@ -105,12 +105,16 @@ app.use(generalLimiter);
 const authLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
     max: 10,
+    skipSuccessfulRequests: true,
     message: { success: false, msg: "🚫 Muitas tentativas de acesso. Tente novamente em 1 hora." }
 });
 
 app.use('/api/user/register', authLimiter);
 app.use('/api/user/login', authLimiter);
 app.use('/api/admin/register-client', authLimiter);
+app.use('/api/login', authLimiter);
+app.use('/api/register', authLimiter);
+app.use('/api/recover-password', authLimiter);
 
 let clientZap = null;
 
@@ -465,7 +469,31 @@ const videosFolder = path.join(uploadsFolder, 'videos');
 if (!fs.existsSync(uploadsFolder)) fs.mkdirSync(uploadsFolder, { recursive: true });
 if (!fs.existsSync(videosFolder)) fs.mkdirSync(videosFolder, { recursive: true });
 
-app.use('/uploads', express.static(uploadsFolder));
+app.use('/uploads/receipts', (req, res, next) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).send('Não autorizado.');
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (['admin', 'employee'].includes(req.session.role)) return next();
+    let rawPath = '';
+    try { rawPath = decodeURIComponent(req.path || ''); } catch (_) { return res.status(400).send('Caminho inválido.'); }
+    const fname = path.basename(rawPath);
+    if (!fname || rawPath !== '/' + fname || !/^[a-zA-Z0-9._-]+$/.test(fname)) {
+        return res.status(400).send('Arquivo inválido.');
+    }
+    const receiptPath = '/uploads/receipts/' + fname;
+    db.get('SELECT 1 FROM invoices WHERE receipt_url = ? AND client_id = ? LIMIT 1', [receiptPath, req.session.userId], (e1, row1) => {
+        if (!e1 && row1) return next();
+        db.get('SELECT 1 FROM store_orders WHERE payment_receipt = ? AND client_id = ? LIMIT 1', [receiptPath, req.session.userId], (e2, row2) => {
+            if (!e2 && row2) return next();
+            return res.status(403).send('Acesso negado a este comprovante.');
+        });
+    });
+});
+app.use('/uploads', express.static(uploadsFolder, {
+    setHeaders: (res) => { res.setHeader('X-Content-Type-Options', 'nosniff'); }
+}));
 
 // GERADOR PIX
 function gerarPixCopiaECola(chavePix, nomeTitular, cidadeTitular, valorFatura, idFatura) {
@@ -510,20 +538,36 @@ function gerarPixCopiaECola(chavePix, nomeTitular, cidadeTitular, valorFatura, i
 // ==========================================
 // 📁 CONTROLE RÍGIDO DE UPLOADS (MULTER)
 // ==========================================
+const ALLOWED_UPLOAD_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf', '.csv', '.xlsx', '.xls', '.doc', '.docx', '.txt']);
 const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, uploadsFolder),
-    filename: (req, file, cb) => cb(null, Date.now() + path.extname(file.originalname))
+    filename: (req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+        const safeExt = ALLOWED_UPLOAD_EXTS.has(ext) ? ext : '';
+        cb(null, Date.now() + '-' + Math.random().toString(36).slice(2, 8) + safeExt);
+    }
 });
 
-// Limite para imagens/documentos: 5MB
+// Limite para imagens/documentos: 5MB (bloqueia HTML/SVG/JS/executáveis)
 const upload = multer({
     storage: storage,
-    limits: { fileSize: 5 * 1024 * 1024 }
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase();
+        if (!ALLOWED_UPLOAD_EXTS.has(ext)) {
+            return cb(new Error('Tipo de arquivo não permitido. Envie imagem, PDF ou planilha.'));
+        }
+        cb(null, true);
+    }
 });
 
 const videoStorage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, videosFolder),
-    filename: (req, file, cb) => cb(null, Date.now() + '-' + file.originalname)
+    filename: (req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+        const base = path.basename(file.originalname || 'video', path.extname(file.originalname || '')).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60) || 'video';
+        cb(null, Date.now() + '-' + base + ext);
+    }
 });
 
 // Limite para vídeos: 80MB (antes da compressão automática FFmpeg)
@@ -690,17 +734,17 @@ app.use(session({
 // MIDDLEWARES DE AUTENTICAÇÃO
 const adminOnly = (req, res, next) => {
     if (req.session.userId && req.session.role === 'admin') return next();
-    res.redirect('/login.html?error=acesso_negado');
+    res.redirect('/?error=acesso_negado');
 };
 
 const employeeOnly = (req, res, next) => {
     if (req.session.userId && (req.session.role === 'employee' || req.session.role === 'admin')) return next();
-    res.redirect('/login.html?error=acesso_negado');
+    res.redirect('/?error=acesso_negado');
 };
 
 const loggedIn = (req, res, next) => {
     if (req.session.userId) return next();
-    res.redirect('/login.html');
+    res.redirect('/');
 };
 
 app.get('/dashboard-admin.html', adminOnly, (req, res) => {
@@ -763,13 +807,25 @@ app.use([
     '/api/shipments/pending-boxes',
     '/api/shipments/manifest',
     '/api/orders/mark-printed',
-    '/api/add-lote',
-    '/api/add-lote-box'
+    '/api/clients',
+    '/api/schedule/status',
+    '/api/schedule/lotes',
+    '/api/invoices/check_amount',
+    '/api/videos/delete-bulk'
 ], requireStaffApi);
 
 app.use(/^\/api\/invoices$/, requireStaffApi);
 app.use(/^\/api\/invoices\/[^/]+\/(force-pay|approve-receipt|link-shared-receipt)$/, requireStaffApi);
-app.use('/api/consertar-banco', requireAdminApi);
+app.use([
+    '/api/consertar-banco',
+    '/api/admin/zap-qr',
+    '/api/admin/broadcast-zap',
+    '/api/admin-reset-password',
+    '/api/admin/force-backup',
+    '/api/admin/store/orders/status',
+    '/api/add-lote',
+    '/api/add-lote-box'
+], requireAdminApi);
 app.use(/^\/api\/orders\/[^/]+\/(deliver|undo-delivery)$/, requireStaffApi);
 
 // Rotas de cliente autenticadas + proteção Anti-IDOR (filtram por req.session.userId)
@@ -781,14 +837,14 @@ app.use([
     '/api/print-receipt',
     '/api/receipt-data',
     '/api/invoices/my_invoices',
-    '/api/invoices/check_amount',
     '/api/invoices/check-status',
     '/receber-comprovante',
-    '/api/gerar-pix'
+    '/api/gerar-pix',
+    '/api/schedule/availability'
 ], requireAuthApi);
 
 app.use('/api/orders/by-client/:clientId', requireAuthApi, (req, res, next) => {
-    if (req.session.role === 'client' && String(req.params.clientId) !== String(req.session.userId)) {
+    if (!['admin', 'employee'].includes(req.session.role) && String(req.params.clientId) !== String(req.session.userId)) {
         return res.status(403).json({ success: false, msg: 'Acesso negado aos pedidos de outro cliente.' });
     }
     next();
@@ -809,7 +865,7 @@ app.get('/api/export/smart-excel', (req, res) => {
         if (err) return res.status(500).send("Erro ao buscar peso das encomendas.");
 
         // Peso Líquido cravado com o Dashboard
-        let totalNetWeight = parseFloat(stats.totalWeight || 0);
+        let totalNetWeight = parseFloat((stats && stats.totalWeight) || 0);
 
         db.all(sqlBoxes, [], async (err, rows) => {
             if (err) return res.status(500).send("Erro ao buscar boxes.");
@@ -1304,11 +1360,14 @@ app.post('/api/webauthn/login-verify', (req, res) => {
 });
 // --- ROTA EXTRA: Para o Admin ver os Logs ---
 app.get('/api/admin/logs', (req, res) => {
-    if (!req.session.role || req.session.role !== 'admin') {
-        return res.status(403).json([]);
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
     }
-    // Pega os últimos 100 acessos, do mais recente para o mais antigo
-    db.all("SELECT * FROM access_logs ORDER BY id DESC LIMIT 100", (err, rows) => {
+    if (req.session.role !== 'admin') {
+        return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
+    }
+    db.all("SELECT id, user_input, status, device, ip_address, reason, created_at FROM access_logs ORDER BY id DESC LIMIT 100", (err, rows) => {
+        if (err) return res.status(500).json({ success: false, msg: 'Erro ao consultar logs.' });
         res.json(rows || []);
     });
 });
@@ -1331,26 +1390,36 @@ app.get('/api/check-session', (req, res) => {
     }
 });
 app.get('/api/user', (req, res) => {
-    if (!req.session.userId) return res.status(401).json({});
-    db.get("SELECT * FROM users WHERE id = ?", [req.session.userId], (err, row) => res.json(row));
+    if (!req.session || !req.session.userId) return res.status(401).json({});
+    db.get("SELECT id, role, name, email, phone, country, document, profile_pic, active, express_points, created_at FROM users WHERE id = ?", [req.session.userId], (err, row) => {
+        if (err) return res.status(500).json({});
+        if (!row) return res.status(404).json({});
+        res.json(row);
+    });
 });
 // ROTA: Alterar Senha (CORRIGIDA)
 app.post('/api/users/change-password', (req, res) => {
-    // CORREÇÃO: Agora verificamos 'userId' em vez de 'user'
-    if (!req.session.userId) {
+    if (!req.session || !req.session.userId) {
         return res.status(401).json({ success: false, message: 'Não autorizado. Por favor, faça login novamente.' });
     }
 
-    const { currentPass, newPass } = req.body;
-    const userId = req.session.userId; // Pega o ID correto da sessão
+    const currentPass = typeof (req.body && req.body.currentPass) === 'string' ? req.body.currentPass : '';
+    const newPass = typeof (req.body && req.body.newPass) === 'string' ? req.body.newPass : '';
+    if (!currentPass || !newPass) {
+        return res.status(400).json({ success: false, message: 'Preencha a senha atual e a nova senha.' });
+    }
+    if (newPass.length < 6) {
+        return res.status(400).json({ success: false, message: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    }
+    const userId = req.session.userId;
 
     // 1. Busca a senha atual do banco
     db.get("SELECT password FROM users WHERE id = ?", [userId], (err, user) => {
-        if (err || !user) return res.json({ success: false, message: "Erro ao buscar usuário." });
+        if (err || !user || !user.password) return res.status(500).json({ success: false, message: "Erro ao buscar usuário." });
 
         // 2. Verifica se a senha atual confere
         if (!bcrypt.compareSync(currentPass, user.password)) {
-            return res.json({ success: false, message: "❌ A senha atual está incorreta." });
+            return res.status(400).json({ success: false, message: "❌ A senha atual está incorreta." });
         }
 
         // 3. Criptografa a nova senha e salva
@@ -1450,27 +1519,35 @@ app.get('/api/clients', (req, res) => {
 });
 // --- ROTA DE DADOS COMPLETOS PARA O RECIBO ---
 app.get('/api/full-receipt/:orderId', (req, res) => {
-    const orderId = req.params.orderId;
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const orderId = Number(req.params.orderId);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({ success: false, msg: 'Encomenda inválida.' });
+    }
 
-    // 1. Busca dados da Encomenda + Cliente
     const sqlOrder = `
         SELECT orders.*, users.name as client_name, users.phone, users.document, users.country
         FROM orders
         JOIN users ON orders.client_id = users.id
         WHERE orders.id = ?
     `;
-
-    // 2. Busca TODAS as Caixas vinculadas a essa encomenda
-    const sqlBoxes = `SELECT * FROM boxes WHERE order_id = ?`;
+    const sqlBoxes = 'SELECT * FROM boxes WHERE order_id = ?';
 
     db.get(sqlOrder, [orderId], (err, order) => {
-        if (err || !order) return res.json({ success: false, msg: "Encomenda não encontrada." });
+        if (err) {
+            console.error('Erro em GET /api/full-receipt/:orderId:', err.message);
+            return res.status(500).json({ success: false, msg: 'Erro ao buscar encomenda.' });
+        }
+        if (!order) return res.status(404).json({ success: false, msg: "Encomenda não encontrada." });
+        if (!['admin', 'employee'].includes(req.session.role) && String(order.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ success: false, msg: 'Acesso negado a este recibo.' });
+        }
 
-        db.all(sqlBoxes, [orderId], (err, boxes) => {
-            if (err) return res.json({ success: false, msg: "Erro nas caixas." });
-
-            // Envia tudo junto para o frontend
-            res.json({ success: true, order: order, boxes: boxes });
+        db.all(sqlBoxes, [orderId], (errBoxes, boxes) => {
+            if (errBoxes) return res.status(500).json({ success: false, msg: 'Erro nas caixas.' });
+            res.json({ success: true, order: order, boxes: boxes || [] });
         });
     });
 });
@@ -1536,7 +1613,8 @@ app.post('/api/register', (req, res) => {
 
 // 1. Adicionar Despesa
 app.post('/api/expenses/add', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
     const { description, category, amount, date } = req.body;
 
     db.run("INSERT INTO expenses (description, category, amount, date) VALUES (?, ?, ?, ?)",
@@ -1547,7 +1625,8 @@ app.post('/api/expenses/add', (req, res) => {
 
 // 2. Listar Despesas
 app.get('/api/expenses/list', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
     db.all("SELECT * FROM expenses ORDER BY date DESC", (err, rows) => {
         res.json(rows || []);
@@ -1780,44 +1859,77 @@ app.get('/api/admin/zap-qr', async (req, res) => {
 // 📢 ROTA DE ENVIO EM MASSA (ATUALIZADA PARA API EXTERNA)
 // ==============================================================
 app.post('/api/admin/broadcast-zap', (req, res) => {
-    const { subject, message, sendZap } = req.body;
+    const subject = String((req.body && req.body.subject) || '').trim();
+    const message = String((req.body && req.body.message) || '').trim();
+    const sendZap = Boolean(req.body && req.body.sendZap);
+
+    if (!subject || !message) {
+        return res.status(400).json({ success: false, msg: 'Assunto e mensagem são obrigatórios.' });
+    }
+
+    const escMail = (v) => String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 
     db.all("SELECT email, name, phone FROM users WHERE role = 'client'", [], async (err, clients) => {
-        if (err) return res.json({ success: false, msg: 'Erro no banco.' });
+        if (err) {
+            console.error('Erro ao buscar clientes para broadcast:', err);
+            return res.status(500).json({ success: false, msg: 'Erro no banco.' });
+        }
 
-        res.json({ success: true, msg: `Iniciando envio para ${clients.length} clientes...` });
+        const list = Array.isArray(clients) ? clients : [];
+        res.json({ success: true, msg: 'Iniciando envio para ' + list.length + ' clientes...' });
 
-        for (const client of clients) {
-            // 1. Enviar E-mail (Normal)
-            sendEmailHtml(client.email, `📢 ${subject}`, subject, `Olá ${client.name},<br><br>${message}`);
+        const safeSubject = escMail(subject);
+        const safeMessageHtml = escMail(message).replace(/\r?\n/g, '<br>');
 
-            // 2. Enviar WhatsApp Global via API
+        for (const client of list) {
+            if (!client) continue;
+            if (client.email) {
+                try {
+                    const safeName = escMail(client.name || 'Cliente');
+                    const mailRes = sendEmailHtml(client.email, '📢 ' + subject, safeSubject, 'Olá ' + safeName + ',<br><br>' + safeMessageHtml);
+                    if (mailRes && typeof mailRes.catch === 'function') {
+                        mailRes.catch(e => console.error('x Erro email broadcast:', e.message));
+                    }
+                } catch (e) {
+                    console.error('x Erro email broadcast:', e.message);
+                }
+            }
+
             if (sendZap && client.phone) {
-                let num = client.phone.replace(/\D/g, '');
-                const textoZap = `*${subject}*\n\nOlá ${client.name},\n${message}`;
+                const num = String(client.phone).replace(/\D/g, '');
+                if (!num) continue;
+                const textoZap = '*' + subject + '*\n\nOlá ' + (client.name || 'Cliente') + ',\n' + message;
 
                 try {
-                    await fetch(`${ZAP_API_URL}/api/enviar`, {
+                    const zapRes = await fetch(ZAP_API_URL + '/api/enviar', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${ZAP_SECRET}`
+                            'Authorization': 'Bearer ' + ZAP_SECRET
                         },
                         body: JSON.stringify({ numero: num, tipo: 'texto', texto: textoZap })
                     });
-                    console.log(`✓ Zap Global enviado para: ${num}`);
-
-                    // Delay de 3 segundos para evitar bloqueios
+                    if (!zapRes.ok) {
+                        console.warn('! Zap Global HTTP ' + zapRes.status + ' para ' + num);
+                    } else {
+                        console.log('✓ Zap Global enviado para: ' + num);
+                    }
                     await new Promise(resolve => setTimeout(resolve, 3000));
                 } catch (e) {
-                    console.error(`x Erro no número ${num}:`, e.message);
+                    console.error('x Erro no número ' + num + ':', e.message);
                 }
             }
         }
     });
 });
 app.post('/api/expenses/delete', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
     const id = req.body.id;
 
@@ -1839,7 +1951,8 @@ app.post('/api/expenses/delete', (req, res) => {
 
 // 4. Relatório Financeiro (Lucro Líquido)
 app.get('/api/financial-report', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
     const sqlRevenue = "SELECT SUM(amount) as total FROM boxes"; // Ganhos (Boxes)
     const sqlExpenses = "SELECT SUM(amount) as total FROM expenses"; // Gastos
@@ -1977,10 +2090,7 @@ app.post('/api/schedule/delete-availability', (req, res) => {
     db.serialize(() => {
         db.run("DELETE FROM appointments WHERE availability_id = ?", [req.body.id]);
         db.run("DELETE FROM availability WHERE id = ?", [req.body.id], (err) => res.json({ success: !err }));
-     // Garante que a coluna de data existe para os gráficos
-db.run("ALTER TABLE orders ADD COLUMN created_at DATETIME DEFAULT CURRENT_TIMESTAMP", (err) => {
-    // Ignora erro se a coluna já existir
-});
+     
     });
 });
 
@@ -1990,13 +2100,16 @@ app.get('/favicon.ico', (req, res) => res.status(204)); // Responde "Sem conteú
 // ROTA: BUSCAR VAGAS DE 15 MINUTOS (CORRIGIDA)
 // ==================================================================
 app.get('/api/schedule/slots-15min', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ status: 'erro', data: [], msg: 'Faça login para continuar.' });
+    }
     const userId = req.session.userId;
     const userRole = req.session.role;
 
     db.all("SELECT * FROM availability WHERE date >= date('now') ORDER BY date ASC, start_time ASC", [], (err, ranges) => {
         if(err || !ranges || ranges.length === 0) return res.json({ status: "ok", data: [] });
 
-        if (userRole === 'client') {
+        if (!['admin', 'employee'].includes(userRole)) {
             const sqlLotesPagos = `SELECT DISTINCT COALESCE(b.lote, o.lote, 'Sem Lote') as lote
                                    FROM invoices i
                                    LEFT JOIN boxes b ON i.box_id = b.id
@@ -2140,24 +2253,59 @@ app.post('/api/schedule/book', (req, res) => {
 
 // 5. Lista Agendamentos
 app.get('/api/schedule/appointments', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
     let sql = `SELECT ap.id, ap.status, ap.time_slot, av.date, u.name as client_name, u.phone as client_phone FROM appointments ap JOIN availability av ON ap.availability_id = av.id JOIN users u ON ap.client_id = u.id`;
     let params = [];
-    if (req.session.role === 'client') { sql += " WHERE ap.client_id = ?"; params.push(req.session.userId); }
+    if (!['admin', 'employee'].includes(req.session.role)) {
+        sql += " WHERE ap.client_id = ?";
+        params.push(req.session.userId);
+    }
     sql += " ORDER BY av.date ASC, ap.time_slot ASC";
     db.all(sql, params, (err, rows) => {
-        if(err) { console.log(err); return res.json([]); }
-        res.json(rows);
+        if (err) { console.log(err); return res.json([]); }
+        res.json(rows || []);
     });
 });
 
 // 6. Ações (Status e Cancelar)
-app.post('/api/schedule/status', (req, res) => db.run("UPDATE appointments SET status = ? WHERE id = ?", [req.body.status, req.body.id], (err) => res.json({success: !err})));
-app.post('/api/schedule/cancel', (req, res) => db.run("UPDATE appointments SET status = 'Cancelado' WHERE id = ? AND client_id = ?", [req.body.id, req.session.userId], (err) => res.json({success: !err})));
+app.post('/api/schedule/status', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    if (!['admin', 'employee'].includes(req.session.role)) {
+        return res.status(403).json({ success: false, msg: 'Sem permissão para alterar agendamentos.' });
+    }
+    const id = Number(req.body && req.body.id);
+    const status = String((req.body && req.body.status) || '').trim();
+    if (!Number.isInteger(id) || id <= 0 || !status) {
+        return res.status(400).json({ success: false, msg: 'Dados inválidos.' });
+    }
+    db.run('UPDATE appointments SET status = ? WHERE id = ?', [status, id], function (err) {
+        res.json({ success: !err && this.changes > 0 });
+    });
+});
+app.post('/api/schedule/cancel', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const id = Number(req.body && req.body.id);
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ success: false, msg: 'Agendamento inválido.' });
+    }
+    db.run("UPDATE appointments SET status = 'Cancelado' WHERE id = ? AND client_id = ?", [id, req.session.userId], function (err) {
+        res.json({ success: !err && this.changes > 0 });
+    });
+});
 
 // ==========================================
 // ROTA: BUSCAR ENCOMENDAS (AGORA LEVE E COMPLETA)
 // ==========================================
 app.get('/api/orders', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, error: 'Faça login para continuar.' });
+    }
     // ✅ Adicionadas as colunas o.description, o.weight e o.price de volta!
     let sql = `SELECT
                 o.id, o.code, o.status, o.lote, o.volumes, o.client_id, o.created_at,
@@ -2168,6 +2316,9 @@ app.get('/api/orders', (req, res) => {
                 u.email as client_email,
                 i.nf_amount,
                 i.freight_amount,
+                COUNT(DISTINCT CASE WHEN i.status = 'pending' THEN i.id END) as pending_invoice_count,
+                MAX(CASE WHEN i.status = 'pending' THEN i.id ELSE NULL END) as pending_invoice_id,
+                MAX(CASE WHEN i.status = 'pending' THEN i.amount ELSE NULL END) as pending_invoice_amount,
                 COALESCE(MAX(b.volumes), o.volumes, 1) as volumes_reais
                FROM orders o
                JOIN users u ON o.client_id = u.id
@@ -2177,7 +2328,7 @@ app.get('/api/orders', (req, res) => {
 
     let params = [];
 
-    if(req.session.role === 'client') {
+    if (!['admin', 'employee'].includes(req.session.role)) {
         sql += " AND o.client_id = ?";
         params.push(req.session.userId);
     }
@@ -2195,12 +2346,25 @@ app.get('/api/orders', (req, res) => {
 // ROTA NOVA: BUSCA A FOTO APENAS SE CLICAR NO BOTÃO
 // ==========================================
 app.get('/api/orders/:code/photo', (req, res) => {
-    const orderCode = req.params.code;
-    const sql = `SELECT proof_image FROM orders WHERE code = ?`;
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ error: 'Faça login para continuar.' });
+    }
+    const orderCode = String(req.params.code || '').trim();
+    if (!orderCode) {
+        return res.status(400).json({ error: 'Código inválido.' });
+    }
+    const sql = 'SELECT client_id, proof_image FROM orders WHERE code = ? LIMIT 1';
 
     db.get(sql, [orderCode], (err, row) => {
-        if (err || !row || !row.proof_image) {
+        if (err) {
+            console.error('Erro em GET /api/orders/:code/photo:', err.message);
+            return res.status(500).json({ error: 'Erro ao buscar foto.' });
+        }
+        if (!row || !row.proof_image) {
             return res.status(404).json({ error: "Foto não encontrada" });
+        }
+        if (!['admin', 'employee'].includes(req.session.role) && String(row.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ error: 'Acesso negado a este comprovante.' });
         }
         res.json({ proof_image: row.proof_image });
     });
@@ -2209,6 +2373,9 @@ app.get('/api/orders/:code/photo', (req, res) => {
 // ROTA: BUSCAR BOXES (MOSTRA ATIVAS E NOVAS)
 // ==========================================
 app.get('/api/boxes', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
     let sql = `SELECT
             boxes.*,
             users.name as client_name,
@@ -2225,18 +2392,30 @@ app.get('/api/boxes', (req, res) => {
 
     let params = [];
 
-    if(req.session.role === 'client') {
+    const isStaff = ['admin', 'employee'].includes(req.session.role);
+    if (!isStaff) {
         sql += " AND boxes.client_id = ?";
         params.push(req.session.userId);
     }
 
-    db.all(sql, params, (err, rows) => res.json(rows));
+    db.all(sql, params, (err, rows) => {
+        if (err) {
+            console.error('Erro em GET /api/boxes:', err.message);
+            return res.status(500).json({ success: false, msg: 'Erro ao carregar caixas.' });
+        }
+        res.json(rows || []);
+    });
 });
 
 // ROTA DO PAINEL FINANCEIRO (Junta Encomendas e Faturas com Lotes)
 app.get('/api/finances/all', async (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
     const isAdminOrEmployee = req.session.role === 'admin' || req.session.role === 'employee';
-    if (!isAdminOrEmployee) return res.json([]);
+    if (!isAdminOrEmployee) {
+        return res.status(403).json({ success: false, msg: 'Acesso restrito à equipe.' });
+    }
 
     try {
         // 1. Busca Encomendas (Agora puxando o lote direto da tabela orders ou boxes)
@@ -2401,7 +2580,7 @@ const { client_id, code, description, weight, status, lote } = req.body;
 // --- ROTA CORRIGIDA: EDITAR ENCOMENDA ---
 app.put('/api/orders/:id', (req, res) => {
     // Bloqueia se for cliente tentando editar
-    if (req.session.role === 'client') {
+    if (!['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json({ success: false, msg: 'Sem permissão' });
     }
 
@@ -2448,7 +2627,7 @@ app.get('/api/manifest', (req, res) => {
 // ==============================================================
 app.post('/api/orders/update', (req, res) => {
     // Verifica segurança
-    if (!req.session.userId || req.session.role === 'client') {
+    if (!req.session.userId || !['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json({ success: false, message: "Acesso Negado." });
     }
 
@@ -2539,56 +2718,63 @@ app.post('/api/update-volumes', (req, res) => {
 
 // --- ROTA: Atualizar Usuário ---
 app.post('/api/user/update', upload.single('profile_pic'), (req, res) => {
-    if (!req.session.user) {
-        return res.status(401).json({ success: false, message: "Sessão expirada. Faça login novamente." });
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, message: 'Sessão expirada. Faça login novamente.' });
     }
 
-    const { name, phone, email, password } = req.body;
-    const userId = req.session.user.id;
-
-    let sql, params;
-
-    if (req.file) {
-        const filename = req.file.filename;
-        if (password && password.trim() !== "") {
-            const hash = bcrypt.hashSync(password, 10);
-            sql = "UPDATE users SET name=?, phone=?, email=?, profile_pic=?, password=? WHERE id=?";
-            params = [name, phone, email, filename, hash, userId];
-        } else {
-            sql = "UPDATE users SET name=?, phone=?, email=?, profile_pic=? WHERE id=?";
-            params = [name, phone, email, filename, userId];
-        }
-    } else {
-        if (password && password.trim() !== "") {
-            const hash = bcrypt.hashSync(password, 10);
-            sql = "UPDATE users SET name=?, phone=?, email=?, password=? WHERE id=?";
-            params = [name, phone, email, hash, userId];
-        } else {
-            sql = "UPDATE users SET name=?, phone=?, email=? WHERE id=?";
-            params = [name, phone, email, userId];
-        }
+    const name = String((req.body && req.body.name) || '').trim();
+    const phone = String((req.body && req.body.phone) || '').trim();
+    const email = String((req.body && req.body.email) || '').trim();
+    if (!name || !email) {
+        return res.status(400).json({ success: false, message: 'Nome e e-mail são obrigatórios.' });
     }
+    const userId = req.session.userId;
+    const sql = req.file
+        ? 'UPDATE users SET name=?, phone=?, email=?, profile_pic=? WHERE id=?'
+        : 'UPDATE users SET name=?, phone=?, email=? WHERE id=?';
+    const params = req.file
+        ? [name, phone, email, req.file.filename, userId]
+        : [name, phone, email, userId];
 
-    db.run(sql, params, function(err) {
+    db.run(sql, params, function (err) {
         if (err) {
-            console.error("Erro ao atualizar:", err);
-            return res.json({ success: false, message: "Erro no banco de dados." });
+            console.error('Erro ao atualizar:', err);
+            if (err.code === 'SQLITE_CONSTRAINT' || /UNIQUE/i.test(err.message || '')) {
+                return res.status(409).json({ success: false, message: 'Este e-mail já está em uso por outra conta.' });
+            }
+            return res.status(500).json({ success: false, message: 'Erro no banco de dados.' });
         }
 
+        if (!req.session.user) req.session.user = { id: userId };
         req.session.user.name = name;
         req.session.user.email = email;
-        if (req.file) {
-            req.session.user.profile_pic = req.file.filename;
-        }
+        req.session.user.phone = phone;
+        if (req.file) req.session.user.profile_pic = req.file.filename;
 
         res.json({
             success: true,
-            message: "Perfil atualizado com sucesso!",
-            newProfilePic: req.session.user.profile_pic
+            message: 'Perfil atualizado com sucesso!',
+            newProfilePic: req.session.user.profile_pic || null
         });
     });
 });
-app.post('/api/clients/toggle', (req, res) => db.run("UPDATE users SET active = ? WHERE id = ?", [req.body.active, req.body.id], () => res.json({ success: true })));
+app.post('/api/clients/toggle', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, message: 'Faça login para continuar.' });
+    }
+    if (!['admin', 'employee'].includes(req.session.role)) {
+        return res.status(403).json({ success: false, message: 'Sem permissão para alterar status de clientes.' });
+    }
+    const id = Number(req.body && req.body.id);
+    const active = req.body && Number(req.body.active) ? 1 : 0;
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ success: false, message: 'Cliente inválido.' });
+    }
+    db.run('UPDATE users SET active = ? WHERE id = ?', [active, id], function (err) {
+        if (err) return res.status(500).json({ success: false, message: 'Erro ao atualizar cliente.' });
+        res.json({ success: this.changes > 0 });
+    });
+});
 // --- ROTA DE PREÇO (CONFIGURAÇÃO) ---
 app.get('/api/config/price', (req, res) => {
     db.get("SELECT value FROM settings WHERE key = 'price_per_kg'", (err, row) => {
@@ -2597,12 +2783,20 @@ app.get('/api/config/price', (req, res) => {
 });
 
 app.post('/api/config/price', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
-    // Use INSERT OR REPLACE para garantir que funcione na primeira vez
-    db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('price_per_kg', ?)", [req.body.price], (err) => {
-        if(err) console.error("Erro ao salvar preço:", err);
-        res.json({ success: !err });
+    const price = Number(String(req.body && req.body.price != null ? req.body.price : '').replace(',', '.'));
+    if (!Number.isFinite(price) || price < 0) {
+        return res.status(400).json({ success: false, msg: 'Informe um preço válido maior ou igual a zero.' });
+    }
+
+    db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('price_per_kg', ?)", [price], (err) => {
+        if (err) {
+            console.error('Erro ao salvar preço:', err);
+            return res.status(500).json({ success: false, msg: 'Erro ao salvar preço.' });
+        }
+        res.json({ success: true, price });
     });
 });
 app.post('/api/videos/upload', (req, res) => {
@@ -2804,9 +2998,16 @@ app.post('/api/videos/upload', (req, res) => {
 });
 // 2. Listar Vídeos (COM LOTES CORRIGIDOS! 🚀)
 app.get('/api/videos/list', (req, res) => {
-    if(req.session.role === 'client') {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ error: 'Faça login para continuar.' });
+    }
+    if (!['admin', 'employee'].includes(req.session.role)) {
         db.all("SELECT * FROM videos WHERE client_id = ? ORDER BY id DESC", [req.session.userId], (err, rows) => {
-            res.json(rows);
+            if (err) {
+                console.error('Erro ao buscar vídeos do cliente:', err);
+                return res.status(500).json({ error: 'Erro ao buscar vídeos' });
+            }
+            res.json(rows || []);
         });
     } else {
         // 🚀 O ADMIN AGORA BUSCA O LOTE FAZENDO A BUSCA NO LUGAR CERTO!
@@ -2889,7 +3090,7 @@ app.delete('/api/videos/delete/:id', (req, res) => {
 // ==========================================
 app.post('/api/videos/delete-bulk', (req, res) => {
     // Bloqueia clientes
-    if(req.session.role === 'client') return res.status(403).json({ success: false, msg: "Acesso negado" });
+    if (!['admin', 'employee'].includes(req.session.role)) return res.status(403).json({ success: false, msg: "Acesso negado" });
 
     // Recebe a lista de vídeos: [{id: 1, filename: '...'}, {id: 2, filename: '...'}]
     const { videos } = req.body;
@@ -2936,7 +3137,7 @@ app.get('/api/invoices/check_amount', (req, res) => {
             return res.status(500).json({ erro: "Erro interno" });
         }
 
-        if (row.total > 0) {
+        if (row && row.total > 0) {
             res.json({ conflito: true }); // Opa, achou conflito!
         } else {
             res.json({ conflito: false }); // Caminho livre!
@@ -3104,7 +3305,8 @@ global.ciciAvisos = [];
 // 2. Rota para a Ayla perguntar se tem novidade
 app.get('/api/cici/avisos', (req, res) => {
     // Só o Admin (Mané) recebe esses avisos
-    if (req.session.role !== 'admin') return res.json([]);
+    if (!req.session || !req.session.userId) return res.status(401).json([]);
+    if (req.session.role !== 'admin') return res.status(403).json([]);
 
     const avisos = [...global.ciciAvisos];
     global.ciciAvisos = []; // A Ayla já leu, então esvaziamos a caixinha
@@ -3113,6 +3315,9 @@ app.get('/api/cici/avisos', (req, res) => {
 
 // 3. Rota para o ADMIN aprovar o comprovante
 app.post('/api/invoices/:id/approve-receipt', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, message: 'Faça login para continuar.' });
+    }
     // Segurança: Apenas administradores podem aprovar
     if (req.session.role !== 'admin') {
         return res.status(403).json({ success: false, message: 'Sem permissão.' });
@@ -3267,17 +3472,36 @@ app.post('/receber-comprovante', upload.single('comprovante_banco'), async (req,
 // ==============================================================
 // 🌟 ROTA PARA VINCULAR A FOTO DO BANCO COM A FATURA DO CLIENTE
 // ==============================================================
-app.post('/api/invoices/:id/link-shared-receipt', express.json(), (req, res) => {
-    const invoiceId = req.params.id;
-    const filename = req.body.filename; // O nome da foto que o painel mandou
-
-    if (!filename) return res.json({ success: false, message: 'Nome da foto ausente.' });
+app.post('/api/invoices/:id/link-shared-receipt', express.json(), async (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, message: 'Faça login para continuar.' });
+    }
+    const invoiceId = Number(req.params.id);
+    if (!Number.isInteger(invoiceId) || invoiceId <= 0) {
+        return res.status(400).json({ success: false, message: 'ID de fatura inválido.' });
+    }
+    const rawFilename = String(req.body?.filename || '').trim();
+    const filename = path.basename(rawFilename);
+    if (!filename || filename !== rawFilename || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+        return res.status(400).json({ success: false, message: 'Nome da foto inválido.' });
+    }
+    const inv = await new Promise((resolve, reject) => {
+        db.get("SELECT client_id, status FROM invoices WHERE id = ?", [invoiceId], (e, row) => e ? reject(e) : resolve(row));
+    }).catch(() => null);
+    if (!inv) return res.status(404).json({ success: false, message: 'Fatura não encontrada.' });
+    if (!['admin', 'employee'].includes(req.session.role) && String(inv.client_id) !== String(req.session.userId)) {
+        return res.status(403).json({ success: false, message: 'Acesso negado a esta fatura.' });
+    }
+    if (String(inv.status || '').toLowerCase() === 'approved') {
+        return res.status(400).json({ success: false, message: 'Esta fatura já está paga.' });
+    }
 
     const receiptPath = '/uploads/' + filename;
-    const sql = "UPDATE invoices SET status = 'in_review', receipt_url = ? WHERE id = ?";
+    const sql = "UPDATE invoices SET status = 'in_review', receipt_url = ? WHERE id = ? AND status != 'approved'";
 
     db.run(sql, [receiptPath, invoiceId], async function(err) {
         if (err) return res.json({ success: false, message: 'Erro ao salvar no banco.' });
+        if (this.changes === 0) return res.status(409).json({ success: false, message: 'Fatura já aprovada.' });
 
         // --- Notificação no WhatsApp do Admin/Bacar ---
         const msgAdmin = `🔔 *NOVO PAGAMENTO (DIRETO DO BANCO)*\n\nUm cliente compartilhou o comprovante direto do banco para a *Fatura #${invoiceId}*.`;
@@ -3310,9 +3534,23 @@ app.post('/api/invoices/check-status', async (req, res) => {
         const checkPayment = await new Payment(client).get({ id: mp_payment_id });
         const currentStatus = checkPayment.status; // 'approved', 'pending', etc.
 
-        // Pega o status antigo do banco antes de atualizar para comparar
-        db.get("SELECT status FROM invoices WHERE id = ?", [invoice_id], (err, row) => {
-            const oldStatus = row ? row.status : null;
+        // Valida existência, dono e valor da fatura antes de atualizar
+        db.get("SELECT status, amount, client_id FROM invoices WHERE id = ?", [invoice_id], (err, row) => {
+            if (err || !row) {
+                return res.status(404).json({ success: false, message: 'Fatura não encontrada.' });
+            }
+            if (!['admin', 'employee'].includes(req.session.role) && String(row.client_id) !== String(req.session.userId)) {
+                return res.status(403).json({ success: false, message: 'Acesso negado a esta fatura.' });
+            }
+            const oldStatus = row.status;
+            if (currentStatus === 'approved') {
+                const paidCents = Math.round(Number(checkPayment.transaction_amount || 0) * 100);
+                const expectedCents = Math.round(Number(row.amount || 0) * 100);
+                if (!Number.isFinite(paidCents) || !Number.isFinite(expectedCents) || expectedCents <= 0 || paidCents < expectedCents) {
+                    console.warn(`⚠️ Valor pago (${paidCents}c) menor que fatura #${invoice_id} (${expectedCents}c).`);
+                    return res.status(400).json({ success: false, message: 'Valor do pagamento não corresponde ao valor da fatura.' });
+                }
+            }
 
             // Atualiza no banco
             db.run("UPDATE invoices SET status = ? WHERE id = ?", [currentStatus, invoice_id], (updateErr) => {
@@ -3372,24 +3610,36 @@ app.post('/api/cici-macrodroid', express.json(), (req, res) => {
     // 🛡️ Senha secreta para ninguém na internet forjar um pagamento falso
     const tokenSecreto = (process.env.ZAP_SECRET || '').trim();
 
-    console.log("📥 Dados recebidos do aparelho:", req.body);
+    console.log("📥 MacroDroid recebido (tamanho texto:", String(req.body?.texto || '').length, "chars)");
 
     if (!tokenSecreto || !req.body || req.body.token !== tokenSecreto) {
         console.log('Acesso negado na rota /api/cici-macrodroid (token invalido ou ausente).');
         return res.status(403).json({ erro: 'Token inválido' });
     }
 
-    const textoNotificacao = req.body.texto || "";
+    const textoNotificacao = String(req.body.texto || "");
     console.log(`📱 Ayla leu a notificação: "${textoNotificacao}"`);
+
+    const textoLower = textoNotificacao.toLowerCase();
+    const ehEntrada = /(voc[eê]\s+recebeu|pix\s+recebido|transfer[eê]ncia\s+recebida|pagamento\s+recebido|valor\s+recebido|recebeu\s+(um\s+)?(pix|pagamento|transfer[eê]ncia|r\$))/.test(textoLower);
+    const ehSaidaOuPromo = /(voc[eê]\s+(enviou|pagou|transferiu)|compra\s+(aprovada|no\s+cart[aã]o|realizada)|fatura\s+do\s+cart[aã]o|cashback|empr[eé]stimo|desconto|promo[cç][aã]o|aproveite|saque|estorno|rendimento|pix\s+agendado)/.test(textoLower);
+    if (!ehEntrada || ehSaidaOuPromo) {
+        console.log("⏭️ Ayla ignorou notificação (não é recebimento Pix).");
+        return res.json({ success: true, message: 'Notificação ignorada (não é recebimento)' });
+    }
 
     const matchValor = textoNotificacao.match(/R\$\s?([\d\.,]+)/);
 
     if (matchValor) {
-        let valorLimpo = matchValor[1].replace(/\.(?=\d{3})/g, '').replace(',', '.');
+        let valorLimpo = matchValor[1].replace(/[.,]+$/, '').replace(/\.(?=\d{3})/g, '').replace(',', '.');
         const valorRecebido = parseFloat(valorLimpo);
+        const valorCentavos = Math.round(valorRecebido * 100);
+        if (!Number.isFinite(valorCentavos) || valorCentavos <= 0) {
+            return res.json({ success: true, message: 'Valor inválido na notificação' });
+        }
 
-        // 🛑 ESCUDO ANTI-GRITO DUPLO
-        const chavePix = `mp_${valorRecebido}`;
+        // 🛑 ESCUDO ANTI-GRITO DUPLO (em centavos inteiros)
+        const chavePix = `mp_${valorCentavos}`;
         if (pagamentosRecentes.has(chavePix)) {
             console.log(`🔄 Pix de R$ ${valorRecebido} ignorado. O outro aparelho já avisou agorinha!`);
             return res.json({ success: true, message: 'Já processado pelo outro aparelho' });
@@ -3501,7 +3751,7 @@ const startEmailMonitor = async () => {
 
         // 3. LIGA O ROBÔ
         await clientImap.connect();
-        console.log('💎 Ayla: Conectada ao Gmail com sucesso. Vigiando notificações do C6 Bank, Mercado Pago e Europa (SEPA/Wise)...');
+        console.log('💎 Ayla: Conectada ao Gmail com sucesso. Vigiando notificações do Banco Cora, Mercado Pago e Europa (SEPA/Wise)...');
 
         let lock = await clientImap.getMailboxLock('INBOX');
         try {
@@ -3522,8 +3772,8 @@ const startEmailMonitor = async () => {
                 const corpoLower = corpoTxt.toLowerCase();
 
                 let bancoDetectado = null;
-                if (remLower.includes('c6bank') || remLower.includes('c6consig') || corpoLower.includes('banco c6') || corpoLower.includes('c6 bank')) {
-                    bancoDetectado = 'C6 Bank';
+                if (remLower.includes('cora.com.br') || corpoLower.includes('banco cora') || corpoLower.includes('cora scfi') || corpoLower.includes('agencia ibi brazil')) {
+                    bancoDetectado = 'Banco Cora';
                 } else if (remLower.includes('mercadopago') || corpoLower.includes('mercado pago')) {
                     bancoDetectado = 'Mercado Pago';
                 } else if (remLower.includes('wise.com') || remLower.includes('transferwise') || corpoLower.includes('sepa') || corpoLower.includes('be10 9671 7344 9504')) {
@@ -3693,6 +3943,9 @@ app.post('/api/admin-reset-password', (req, res) => {
 });
 // --- ROTA: HISTÓRICO DE ENVIOS ---
 app.get('/api/history', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, error: 'Faça login para continuar.' });
+    }
     // Base da Query: Pega dados da encomenda e o nome do dono
     let sql = `SELECT orders.*, users.name as client_name
                FROM orders
@@ -3701,7 +3954,7 @@ app.get('/api/history', (req, res) => {
     let params = [];
 
     // Se for CLIENTE, filtra para ver só os dele
-    if (req.session.role === 'client') {
+    if (!['admin', 'employee'].includes(req.session.role)) {
         sql += " WHERE orders.client_id = ?";
         params.push(req.session.userId);
     }
@@ -3722,12 +3975,21 @@ app.get('/api/history', (req, res) => {
 // ROTA DE IMPRESSÃO INTELIGENTE (RECIBO COMPLETO)
 // =======================================================
 app.get('/api/print-receipt/:boxId', (req, res) => {
-    const boxId = req.params.boxId;
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const boxId = Number(req.params.boxId);
+    if (!Number.isInteger(boxId) || boxId <= 0) {
+        return res.status(400).json({ success: false, msg: 'Box inválido.' });
+    }
 
     // 1. Pega a Box selecionada
     db.get("SELECT * FROM boxes WHERE id = ?", [boxId], (err, currentBox) => {
         if (err || !currentBox) {
-            return res.json({ success: false, msg: "Box não encontrado." });
+            return res.status(404).json({ success: false, msg: "Box não encontrado." });
+        }
+        if (!['admin', 'employee'].includes(req.session.role) && String(currentBox.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ success: false, msg: "Acesso negado a este recibo." });
         }
 
         // 2. Busca dados da Encomenda vinculada e do Cliente
@@ -3838,11 +4100,17 @@ app.get('/api/dashboard-stats', (req, res) => {
 // ROTA DO RECIBO PRO (COM STATUS DE PAGAMENTO E NOTA FISCAL)
 // ==========================================
 app.get('/api/receipt-data/:boxId', (req, res) => {
-    const boxId = req.params.boxId;
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const boxId = Number(req.params.boxId);
+    if (!Number.isInteger(boxId) || boxId <= 0) {
+        return res.status(400).json({ success: false, msg: 'Box inválido.' });
+    }
 
     const sqlBox = `
         SELECT
-            boxes.id, boxes.box_code, boxes.amount, boxes.products, boxes.created_at,
+            boxes.id, boxes.client_id, boxes.box_code, boxes.amount, boxes.products, boxes.created_at,
             boxes.receiver_name, boxes.receiver_doc,
             CASE
                 WHEN boxes.volumes > 1 THEN boxes.volumes
@@ -3865,8 +4133,11 @@ app.get('/api/receipt-data/:boxId', (req, res) => {
     `;
 
     db.get(sqlBox, [boxId], (err, box) => {
-        if (err) return res.json({ success: false, msg: "Erro no banco." });
-        if (!box) return res.json({ success: false, msg: "Box não encontrada." });
+        if (err) return res.status(500).json({ success: false, msg: 'Erro no banco.' });
+        if (!box) return res.status(404).json({ success: false, msg: 'Box não encontrada.' });
+        if (!['admin', 'employee'].includes(req.session.role) && String(box.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ success: false, msg: 'Acesso negado a este recibo.' });
+        }
 
         db.get("SELECT value FROM settings WHERE key = 'price_per_kg'", (err2, setting) => {
             let pricePerKg = setting ? parseFloat(setting.value) : 0;
@@ -3896,13 +4167,19 @@ app.post('/api/boxes/set-receiver', (req, res) => {
 
     const { box_id, receiver_name, receiver_doc } = req.body;
 
-    db.run(`UPDATE boxes SET receiver_name = ?, receiver_doc = ? WHERE id = ?`,
-        [receiver_name, receiver_doc, box_id],
-        (err) => {
-            if(err) return res.json({success: false, msg: 'Erro ao salvar'});
-            res.json({success: true});
-        }
-    );
+    const isStaff = ['admin', 'employee'].includes(req.session.role);
+    const sql = isStaff
+        ? `UPDATE boxes SET receiver_name = ?, receiver_doc = ? WHERE id = ?`
+        : `UPDATE boxes SET receiver_name = ?, receiver_doc = ? WHERE id = ? AND client_id = ?`;
+    const params = isStaff
+        ? [receiver_name, receiver_doc, box_id]
+        : [receiver_name, receiver_doc, box_id, req.session.userId];
+
+    db.run(sql, params, function(err) {
+        if (err) return res.json({ success: false, msg: 'Erro ao salvar' });
+        if (this.changes === 0) return res.status(403).json({ success: false, msg: 'Caixa não encontrada ou sem permissão.' });
+        res.json({ success: true });
+    });
 });
 // ==========================================
 // 🗑️ ROTA: APAGAR FATURAS EM MASSA
@@ -3940,7 +4217,7 @@ app.post('/api/invoices/bulk-delete', (req, res) => {
 // 🗑️ ROTA: APAGAR ENCOMENDAS EM MASSA
 // ==========================================
 app.post('/api/orders/bulk-delete', (req, res) => {
-    if (!req.session || !req.session.userId || req.session.role === 'client') {
+    if (!req.session || !req.session.userId || !['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json({ success: false, message: 'Acesso negado.' });
     }
 
@@ -4011,8 +4288,8 @@ cron.schedule('0 0 * * *', () => {
 
 // ROTA MANUAL: Para chamar via botão no Painel
 app.get('/api/admin/force-backup', (req, res) => {
-    // Verifica se é admin (opcional, mas recomendado)
-    // if (!req.session.user || req.session.user.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
     try {
         performBackup();
@@ -4027,7 +4304,8 @@ app.get('/api/admin/force-backup', (req, res) => {
 
 // 1. Criar Novo Embarque
 app.post('/api/shipments/create', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
     const { code, type, departure_date } = req.body;
 
     db.run("INSERT INTO shipments (code, type, status, departure_date) VALUES (?, ?, 'Aberto', ?)",
@@ -4058,7 +4336,8 @@ app.get('/api/shipments/pending-boxes', (req, res) => {
 
 // 4. Adicionar Caixa ao Embarque
 app.post('/api/shipments/add-box', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
     const { shipment_id, box_id } = req.body;
 
     db.run("UPDATE boxes SET shipment_id = ? WHERE id = ?", [shipment_id, box_id], (err) => {
@@ -4090,8 +4369,15 @@ app.get('/api/shipments/manifest/:id', (req, res) => {
 });
 // --- ROTA: Pegar UMA encomenda pelo ID (Para preencher o modal de edição) ---
 app.get('/api/orders/:id', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
     db.get("SELECT * FROM orders WHERE id = ?", [req.params.id], (err, row) => {
-        if (err || !row) return res.status(404).json(null);
+        if (err) return res.status(500).json({ success: false, msg: 'Erro ao buscar encomenda.' });
+        if (!row) return res.status(404).json(null);
+        if (!['admin', 'employee'].includes(req.session.role) && String(row.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ success: false, msg: 'Acesso negado a esta encomenda.' });
+        }
         res.json(row);
     });
 });
@@ -4124,7 +4410,7 @@ const recentBulkDispatches = new Map();
 
 app.post('/api/orders/bulk-update-status', express.json(), (req, res) => {
     try {
-        if (!req.session || !req.session.userId || req.session.role === 'client') {
+        if (!req.session || !req.session.userId || !['admin', 'employee'].includes(req.session.role)) {
             return res.status(403).json({ success: false, message: "Acesso Negado." });
         }
 
@@ -4228,7 +4514,7 @@ app.post('/api/orders/bulk-update-status', express.json(), (req, res) => {
     }
 });
 app.delete('/api/orders/:id', (req, res) => {
-    if (!req.session || !req.session.userId || req.session.role === 'client') {
+    if (!req.session || !req.session.userId || !['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json({ success: false, message: 'Sem permissão' });
     }
 
@@ -4272,7 +4558,7 @@ app.post('/api/boxes/delete', (req, res) => {
 // Certifique-se que a rota está assim:
 app.get('/api/users-all', (req, res) => {
     // Permite ADMIN e EMPLOYEE. Só bloqueia se não estiver logado ou se for CLIENTE.
-    if(!req.session.role || req.session.role === 'client') {
+    if (!['admin', 'employee'].includes(req.session.role)) {
         return res.status(403).json([]);
     }
 
@@ -4302,7 +4588,7 @@ app.post('/api/admin/toggle-employee', (req, res) => {
     if (!req.session.role || req.session.role !== 'admin') return res.status(403).json({});
 
     const { id, active } = req.body;
-    db.run("UPDATE users SET active = ? WHERE id = ?", [active, id], (err) => {
+    db.run("UPDATE users SET active = ? WHERE id = ? AND role = 'employee'", [active, id], (err) => {
         res.json({ success: !err });
     });
 });
@@ -5022,12 +5308,20 @@ app.get('/api/gerar-pix/:banco/:id_fatura', (req, res) => {
     const { banco, id_fatura } = req.params;
 
     // 1. Busca a chave PIX configurada dinamicamente pelo Admin no painel Mané Cargo
-    db.all("SELECT key, value FROM company_settings WHERE key IN ('pix_key', 'pix_holder', 'pix_city')", [], (cfgErr, cfgRows) => {
+    db.all("SELECT key, value FROM company_settings WHERE key IN ('pix_key', 'pix_holder', 'pix_city', 'cora_pix_key', 'cora_pix_holder', 'cora_pix_city')", [], (cfgErr, cfgRows) => {
         const cfg = {};
         (cfgRows || []).forEach(r => { cfg[r.key] = r.value; });
-        const chavePix = (cfg.pix_key || process.env.PIX_KEY || "").trim();
-        const nomeTitular = (cfg.pix_holder || "MANE CARGO LOGISTICA").trim().toUpperCase().slice(0, 25);
-        const cidadeTitular = (cfg.pix_city || "SAO PAULO").trim().toUpperCase().slice(0, 15);
+        const bancoKey = String(banco || '').toLowerCase();
+        const isCora = (bancoKey === 'cora' || bancoKey === 'c6');
+        const chavePix = isCora
+            ? (cfg.cora_pix_key || process.env.CORA_PIX_KEY || "957f2f76-de64-4771-b996-04495b873574").trim()
+            : (cfg.pix_key || process.env.PIX_KEY || "").trim();
+        const nomeTitular = isCora
+            ? (cfg.cora_pix_holder || "AGENCIA IBI BRAZIL").trim().toUpperCase().slice(0, 25)
+            : (cfg.pix_holder || "MANE CARGO LOGISTICA").trim().toUpperCase().slice(0, 25);
+        const cidadeTitular = isCora
+            ? (cfg.cora_pix_city || cfg.pix_city || "SAO PAULO").trim().toUpperCase().slice(0, 15)
+            : (cfg.pix_city || "SAO PAULO").trim().toUpperCase().slice(0, 15);
 
         if (!chavePix) {
             return res.status(400).json({ erro: "Chave PIX ainda não configurada pela administração da Mané Cargo." });
@@ -5039,9 +5333,12 @@ app.get('/api/gerar-pix/:banco/:id_fatura', (req, res) => {
     if (id_fatura.startsWith('STORE-')) {
         const orderId = id_fatura.replace('STORE-', ''); // Tira a palavra STORE- para pegar só o número
 
-        db.get("SELECT total_brl FROM store_orders WHERE id = ?", [orderId], (err, pedidoLoja) => {
+        db.get("SELECT client_id, total_brl FROM store_orders WHERE id = ?", [orderId], (err, pedidoLoja) => {
             if (err || !pedidoLoja) {
                 return res.status(404).json({ erro: 'Pedido da loja não encontrado' });
+            }
+            if (!['admin', 'employee'].includes(req.session.role) && String(pedidoLoja.client_id) !== String(req.session.userId)) {
+                return res.status(403).json({ erro: 'Acesso negado a este pedido.' });
             }
 
             const valorFatura = pedidoLoja.total_brl;
@@ -5063,9 +5360,12 @@ app.get('/api/gerar-pix/:banco/:id_fatura', (req, res) => {
     // ==========================================================
     // 📦 ROTA B: É UMA FATURA NORMAL DE ENVIO DE CAIXA (O seu original)
     // ==========================================================
-    db.get("SELECT amount FROM invoices WHERE id = ?", [id_fatura], (err, fatura) => {
+    db.get("SELECT client_id, amount FROM invoices WHERE id = ?", [id_fatura], (err, fatura) => {
         if (err || !fatura) {
             return res.status(404).json({ erro: 'Fatura não encontrada' });
+        }
+        if (!['admin', 'employee'].includes(req.session.role) && String(fatura.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ erro: 'Acesso negado a esta fatura.' });
         }
 
         const valorFatura = fatura.amount;
@@ -5089,23 +5389,26 @@ app.get('/api/gerar-pix/:banco/:id_fatura', (req, res) => {
 
 // 1. Buscar todos os pedidos da loja (com seus itens)
 app.get('/api/admin/store/orders', (req, res) => {
-    if (req.session.role !== 'admin' && req.session.role !== 'employee') return res.status(403).json({ success: false });
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin' && req.session.role !== 'employee') return res.status(403).json({ success: false, msg: 'Acesso restrito à equipe.' });
 
-    // Busca os pedidos mais recentes primeiro
-    const sql = `SELECT * FROM store_orders ORDER BY created_at DESC`;
+    const sql = 'SELECT * FROM store_orders ORDER BY created_at DESC';
     db.all(sql, [], (err, orders) => {
-        if (err) return res.json({ success: false, msg: "Erro ao buscar pedidos." });
-
-        // Busca todos os itens de uma vez para cruzar os dados
-        db.all(`SELECT * FROM store_order_items`, [], (err2, allItems) => {
-            if (err2) return res.json({ success: false, msg: "Erro ao buscar itens." });
-
-            const pedidosCompletos = orders.map(order => {
-                return {
-                    ...order,
-                    items: allItems.filter(i => i.order_id === order.id)
-                };
-            });
+        if (err) {
+            console.error('Erro ao buscar pedidos da loja:', err);
+            return res.status(500).json({ success: false, msg: 'Erro ao buscar pedidos.' });
+        }
+        db.all('SELECT * FROM store_order_items', [], (err2, allItems) => {
+            if (err2) {
+                console.error('Erro ao buscar itens da loja:', err2);
+                return res.status(500).json({ success: false, msg: 'Erro ao buscar itens.' });
+            }
+            const safeOrders = Array.isArray(orders) ? orders : [];
+            const safeItems = Array.isArray(allItems) ? allItems : [];
+            const pedidosCompletos = safeOrders.map(order => ({
+                ...order,
+                items: safeItems.filter(i => i.order_id === order.id)
+            }));
             res.json({ success: true, orders: pedidosCompletos });
         });
     });
@@ -5115,41 +5418,149 @@ app.get('/api/admin/store/orders', (req, res) => {
 // 🛒 ROTA: ATUALIZAR STATUS DO PEDIDO E BAIXAR ESTOQUE
 // =======================================================
 app.post('/api/admin/store/orders/status', (req, res) => {
-    const { order_id, new_status } = req.body;
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
-    // 1. Primeiro, vemos qual era o estado antigo para não descontar o stock duas vezes
-    db.get("SELECT status FROM store_orders WHERE id = ?", [order_id], (err, order) => {
-        if (err || !order) return res.json({ success: false, msg: "Pedido não encontrado." });
+    const orderId = Number(req.body && req.body.order_id);
+    const newStatus = typeof (req.body && req.body.new_status) === 'string' ? req.body.new_status.trim() : '';
+    const ALLOWED_STATUSES = ['pending', 'Aguardando Pagamento', 'Em Análise', 'Pago', 'Em Separação', 'Enviado', 'Entregue', 'Cancelado'];
 
-        const statusAntigo = order.status;
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({ success: false, msg: 'ID de pedido inválido.' });
+    }
+    if (!ALLOWED_STATUSES.includes(newStatus)) {
+        return res.status(400).json({ success: false, msg: 'Status inválido.' });
+    }
 
-        // 2. Atualiza o estado do pedido
-        db.run("UPDATE store_orders SET status = ? WHERE id = ?", [new_status, order_id], function(err2) {
-            if (err2) return res.json({ success: false, msg: "Erro ao atualizar estado." });
+    db.get('SELECT id, status, linked_order_id FROM store_orders WHERE id = ?', [orderId], (err, order) => {
+        if (err) {
+            console.error('Erro ao buscar pedido da loja:', err);
+            return res.status(500).json({ success: false, msg: 'Erro ao consultar pedido.' });
+        }
+        if (!order) return res.status(404).json({ success: false, msg: 'Pedido não encontrado.' });
 
-            // 3. Sincroniza rastreio logístico e devolve estoque apenas se cancelado
-            if (new_status === 'Cancelado' && statusAntigo !== 'Cancelado') {
-                db.all("SELECT product_id, quantity FROM store_order_items WHERE order_id = ?", [order_id], (err3, items) => {
-                    if (!err3 && items) {
-                        items.forEach(item => {
-                            db.run("UPDATE products SET stock = stock + ? WHERE id = ?", [item.quantity, item.product_id]);
-                        });
-                    }
+        const cargoStatusMap = {
+            'Pago': 'Recebido no Hub - Pago',
+            'Enviado': 'Em Trânsito Internacional',
+            'Entregue': 'Entregue ao Destinatário',
+            'Cancelado': 'Cancelado'
+        };
+
+        const syncLinkedOrder = (cb) => {
+            if (cargoStatusMap[newStatus] && order.linked_order_id) {
+                db.run('UPDATE orders SET status = ? WHERE id = ?', [cargoStatusMap[newStatus], order.linked_order_id], (syncErr) => {
+                    if (syncErr) console.error('Erro ao sincronizar rastreio do pedido:', syncErr);
+                    cb();
                 });
+            } else {
+                cb();
             }
-            const cargoStatusMap = {
-                'Pago': 'Recebido no Hub - Pago',
-                'Enviado': 'Em Trânsito Internacional',
-                'Entregue': 'Entregue ao Destinatário',
-                'Cancelado': 'Cancelado'
-            };
-            if (cargoStatusMap[new_status]) {
-                db.run("UPDATE orders SET status = ? WHERE id = (SELECT linked_order_id FROM store_orders WHERE id = ?)", [cargoStatusMap[new_status], order_id]);
-            }
+        };
 
-            res.json({ success: true, msg: "Status atualizado com sucesso!" });
+        if (newStatus === 'Cancelado') {
+            db.run(
+                "UPDATE store_orders SET status = 'Cancelado' WHERE id = ? AND COALESCE(status, '') != 'Cancelado'",
+                [orderId],
+                function(err2) {
+                    if (err2) {
+                        console.error('Erro ao cancelar pedido:', err2);
+                        return res.status(500).json({ success: false, msg: 'Erro ao atualizar estado.' });
+                    }
+                    if (this.changes === 0) {
+                        return res.json({ success: true, msg: 'Pedido já estava cancelado.' });
+                    }
+                    db.all('SELECT product_id, quantity FROM store_order_items WHERE order_id = ?', [orderId], (err3, items) => {
+                        if (err3) {
+                            console.error('Erro ao buscar itens para devolução de estoque:', err3);
+                            return syncLinkedOrder(() => res.json({ success: true, msg: 'Pedido cancelado (verifique estoque manualmente).' }));
+                        }
+                        const list = Array.isArray(items) ? items : [];
+                        if (!list.length) {
+                            return syncLinkedOrder(() => res.json({ success: true, msg: 'Status atualizado com sucesso!' }));
+                        }
+                        let pending = list.length;
+                        const done = () => {
+                            pending--;
+                            if (pending === 0) {
+                                syncLinkedOrder(() => res.json({ success: true, msg: 'Status atualizado e estoque devolvido com sucesso!' }));
+                            }
+                        };
+                        list.forEach(item => {
+                            const qty = item ? (Number(item.quantity) || 0) : 0;
+                            if (!item || qty <= 0) return done();
+                            db.run('UPDATE products SET stock = stock + ? WHERE id = ?', [qty, item.product_id], (stErr) => {
+                                if (stErr) console.error('Erro ao devolver estoque do produto ' + item.product_id + ':', stErr);
+                                done();
+                            });
+                        });
+                    });
+                }
+            );
+            return;
+        }
+
+        db.run('UPDATE store_orders SET status = ? WHERE id = ?', [newStatus, orderId], function(err2) {
+            if (err2) {
+                console.error('Erro ao atualizar estado do pedido:', err2);
+                return res.status(500).json({ success: false, msg: 'Erro ao atualizar estado.' });
+            }
+            syncLinkedOrder(() => res.json({ success: true, msg: 'Status atualizado com sucesso!' }));
         });
     });
+});
+
+app.post('/api/store/orders/:id/confirm-delivery', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const orderId = Number(req.params.id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({ success: false, msg: 'ID de pedido inválido.' });
+    }
+
+    db.get(
+        'SELECT id, status, linked_order_id FROM store_orders WHERE id = ? AND client_id = ?',
+        [orderId, req.session.userId],
+        (err, order) => {
+            if (err) {
+                console.error('Erro ao consultar pedido do cliente:', err);
+                return res.status(500).json({ success: false, msg: 'Erro ao consultar pedido.' });
+            }
+            if (!order) return res.status(404).json({ success: false, msg: 'Pedido não encontrado.' });
+            if (order.status === 'Entregue') {
+                return res.json({ success: true, msg: 'Recebimento já confirmado.' });
+            }
+            if (order.status !== 'Enviado') {
+                return res.status(400).json({ success: false, msg: 'Só é possível confirmar o recebimento de pedidos enviados.' });
+            }
+
+            db.run(
+                "UPDATE store_orders SET status = 'Entregue' WHERE id = ? AND client_id = ? AND status = 'Enviado'",
+                [orderId, req.session.userId],
+                function(err2) {
+                    if (err2) {
+                        console.error('Erro ao confirmar entrega:', err2);
+                        return res.status(500).json({ success: false, msg: 'Erro ao confirmar entrega.' });
+                    }
+                    if (this.changes === 0) {
+                        return res.status(409).json({ success: false, msg: 'O status do pedido foi alterado. Atualize a página.' });
+                    }
+                    if (order.linked_order_id) {
+                        db.run(
+                            "UPDATE orders SET status = 'Entregue ao Destinatário' WHERE id = ?",
+                            [order.linked_order_id],
+                            (err3) => {
+                                if (err3) console.error('Erro ao sincronizar encomenda vinculada:', err3);
+                                res.json({ success: true, msg: 'Recebimento confirmado com sucesso!' });
+                            }
+                        );
+                    } else {
+                        res.json({ success: true, msg: 'Recebimento confirmado com sucesso!' });
+                    }
+                }
+            );
+        }
+    );
 });
 
 // ==================================================================
@@ -5208,7 +5619,7 @@ app.get('/api/add-lote-box', (req, res) => {
 // ==========================================
 // ROTA: APAGAR VÍDEO (BANCO E ARQUIVO FÍSICO)
 // ==========================================
-app.delete('/api/videos/:id', (req, res) => {
+app.delete('/api/videos/:id', requireStaffApi, (req, res) => {
     const videoId = req.params.id;
     const fs = require('fs');
     const path = require('path');
