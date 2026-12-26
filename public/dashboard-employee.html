@@ -38,7 +38,7 @@
             }
         }
     </script>
-  <link rel="stylesheet" href="/manecargo-theme.css?v=4.5">
+  <link rel="stylesheet" href="/manecargo-theme.css?v=4.6">
 </head>
 <body class="mc-role-employee" onload="requestNotificationPermission()">
 
@@ -57,7 +57,7 @@
             display: flex;
             align-items: center;
             gap: 10px;
-            color: #fff;
+            color: #0c4a6e;
             font-weight: 800;
             font-size: 18px;
             letter-spacing: 0.03em;
@@ -65,12 +65,12 @@
         }
         body.mc-role-employee .mc-emp-badge {
             font-size: 11px;
-            font-weight: 700;
+            font-weight: 800;
             padding: 3px 9px;
             border-radius: 999px;
-            background: rgba(56, 189, 248, 0.18);
-            border: 1px solid rgba(56, 189, 248, 0.5);
-            color: #e0f2fe;
+            background: #e0f2fe;
+            border: 1px solid #0284c7;
+            color: #0c4a6e;
             text-transform: uppercase;
             letter-spacing: 0.05em;
         }
@@ -93,24 +93,26 @@
             flex: 1;
             min-width: 0;
             scrollbar-width: thin;
-            scrollbar-color: rgba(255,255,255,0.28) transparent;
+            scrollbar-color: rgba(12,74,110,0.3) transparent;
+            mask-image: none !important;
+            -webkit-mask-image: none !important;
         }
         body.mc-role-employee .dashboard-nav .nav-links::-webkit-scrollbar { height: 5px; }
-        body.mc-role-employee .dashboard-nav .nav-links::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.28); border-radius: 99px; }
+        body.mc-role-employee .dashboard-nav .nav-links::-webkit-scrollbar-thumb { background: rgba(12,74,110,0.3); border-radius: 99px; }
         body.mc-role-employee .dashboard-nav .nav-links .mc-nav-sep {
             width: 1px;
             height: 22px;
-            background: rgba(255,255,255,0.22);
+            background: #cbd5e1;
             flex-shrink: 0;
             margin: 0 4px;
         }
         body.mc-role-employee .dashboard-nav .nav-links button {
-            background: rgba(255, 255, 255, 0.09) !important;
-            color: #e2e8f0 !important;
-            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            background: #ffffff !important;
+            color: #0f172a !important;
+            border: 1.5px solid #cbd5e1 !important;
             border-radius: 10px !important;
-            padding: 8px 12px !important;
-            font-size: 12.5px !important;
+            padding: 8px 13px !important;
+            font-size: 13px !important;
             font-weight: 700 !important;
             white-space: nowrap;
             flex-shrink: 0;
@@ -119,42 +121,48 @@
             gap: 6px;
             cursor: pointer;
             transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-            box-shadow: none !important;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
             margin: 0 !important;
         }
         body.mc-role-employee .dashboard-nav .nav-links button:hover {
-            background: rgba(255, 255, 255, 0.18) !important;
-            color: #fff !important;
-            border-color: rgba(212, 175, 55, 0.55) !important;
+            background: #e0f2fe !important;
+            color: #0c4a6e !important;
+            border-color: #38bdf8 !important;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links button:focus-visible {
+            outline: 2px solid #0284c7 !important;
+            outline-offset: 2px !important;
         }
         body.mc-role-employee .dashboard-nav .nav-links button.active,
         body.mc-role-employee .dashboard-nav .nav-links button.mc-adm-active {
             background: #d4af37 !important;
             color: #0b1730 !important;
-            border-color: #f5d061 !important;
+            border-color: #b78b00 !important;
             box-shadow: 0 4px 12px rgba(212, 175, 55, 0.35) !important;
         }
         body.mc-role-employee .dashboard-nav .nav-links button.mc-nav-action {
-            background: rgba(14, 165, 233, 0.2) !important;
-            border-color: rgba(56, 189, 248, 0.45) !important;
-            color: #e0f2fe !important;
+            background: #e0f2fe !important;
+            border-color: #38bdf8 !important;
+            color: #0369a1 !important;
         }
         body.mc-role-employee .dashboard-nav .nav-links button.mc-nav-action:hover {
-            background: rgba(14, 165, 233, 0.34) !important;
+            background: #bae6fd !important;
+            color: #0c4a6e !important;
         }
         body.mc-role-employee .dashboard-nav .nav-links button.mc-nav-logout {
-            background: rgba(220, 38, 38, 0.2) !important;
-            border-color: rgba(248, 113, 113, 0.45) !important;
-            color: #fecaca !important;
+            background: #fee2e2 !important;
+            border-color: #f87171 !important;
+            color: #991b1b !important;
         }
         body.mc-role-employee .dashboard-nav .nav-links button.mc-nav-logout:hover {
             background: #dc2626 !important;
+            border-color: #b91c1c !important;
             color: #fff !important;
         }
         body.mc-role-employee .dashboard-nav .scroll-btn {
-            background: rgba(255, 255, 255, 0.14);
-            color: #fff;
-            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: #ffffff !important;
+            color: #0c4a6e !important;
+            border: 1.5px solid #bae6fd !important;
             width: 32px;
             height: 32px;
             border-radius: 999px;
@@ -164,7 +172,7 @@
             cursor: pointer;
             flex-shrink: 0;
         }
-        body.mc-role-employee .dashboard-nav .scroll-btn:hover { background: rgba(212, 175, 55, 0.35); }
+        body.mc-role-employee .dashboard-nav .scroll-btn:hover { background: #e0f2fe !important; border-color: #38bdf8 !important; }
         @media (max-width: 640px) {
             body.mc-role-employee .dashboard-nav { padding: 10px 12px; }
             body.mc-role-employee .dashboard-nav .scroll-btn { display: none; }
@@ -172,7 +180,7 @@
     </style>
     <nav class="dashboard-nav">
         <div class="mc-emp-brand">
-            <i class="fas fa-shipping-fast" style="color:#d4af37;"></i>
+            <i class="fas fa-shipping-fast" style="color:#b78b00;"></i>
             <span>MANÉ CARGO</span>
             <span class="mc-emp-badge">Funcionário</span>
         </div>
@@ -1108,6 +1116,6 @@ async function verificarConflitoDeValor(event) {
             if(typeof updateDashboardCounters === 'function') updateDashboardCounters();
         });
     </script>
-<script src="/mc-tabs-carousel.js?v=1"></script>
+<script src="/mc-tabs-carousel.js?v=2"></script>
 </body>
 </html>

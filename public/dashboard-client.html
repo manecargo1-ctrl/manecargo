@@ -370,7 +370,7 @@
 }
         
     </style>
-  <link rel="stylesheet" href="/manecargo-theme.css?v=4.5">
+  <link rel="stylesheet" href="/manecargo-theme.css?v=4.6">
 </head>
 <body class="mc-role-client">
 <script>
@@ -560,10 +560,13 @@
         .mc-home-bio-btn { background:#0b4da2; color:#fff; border:none; padding:11px 18px; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; box-shadow:0 4px 12px rgba(11,77,162,.2); transition:.15s; white-space:nowrap; }
         .mc-home-bio-btn:hover { background:#083b7d; transform:translateY(-1px); }
         .mc-home-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
-        .mc-home-stats .stat-card { background:#fff; border:1px solid #e2e8f0; border-bottom-width:4px; border-radius:16px; padding:18px 14px; text-align:center; cursor:pointer; transition:transform .15s, box-shadow .15s; box-shadow:0 4px 12px rgba(15,23,42,.04); }
+        .mc-home-stats .stat-card { opacity:1 !important; visibility:visible !important; background:#fff !important; border:1px solid #e2e8f0; border-bottom-width:4px; border-radius:16px; padding:18px 14px; text-align:center; cursor:pointer; transition:transform .15s, box-shadow .15s; box-shadow:0 4px 12px rgba(15,23,42,.04); }
+        .mc-home-stats .stat-card .stat-number { color:#0f172a !important; }
+        .mc-home-stats .stat-card .stat-label { color:#475569 !important; }
+        .mc-home-stats .stat-card .stat-icon { background:transparent !important; }
         .mc-home-stats .stat-card:hover { transform:translateY(-2px); box-shadow:0 10px 20px rgba(15,23,42,.09); }
         .mc-home-stats .stat-card:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
-        .mc-home-chart-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; margin-bottom:18px; box-shadow:0 6px 18px rgba(15,23,42,.05); }
+        .mc-home-chart-card { opacity:1 !important; visibility:visible !important; background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; margin-bottom:18px; box-shadow:0 6px 18px rgba(15,23,42,.05); }
         .mc-home-chart-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
         .mc-home-chart-head h3 { margin:0; font-size:17px; color:#0f172a; display:flex; align-items:center; gap:8px; }
         .mc-home-pill { font-size:12px; font-weight:700; color:#475569; background:#f1f5f9; padding:5px 11px; border-radius:999px; }
@@ -2116,7 +2119,8 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
         let orders = [];
         try {
             const res = await fetch('/api/orders');
-            orders = await res.json();
+            const payload = await res.json().catch(() => []);
+            orders = Array.isArray(payload) ? payload : [];
         } catch (e) { console.error(e); }
 
         const labels = [];
@@ -2391,6 +2395,6 @@ fetch('/api/user/me') // Certifique-se que essa rota existe no server.js (eu man
 <script src="cici.js"></script>
 
 <div class="mc-floating-bar"><a href="/store.html" class="mc-pill-btn gold"><i class="fa-solid fa-bag-shopping"></i> Loja Mané Cargo</a></div>
-<script src="/mc-tabs-carousel.js?v=1"></script>
+<script src="/mc-tabs-carousel.js?v=2"></script>
 </body>
 </html>

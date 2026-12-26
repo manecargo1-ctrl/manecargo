@@ -7,10 +7,20 @@
       track.dataset.mcCarouselInit="1";
       const origButtons=Array.from(track.children);
       if(origButtons.length<4)return;
+      function makeCloneNonFocusable(el){
+        el.setAttribute("tabindex","-1");
+        el.addEventListener("mousedown",e=>e.preventDefault());
+        el.addEventListener("focus",()=>{try{el.blur();}catch(_){}});
+        el.addEventListener("click",()=>{try{if(document.activeElement===el)el.blur();}catch(_){}});
+      }
       origButtons.forEach(btn=>{
         const clone=btn.cloneNode(true);
         clone.setAttribute("aria-hidden","true");
         clone.classList.add("mc-clone-tab");
+        if(clone.id)clone.removeAttribute("id");
+        clone.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
+        if(clone.matches("button,a,input,select,textarea"))makeCloneNonFocusable(clone);
+        clone.querySelectorAll("button,a,input,select,textarea").forEach(makeCloneNonFocusable);
         track.appendChild(clone);
       });
       let paused=localStorage.getItem("mc_tabs_paused")==="1";
