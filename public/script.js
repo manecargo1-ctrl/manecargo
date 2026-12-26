@@ -5444,74 +5444,77 @@ async function addToShipment(boxId) {
 
 // GERAR PDF DO MANIFESTO
 async function printManifest(shipId) {
-    const res = await fetch(`/api/shipments/manifest/${shipId}`);
-    const data = await res.json();
-    if(!data.success) return alert("Erro ao carregar dados.");
-
-    const s = data.shipment;
-    const items = data.items;
-    let totalWeight = 0;
-
-    // Gera linhas da tabela
-    let rowsHtml = '';
-    items.forEach((item, index) => {
-        const w = parseFloat(item.weight || 0);
-        totalWeight += w;
-        rowsHtml += `
-            <tr style="border-bottom: 1px solid #ccc;">
-                <td style="padding: 8px; text-align: center;">${index + 1}</td>
-                <td style="padding: 8px;">${item.box_code}</td>
-                <td style="padding: 8px;">${item.client_name}<br><small>Doc: ${item.document || '-'}</small></td>
-                <td style="padding: 8px;">${item.country}</td>
-                <td style="padding: 8px; font-size: 11px;">${item.products.substring(0, 50)}</td>
-                <td style="padding: 8px; text-align: center;">${w.toFixed(2)} kg</td>
-            </tr>
-        `;
-    });
-
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     const printArea = document.getElementById('print-area');
-    printArea.innerHTML = `
-        <div class="print-container">
-            <div style="text-align: center; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px;">
-                <h1 style="margin: 0;">MANÉ CARGO LOGÍSTICA</h1>
-                <h2 style="margin: 5px 0;">MANIFESTO DE CARGA INTERNACIONAL</h2>
-                <p style="margin: 0;">LOTE: <strong>${s.code}</strong> | TIPO: ${s.type.toUpperCase()}</p>
-                <p style="margin: 0; font-size: 12px;">Saída: ${new Date(s.departure_date).toLocaleDateString('pt-BR')} | Total Volumes: ${items.length}</p>
-            </div>
+    if (!printArea) return alert('Área de impressão não encontrada nesta tela.');
 
-            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
-                <thead>
-                    <tr style="background: #eee; font-weight: bold;">
-                        <th style="border: 1px solid #000; padding: 5px;">#</th>
-                        <th style="border: 1px solid #000; padding: 5px;">BOX ID</th>
-                        <th style="border: 1px solid #000; padding: 5px;">DESTINATÁRIO</th>
-                        <th style="border: 1px solid #000; padding: 5px;">DESTINO</th>
-                        <th style="border: 1px solid #000; padding: 5px;">CONTEÚDO</th>
-                        <th style="border: 1px solid #000; padding: 5px;">PESO</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${rowsHtml}
-                </tbody>
-                <tfoot>
-                    <tr style="background: #000; color: #fff; font-weight: bold;">
-                        <td colspan="5" style="text-align: right; padding: 8px;">PESO TOTAL EMBARCADO:</td>
-                        <td style="padding: 8px; text-align: center;">${totalWeight.toFixed(2)} kg</td>
-                    </tr>
-                </tfoot>
-            </table>
+    try {
+        const res = await fetch('/api/shipments/manifest/' + encodeURIComponent(shipId));
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito à equipe.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        if (!res.ok) return alert('Erro ' + res.status + ' ao carregar manifesto.');
 
-            <br><br>
-            <div style="text-align: center; font-size: 10px;">
-                <p>Certifico que este manifesto representa fielmente a carga consolidada neste lote.</p>
-                <br>
-                __________________________________________<br>
-                Assinatura Responsável Mané Cargo
-            </div>
-        </div>
-    `;
+        const data = await res.json().catch(() => ({}));
+        if (!data || !data.success || !data.shipment) {
+            return alert(data.msg || 'Erro ao carregar dados do manifesto.');
+        }
 
-    setTimeout(() => { window.print(); }, 500);
+        const s = data.shipment;
+        const items = Array.isArray(data.items) ? data.items : [];
+        let totalWeight = 0;
+
+        const rowsHtml = items.map((item, index) => {
+            if (!item) return '';
+            const w = parseFloat(item.weight) || 0;
+            totalWeight += w;
+            const contentPreview = String(item.products || '-').substring(0, 50);
+            return '<tr style="border-bottom:1px solid #ccc;">'
+                + '<td style="padding:8px; text-align:center;">' + (index + 1) + '</td>'
+                + '<td style="padding:8px;">' + esc(item.box_code || '-') + '</td>'
+                + '<td style="padding:8px;">' + esc(item.client_name || '-') + '<br><small>Doc: ' + esc(item.document || '-') + '</small></td>'
+                + '<td style="padding:8px;">' + esc(item.country || '-') + '</td>'
+                + '<td style="padding:8px; font-size:11px;">' + esc(contentPreview) + '</td>'
+                + '<td style="padding:8px; text-align:center;">' + w.toFixed(2) + ' kg</td>'
+                + '</tr>';
+        }).join('');
+
+        const dt = s.departure_date ? new Date(s.departure_date) : null;
+        const dateStr = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : '-';
+
+        printArea.innerHTML = '<div class="print-container">'
+            + '<div style="text-align:center; margin-bottom:20px; border-bottom:2px solid #000; padding-bottom:10px;">'
+            + '<h1 style="margin:0;">MANÉ CARGO LOGÍSTICA</h1>'
+            + '<h2 style="margin:5px 0;">MANIFESTO DE CARGA INTERNACIONAL</h2>'
+            + '<p style="margin:0;">LOTE: <strong>' + esc(s.code || '-') + '</strong> | TIPO: ' + esc(String(s.type || '-').toUpperCase()) + '</p>'
+            + '<p style="margin:0; font-size:12px;">Saída: ' + esc(dateStr) + ' | Total Volumes: ' + items.length + '</p>'
+            + '</div>'
+            + '<table style="width:100%; border-collapse:collapse; font-size:12px;">'
+            + '<thead><tr style="background:#eee; font-weight:bold;">'
+            + '<th style="border:1px solid #000; padding:5px;">#</th>'
+            + '<th style="border:1px solid #000; padding:5px;">BOX ID</th>'
+            + '<th style="border:1px solid #000; padding:5px;">DESTINATÁRIO</th>'
+            + '<th style="border:1px solid #000; padding:5px;">DESTINO</th>'
+            + '<th style="border:1px solid #000; padding:5px;">CONTEÚDO</th>'
+            + '<th style="border:1px solid #000; padding:5px;">PESO</th>'
+            + '</tr></thead>'
+            + '<tbody>' + (rowsHtml || '<tr><td colspan="6" style="padding:12px; text-align:center;">Nenhum volume neste embarque.</td></tr>') + '</tbody>'
+            + '<tfoot><tr style="background:#000; color:#fff; font-weight:bold;">'
+            + '<td colspan="5" style="text-align:right; padding:8px;">PESO TOTAL EMBARCADO:</td>'
+            + '<td style="padding:8px; text-align:center;">' + totalWeight.toFixed(2) + ' kg</td>'
+            + '</tr></tfoot></table>'
+            + '<br><br><div style="text-align:center; font-size:10px;">'
+            + '<p>Certifico que este manifesto representa fielmente a carga consolidada neste lote.</p>'
+            + '<br>__________________________________________<br>Assinatura Responsável Mané Cargo</div>'
+            + '</div>';
+
+        setTimeout(() => { window.print(); }, 500);
+    } catch (err) {
+        console.error('Erro ao gerar manifesto:', err);
+        alert('Erro de conexão ao gerar manifesto.');
+    }
 }
 // --- FUNÇÃO: EXCLUIR ENCOMENDA ---
 async function deleteOrder(id) {
@@ -9362,45 +9365,70 @@ window.adminProductsCache = [];
 
 async function adicionarProdutoLoja(e) {
     e.preventDefault();
+    const getVal = (id, fallback) => {
+        const el = document.getElementById(id);
+        return el ? el.value : fallback;
+    };
     const formData = new FormData();
-    formData.append('name', document.getElementById('prod-name').value);
-    formData.append('category', document.getElementById('prod-category').value);
-    formData.append('price_brl', document.getElementById('prod-price').value);
-    formData.append('old_price_brl', document.getElementById('prod-old-price')?.value || 0);
-    formData.append('weight_kg', document.getElementById('prod-weight')?.value || 0.5);
-    formData.append('stock', document.getElementById('prod-stock').value);
-    formData.append('description', document.getElementById('prod-desc').value);
+    formData.append('name', getVal('prod-name', ''));
+    formData.append('category', getVal('prod-category', ''));
+    formData.append('price_brl', getVal('prod-price', '0'));
+    formData.append('old_price_brl', getVal('prod-old-price', 0) || 0);
+    formData.append('weight_kg', getVal('prod-weight', 0.5) || 0.5);
+    formData.append('stock', getVal('prod-stock', '0'));
+    formData.append('description', getVal('prod-desc', ''));
 
-    const imageFile = document.getElementById('prod-image').files[0];
+    const imgInput = document.getElementById('prod-image');
+    const imageFile = (imgInput && imgInput.files) ? imgInput.files[0] : null;
     if (imageFile) formData.append('image', imageFile);
 
-    const btn = e.target.querySelector('button[type="submit"]');
-    const oldText = btn.innerHTML;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando na vitrine...';
-    btn.disabled = true;
+    const btn = e.target ? e.target.querySelector('button[type="submit"]') : null;
+    const oldText = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando na vitrine...';
+        btn.disabled = true;
+    }
 
     try {
         const res = await fetch('/api/admin/store/products', { method: 'POST', body: formData });
-        const json = await res.json();
-        if (json.success) {
-            alert("✅ Produto cadastrado com sucesso e já está disponível na loja!");
-            e.target.reset();
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (res.ok && json.success) {
+            alert('✅ Produto cadastrado com sucesso e já está disponível na loja!');
+            if (e.target && typeof e.target.reset === 'function') e.target.reset();
             carregarProdutosAdmin();
         } else {
-            alert("Erro: " + json.msg);
+            alert('Erro: ' + (json.msg || ('HTTP ' + res.status)));
         }
     } catch (err) {
-        alert("Erro de conexão ao salvar produto.");
+        console.error('Erro ao salvar produto:', err);
+        alert('Erro de conexão ao salvar produto.');
     } finally {
-        btn.innerHTML = oldText;
-        btn.disabled = false;
+        if (btn) {
+            btn.innerHTML = oldText;
+            btn.disabled = false;
+        }
     }
 }
 
 async function popularCatalogoDemo() {
-    const res = await fetch('/api/admin/store/seed-demo', { method: 'POST' }).then(r => r.json());
-    alert(res.msg || 'Catálogo atualizado!');
-    carregarProdutosAdmin();
+    try {
+        const res = await fetch('/api/admin/store/seed-demo', { method: 'POST' });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao popular catálogo.'));
+        }
+        alert(json.msg || 'Catálogo atualizado!');
+        carregarProdutosAdmin();
+    } catch (err) {
+        console.error('Erro ao popular catálogo:', err);
+        alert('Erro de conexão ao popular catálogo.');
+    }
 }
 
 async function carregarProdutosAdmin() {
