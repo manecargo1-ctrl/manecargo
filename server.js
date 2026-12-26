@@ -5360,23 +5360,26 @@ app.get('/api/gerar-pix/:banco/:id_fatura', (req, res) => {
 
 // 1. Buscar todos os pedidos da loja (com seus itens)
 app.get('/api/admin/store/orders', (req, res) => {
-    if (req.session.role !== 'admin' && req.session.role !== 'employee') return res.status(403).json({ success: false });
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin' && req.session.role !== 'employee') return res.status(403).json({ success: false, msg: 'Acesso restrito à equipe.' });
 
-    // Busca os pedidos mais recentes primeiro
-    const sql = `SELECT * FROM store_orders ORDER BY created_at DESC`;
+    const sql = 'SELECT * FROM store_orders ORDER BY created_at DESC';
     db.all(sql, [], (err, orders) => {
-        if (err) return res.json({ success: false, msg: "Erro ao buscar pedidos." });
-
-        // Busca todos os itens de uma vez para cruzar os dados
-        db.all(`SELECT * FROM store_order_items`, [], (err2, allItems) => {
-            if (err2) return res.json({ success: false, msg: "Erro ao buscar itens." });
-
-            const pedidosCompletos = orders.map(order => {
-                return {
-                    ...order,
-                    items: allItems.filter(i => i.order_id === order.id)
-                };
-            });
+        if (err) {
+            console.error('Erro ao buscar pedidos da loja:', err);
+            return res.status(500).json({ success: false, msg: 'Erro ao buscar pedidos.' });
+        }
+        db.all('SELECT * FROM store_order_items', [], (err2, allItems) => {
+            if (err2) {
+                console.error('Erro ao buscar itens da loja:', err2);
+                return res.status(500).json({ success: false, msg: 'Erro ao buscar itens.' });
+            }
+            const safeOrders = Array.isArray(orders) ? orders : [];
+            const safeItems = Array.isArray(allItems) ? allItems : [];
+            const pedidosCompletos = safeOrders.map(order => ({
+                ...order,
+                items: safeItems.filter(i => i.order_id === order.id)
+            }));
             res.json({ success: true, orders: pedidosCompletos });
         });
     });
