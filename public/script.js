@@ -6870,26 +6870,26 @@ async function forcePayInvoice(invoiceId) {
 
 // O Administrador clica para abrir a foto do comprovante e aprovar
 function viewReceipt(invoiceId, receiptUrl) {
-    if(!receiptUrl) return alert("Erro: Link do talão não encontrado.");
+    const safeUrl = String(receiptUrl || '').trim();
+    if (!safeUrl || !/^(\/uploads\/|https?:\/\/)/i.test(safeUrl)) {
+        return alert("Erro: Link do comprovante inválido ou não encontrado.");
+    }
 
-    // ISTO FAZ A FOTO ABRIR NUMA NOVA ABA PARA VOCÊ BAIXAR/VER:
-    window.open(receiptUrl, '_blank');
-    
-    // Pergunta se você quer aprovar
+    window.open(safeUrl, '_blank', 'noopener,noreferrer');
+
     setTimeout(async () => {
         const confirmar = confirm("Você abriu o comprovativo na outra aba.\n\nO dinheiro já caiu na sua conta?\nDeseja APROVAR este pagamento agora?");
-        
-        if(confirmar) {
-            try {
-                const res = await fetch(`/api/invoices/${invoiceId}/approve-receipt`, { method: 'POST' });
-                const data = await res.json();
-                if(data.success) {
-                    alert("✅ Pagamento Aprovado com sucesso!");
-                    loadInvoices(); // Fica verdinho como PAGO
-                } else {
-                    alert("Erro ao aprovar: " + data.message);
-                }
-            } catch(err) { alert("Erro de conexão."); }
+        if (!confirmar) return;
+        try {
+            const res = await fetch('/api/invoices/' + encodeURIComponent(invoiceId) + '/approve-receipt', { method: 'POST' });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data || !data.success) {
+                return alert('Erro ao aprovar: ' + ((data && (data.message || data.msg)) || ('Erro ' + res.status)));
+            }
+            alert("✅ Pagamento aprovado com sucesso!");
+            if (typeof loadInvoices === 'function') loadInvoices();
+        } catch (err) {
+            alert("Erro de conexão.");
         }
     }, 1500);
 }
@@ -6905,26 +6905,35 @@ function openEcobankModal(invoiceId) {
 // ==========================================
 async function viewDeliveryPhoto(code) {
     try {
-        // Busca a imagem no servidor apenas quando o usuário clica no botão
-        const response = await fetch(`/api/orders/${code}/photo`);
-        const data = await response.json();
+        const response = await fetch('/api/orders/' + encodeURIComponent(code) + '/photo');
+        const data = await response.json().catch(() => null);
 
-        if (!response.ok || !data.proof_image) {
+        if (!response.ok || !data || !data.proof_image) {
             alert("❌ Foto não encontrada para esta encomenda.");
             return;
         }
 
-        // Cria a tela preta transparente por cima de tudo para mostrar a foto
-        const modal = document.createElement('div');
-        modal.style.cssText = "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:10000; display:flex; justify-content:center; align-items:center; flex-direction:column;";
-        
-        modal.innerHTML = `
-            <img src="${data.proof_image}" style="max-width:90%; max-height:80%; border-radius:10px; border:3px solid #009ee3; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
-            <button onclick="this.parentElement.remove()" style="margin-top:20px; padding:12px 25px; background:#dc3545; color:white; border:none; border-radius:5px; font-size:16px; font-weight:bold; cursor:pointer;"><i class="fas fa-times"></i> Fechar Comprovante</button>
-        `;
-        
-        document.body.appendChild(modal);
+        const safeUrl = String(data.proof_image || '').trim();
+        if (!/^(data:image\/(png|jpe?g|webp|gif);base64,|\/uploads\/|https?:\/\/)/i.test(safeUrl)) {
+            alert("❌ Formato de imagem inválido.");
+            return;
+        }
 
+        const modal = document.createElement('div');
+        modal.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:10000; display:flex; justify-content:center; align-items:center; flex-direction:column;';
+        const img = document.createElement('img');
+        img.src = safeUrl;
+        img.alt = 'Comprovante de entrega';
+        img.style.cssText = 'max-width:90%; max-height:80%; border-radius:10px; border:3px solid #009ee3; box-shadow:0 10px 25px rgba(0,0,0,0.5);';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.cssText = 'margin-top:20px; padding:12px 25px; background:#dc3545; color:white; border:none; border-radius:5px; font-size:16px; font-weight:bold; cursor:pointer;';
+        btn.innerHTML = '<i class="fas fa-times"></i> Fechar Comprovante';
+        btn.onclick = () => modal.remove();
+        modal.onclick = (e) => { if (e.target === modal) modal.remove(); };
+        modal.appendChild(img);
+        modal.appendChild(btn);
+        document.body.appendChild(modal);
     } catch (err) {
         console.error("Erro ao carregar foto:", err);
         alert("❌ Erro de conexão ao buscar a foto do comprovante.");

@@ -469,7 +469,31 @@ const videosFolder = path.join(uploadsFolder, 'videos');
 if (!fs.existsSync(uploadsFolder)) fs.mkdirSync(uploadsFolder, { recursive: true });
 if (!fs.existsSync(videosFolder)) fs.mkdirSync(videosFolder, { recursive: true });
 
-app.use('/uploads', express.static(uploadsFolder));
+app.use('/uploads/receipts', (req, res, next) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).send('Não autorizado.');
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (['admin', 'employee'].includes(req.session.role)) return next();
+    let rawPath = '';
+    try { rawPath = decodeURIComponent(req.path || ''); } catch (_) { return res.status(400).send('Caminho inválido.'); }
+    const fname = path.basename(rawPath);
+    if (!fname || rawPath !== '/' + fname || !/^[a-zA-Z0-9._-]+$/.test(fname)) {
+        return res.status(400).send('Arquivo inválido.');
+    }
+    const receiptPath = '/uploads/receipts/' + fname;
+    db.get('SELECT 1 FROM invoices WHERE receipt_url = ? AND client_id = ? LIMIT 1', [receiptPath, req.session.userId], (e1, row1) => {
+        if (!e1 && row1) return next();
+        db.get('SELECT 1 FROM store_orders WHERE payment_receipt = ? AND client_id = ? LIMIT 1', [receiptPath, req.session.userId], (e2, row2) => {
+            if (!e2 && row2) return next();
+            return res.status(403).send('Acesso negado a este comprovante.');
+        });
+    });
+});
+app.use('/uploads', express.static(uploadsFolder, {
+    setHeaders: (res) => { res.setHeader('X-Content-Type-Options', 'nosniff'); }
+}));
 
 // GERADOR PIX
 function gerarPixCopiaECola(chavePix, nomeTitular, cidadeTitular, valorFatura, idFatura) {
@@ -514,20 +538,36 @@ function gerarPixCopiaECola(chavePix, nomeTitular, cidadeTitular, valorFatura, i
 // ==========================================
 // 📁 CONTROLE RÍGIDO DE UPLOADS (MULTER)
 // ==========================================
+const ALLOWED_UPLOAD_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf', '.csv', '.xlsx', '.xls', '.doc', '.docx', '.txt']);
 const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, uploadsFolder),
-    filename: (req, file, cb) => cb(null, Date.now() + path.extname(file.originalname))
+    filename: (req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+        const safeExt = ALLOWED_UPLOAD_EXTS.has(ext) ? ext : '';
+        cb(null, Date.now() + '-' + Math.random().toString(36).slice(2, 8) + safeExt);
+    }
 });
 
-// Limite para imagens/documentos: 5MB
+// Limite para imagens/documentos: 5MB (bloqueia HTML/SVG/JS/executáveis)
 const upload = multer({
     storage: storage,
-    limits: { fileSize: 5 * 1024 * 1024 }
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase();
+        if (!ALLOWED_UPLOAD_EXTS.has(ext)) {
+            return cb(new Error('Tipo de arquivo não permitido. Envie imagem, PDF ou planilha.'));
+        }
+        cb(null, true);
+    }
 });
 
 const videoStorage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, videosFolder),
-    filename: (req, file, cb) => cb(null, Date.now() + '-' + file.originalname)
+    filename: (req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+        const base = path.basename(file.originalname || 'video', path.extname(file.originalname || '')).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60) || 'video';
+        cb(null, Date.now() + '-' + base + ext);
+    }
 });
 
 // Limite para vídeos: 80MB (antes da compressão automática FFmpeg)
@@ -3791,12 +3831,21 @@ app.get('/api/history', (req, res) => {
 // ROTA DE IMPRESSÃO INTELIGENTE (RECIBO COMPLETO)
 // =======================================================
 app.get('/api/print-receipt/:boxId', (req, res) => {
-    const boxId = req.params.boxId;
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const boxId = Number(req.params.boxId);
+    if (!Number.isInteger(boxId) || boxId <= 0) {
+        return res.status(400).json({ success: false, msg: 'Box inválido.' });
+    }
 
     // 1. Pega a Box selecionada
     db.get("SELECT * FROM boxes WHERE id = ?", [boxId], (err, currentBox) => {
         if (err || !currentBox) {
-            return res.json({ success: false, msg: "Box não encontrado." });
+            return res.status(404).json({ success: false, msg: "Box não encontrado." });
+        }
+        if (!['admin', 'employee'].includes(req.session.role) && String(currentBox.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ success: false, msg: "Acesso negado a este recibo." });
         }
 
         // 2. Busca dados da Encomenda vinculada e do Cliente
