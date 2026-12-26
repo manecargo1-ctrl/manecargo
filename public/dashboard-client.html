@@ -122,13 +122,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Mané Cargo"></span>">
+<meta name="apple-mobile-web-app-title" content="Mané Cargo">
 <meta property="og:title" content="Mané Cargo - Seu Painel VIP">
 <meta property="og:description" content="Acesse seu painel para acompanhar suas encomendas, faturas e atualizações em tempo real!">
-<meta property="og:image" itemprop="image" content="https://Mané Cargo-f6ab.onrender.com/logo.png?v=9">
+<meta property="og:image" itemprop="image" content="https://manecargo.com/logo.png?v=9">
 <meta property="og:image:type" content="image/png">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://Mané Cargo-f6ab.onrender.com/">
+<meta property="og:url" content="https://manecargo.com/">
 <link rel="icon" type="image/png" href="/logo.png?v=9">
 <link rel="apple-touch-icon" href="/logo.png?v=9">
 
@@ -1278,15 +1278,44 @@
             <div id="pay-pane-mp" class="mc-pay-pane" style="display:none;">
                 <div class="mc-pay-note"><i class="fas fa-bolt"></i> Cobrança Pix em Reais (R$) <span class="mc-auto-tag">Baixa automática</span></div>
                 <button type="button" class="mc-pay-cta mc-cta-mp" onclick="copiarPixExato(document.getElementById('pay-order-id').value, 'mp', event)">
-                    <i class="fas fa-qrcode"></i> Copiar Pix Copia e Cola (Mercado Pago)
+                    <i class="fas fa-copy"></i> Copiar Pix Copia e Cola (Mercado Pago)
                 </button>
-                <p class="mc-pay-hint">Gera o código Pix com o valor exato da sua fatura para compensação e aprovação automática.</p>
+                <p class="mc-pay-hint">Escaneie o QR Code ou copie o código Pix abaixo com o valor exato da sua fatura.</p>
+
+                <div id="mp-pix-qr-card" class="mc-pay-card" style="text-align:center; margin-bottom:12px;">
+                    <div class="mc-pay-card-title" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <span>QR Code Pix • Mercado Pago</span>
+                        <strong id="mp-pix-amount-badge" style="color:#059669;"></strong>
+                    </div>
+                    <div id="mp-qrcode-status" style="font-size:12px; color:#64748B; padding:12px 0;">
+                        Carregando QR Code com o valor da fatura...
+                    </div>
+                    <div id="mp-qrcode-wrap" style="display:none; justify-content:center; margin:10px auto 12px;">
+                        <div id="mp-qrcode-box" style="background:#FFFFFF; padding:12px; border-radius:12px; border:1px solid #CBD5E1; display:inline-block;"></div>
+                    </div>
+                    <div id="mp-pix-code-wrap" style="display:none; text-align:left;">
+                        <div style="font-size:11px; font-weight:700; color:#475569; margin-bottom:4px;">PIX COPIA E COLA</div>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <input id="mp-pix-code-input" type="text" readonly onclick="this.select()" style="flex:1; min-width:0; padding:8px 10px; font-size:11px; font-family:monospace; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC; color:#0F172A;" />
+                            <button type="button" class="mc-mini-copy" onclick="copyModalField(document.getElementById('mp-pix-code-input').value, 'Pix Copia e Cola copiado! Cole no app do seu banco.', this)">Copiar</button>
+                        </div>
+                    </div>
+                    <div class="mc-pay-key-box" style="margin-top:12px; text-align:left;">
+                        <div class="mc-pay-key-info">
+                            <small>Chave Pix (CNPJ • Mercado Pago)</small>
+                            <code>21633368000167</code>
+                        </div>
+                        <button type="button" class="mc-mini-copy" onclick="copyModalField('21633368000167', 'Chave Pix CNPJ copiada!', this)">
+                            Copiar
+                        </button>
+                    </div>
+                </div>
 
                 <div class="mc-pay-card">
                     <div class="mc-pay-card-title">Como funciona a aprovação automática</div>
                     <div class="mc-pay-steps">
-                        <div><strong>1.</strong> Clique no botão azul acima para copiar o código Pix.</div>
-                        <div><strong>2.</strong> Abra o app do seu banco e escolha <em>Pix Copia e Cola</em>.</div>
+                        <div><strong>1.</strong> Escaneie o QR Code acima ou clique para copiar o código Pix.</div>
+                        <div><strong>2.</strong> Confirme o pagamento no app do seu banco (valor já preenchido).</div>
                         <div><strong>3.</strong> Após pagar, sua fatura muda para <strong>Pago</strong> automaticamente.</div>
                     </div>
                 </div>
@@ -1692,6 +1721,95 @@ async function copyModalField(valor, mensagemToast, btnEl) {
     showPayToast(mensagemToast || 'Copiado para a área de transferência!');
 }
 
+function desenharQrNoBox(boxEl, codigo, tentativas) {
+    if (!boxEl || !codigo) return;
+    if (typeof QRCode === 'undefined') {
+        if ((tentativas || 0) < 8) {
+            setTimeout(function() { desenharQrNoBox(boxEl, codigo, (tentativas || 0) + 1); }, 250);
+        }
+        return;
+    }
+    boxEl.innerHTML = '';
+    new QRCode(boxEl, {
+        text: codigo,
+        width: 196,
+        height: 196,
+        colorDark: '#000000',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+    });
+}
+
+function renderizarPixMp(dados, idFatura) {
+    window._lastMpQrInvoiceId = String(idFatura || '');
+    var badge = document.getElementById('mp-pix-amount-badge');
+    var statusEl = document.getElementById('mp-qrcode-status');
+    var wrapQr = document.getElementById('mp-qrcode-wrap');
+    var boxQr = document.getElementById('mp-qrcode-box');
+    var wrapCode = document.getElementById('mp-pix-code-wrap');
+    var inputCode = document.getElementById('mp-pix-code-input');
+
+    if (badge) badge.textContent = 'R$ ' + Number(dados.valor || 0).toFixed(2).replace('.', ',');
+    if (inputCode) inputCode.value = dados.pix_copia_cola;
+    if (wrapCode) wrapCode.style.display = 'block';
+    if (wrapQr) wrapQr.style.display = 'flex';
+    if (statusEl) statusEl.style.display = 'none';
+    desenharQrNoBox(boxQr, dados.pix_copia_cola, 0);
+}
+
+async function carregarQrMp(idFatura) {
+    var idStr = String(idFatura || '').trim();
+    if (!idStr || window._mpQrLoading === idStr || window._lastMpQrInvoiceId === idStr) return;
+    window._mpQrLoading = idStr;
+    var statusEl = document.getElementById('mp-qrcode-status');
+    var wrapQr = document.getElementById('mp-qrcode-wrap');
+    var wrapCode = document.getElementById('mp-pix-code-wrap');
+    if (statusEl) {
+        statusEl.textContent = 'Gerando QR Code com o valor da fatura...';
+        statusEl.style.display = 'block';
+    }
+    if (wrapQr) wrapQr.style.display = 'none';
+    if (wrapCode) wrapCode.style.display = 'none';
+    try {
+        var resposta = await fetch('/api/gerar-pix/mp/' + encodeURIComponent(idStr));
+        var dados = await resposta.json().catch(function() { return {}; });
+        if (resposta.ok && dados.sucesso && dados.pix_copia_cola) {
+            renderizarPixMp(dados, idStr);
+        } else if (statusEl) {
+            statusEl.textContent = dados.erro || 'Clique no botão acima para gerar o QR Code.';
+        }
+    } catch (e) {
+        if (statusEl) statusEl.textContent = 'Erro de conexão ao gerar o QR Code.';
+    } finally {
+        window._mpQrLoading = null;
+    }
+}
+
+(function iniciarObservadorQrMp() {
+    var timer = null;
+    function checarAbaMp() {
+        clearTimeout(timer);
+        timer = setTimeout(function() {
+            var modal = document.getElementById('modal-payment');
+            var pane = document.getElementById('pay-pane-mp');
+            var orderInput = document.getElementById('pay-order-id');
+            if (!modal || !pane || !orderInput) return;
+            if (getComputedStyle(modal).display !== 'none' && getComputedStyle(pane).display !== 'none' && (orderInput.value || '').trim()) {
+                carregarQrMp(orderInput.value);
+            }
+        }, 100);
+    }
+    function ligar() {
+        var obs = new MutationObserver(checarAbaMp);
+        var modal = document.getElementById('modal-payment');
+        var pane = document.getElementById('pay-pane-mp');
+        if (modal) obs.observe(modal, { attributes: true, attributeFilter: ['style', 'class'] });
+        if (pane) obs.observe(pane, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar);
+    else ligar();
+})();
+
 async function copiarPixExato(idFatura, banco, eventoClique) {
     if (!idFatura) {
         showPayToast('Fatura não identificada.');
@@ -1717,6 +1835,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
         }
 
         if (dados.sucesso && dados.pix_copia_cola) {
+            if (banco === 'mp') renderizarPixMp(dados, idFatura);
             var nomeBanco = banco === 'mp' ? 'Mercado Pago' : ((banco === 'cora' || banco === 'c6') ? 'Banco Cora' : 'Mané Cargo');
             var valorFmt = Number(dados.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             await copyModalField(
@@ -2155,7 +2274,7 @@ fetch('/api/user/me') // Certifique-se que essa rota existe no server.js (eu man
     // ==============================================================
     
     // COLE A SUA CHAVE PÚBLICA DO RENDER AQUI DENTRO DAS ASPAS! 👇
-    const CHAVE_PUBLICA_VAPID = 'BHz6ezs_RX0nln77mT3xRFrBpf6WhAWwiedXWOwDoRl90r32Iwmgx4ROqxzLRWhwXHc_pvIejfWcKNOaPNFzEsY';
+    const CHAVE_PUBLICA_VAPID = 'BC_ylCT7QAt-2kzuS3XTO0wGEmZOJp1Xi6IJ1fBfwsrY7jY701iMl4gYgvOYHxXxzBJIGLUva-hgmH7gI0zVVlY';
 
     // Função que converte a chave para o formato que o navegador exige
     function urlBase64ToUint8Array(base64String) {
@@ -2184,18 +2303,26 @@ fetch('/api/user/me') // Certifique-se que essa rota existe no server.js (eu man
                 const register = await navigator.serviceWorker.register('/sw.js');
                 await navigator.serviceWorker.ready;
 
+                const existingSub = await register.pushManager.getSubscription();
+                if (existingSub) {
+                    await existingSub.unsubscribe();
+                }
+
                 const subscription = await register.pushManager.subscribe({
                     userVisibleOnly: true,
                     applicationServerKey: urlBase64ToUint8Array(CHAVE_PUBLICA_VAPID)
                 });
 
                 // Envia a assinatura pro seu server.js salvar no banco
-                await fetch('/subscribe', {
+                const resPush = await fetch('/api/notifications/subscribe', {
                     method: 'POST',
                     body: JSON.stringify(subscription),
-                    headers: { 'Content-Type': 'application/json' }
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin'
                 });
-                
+                if (!resPush.ok) {
+                    throw new Error('Falha ao salvar inscrição Push (HTTP ' + resPush.status + ')');
+                }
                 console.log('✅ Inscrição Push atualizada com a chave nova!');
                 
             } else if (permission === 'denied') {

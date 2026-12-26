@@ -585,7 +585,6 @@ document.getElementById('register-form')?.addEventListener('submit', async (e) =
     const oldText = btn.innerText;
     btn.innerText = "Verificando...";
     btn.disabled = true;
-        if (btnNative) btnNative.disabled = true;
 
     try {
         const res = await fetch('/api/register', { 
@@ -610,7 +609,6 @@ document.getElementById('register-form')?.addEventListener('submit', async (e) =
     } finally {
         btn.innerText = oldText;
         btn.disabled = false;
-        if (btnNative) btnNative.disabled = false;
     }
 });
 function showSection(sectionId) {
@@ -6927,7 +6925,7 @@ async function registerPush() {
             };
 
             // ⚠️ A CHAVE EXATA DO SEU .ENV
-            const publicVapidKey = 'BHz6ezs_RX0nln77mT3xRFrBpf6WhAWwiedXWOwDoRl90r32Iwmgx4ROqxzLRWhwXHc_pvIejfWcKNOaPNFzEsY';
+            const publicVapidKey = 'BC_ylCT7QAt-2kzuS3XTO0wGEmZOJp1Xi6IJ1fBfwsrY7jY701iMl4gYgvOYHxXxzBJIGLUva-hgmH7gI0zVVlY';
             const convertedKey = urlBase64ToUint8Array(publicVapidKey);
 
             // Cria a nova inscrição limpinha
@@ -9869,7 +9867,7 @@ async function dispararPromoçaoEstoque() {
         if (data.success && topStock.length > 0 && topStock[0]) {
             const produtoMaisEstoque = topStock[0];
             const nome = produtoMaisEstoque.name || 'Produto';
-            const msgSugestao = '🔥 *PROMOÇÃO RELÂMPAGO MANÉ CARGO* 🔥\n\nAproveite agora: *' + nome + '* em estoque! 📦\n\nGaranta o seu antes que acabe direto no nosso painel.\n🔗 https://manecargo.onrender.com';
+            const msgSugestao = '🔥 *PROMOÇÃO RELÂMPAGO MANÉ CARGO* 🔥\n\nAproveite agora: *' + nome + '* em estoque! 📦\n\nGaranta o seu antes que acabe direto no nosso painel.\n🔗 https://manecargo.com';
             const subj = document.getElementById('broadcast-subject');
             const msgEl = document.getElementById('broadcast-message');
             if (subj) subj.value = 'Promoção: ' + nome;

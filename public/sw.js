@@ -1,4 +1,4 @@
-const CACHE_NAME = 'manecargo-v1796857204052';
+const CACHE_NAME = 'manecargo-v1798054323163';
 const ASSETS = ['/logo.png', '/style.css', '/cici.css'];
 
 self.addEventListener('install', event => {

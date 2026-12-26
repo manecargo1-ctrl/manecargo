@@ -6,6 +6,7 @@
   <title>Mané Cargo Store — Compras Internacionais Multi-Moeda & Logística</title>
   <link rel="icon" type="image/png" href="/logo.png" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --navy: #0B192C;
@@ -1168,12 +1169,38 @@
         const pixRes = await resp.json().catch(() => ({}));
         const pixBox = document.getElementById('pixDynamicBox');
         if (pixBox && pixRes && pixRes.sucesso && pixRes.pix_copia_cola) {
-          const codeEsc = escStore(pixRes.pix_copia_cola);
-          pixBox.innerHTML = '<div style="font-size:11px;font-weight:800;color:#059669;margin-bottom:4px;">PIX COPIA E COLA (VALOR EXATO: R$ ' + brl.toFixed(2) + '):</div>'
+          const pixCode = String(pixRes.pix_copia_cola);
+          pixBox.innerHTML = '<div style="text-align:center;margin:12px 0;">'
+            + '<div style="font-size:11px;font-weight:800;color:#059669;margin-bottom:8px;">QR CODE PIX (VALOR EXATO: R$ ' + brl.toFixed(2).replace('.', ',') + ')</div>'
+            + '<div id="storePixQr" style="display:inline-block;background:#fff;padding:10px;border-radius:12px;border:1px solid #CBD5E1;"></div>'
+            + '</div>'
+            + '<div style="font-size:11px;font-weight:800;color:#059669;margin-bottom:4px;">PIX COPIA E COLA:</div>'
             + '<div style="display:flex;gap:8px;align-items:center;">'
-            + '<input readonly value="' + codeEsc + '" style="flex:1;padding:7px;font-size:11px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;" />'
-            + '<button type="button" data-copy="' + codeEsc + '" onclick="copyPayText(this.dataset.copy, this)" style="background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;">Copiar PIX</button>'
+            + '<input id="storePixCodeInput" readonly onclick="this.select()" style="flex:1;min-width:0;padding:8px;font-size:11px;font-family:monospace;border:1px solid #CBD5E1;border-radius:6px;background:#fff;" />'
+            + '<button type="button" id="storePixCopyBtn" style="background:#059669;color:#fff;border:none;padding:8px 12px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;">Copiar PIX</button>'
             + '</div>';
+          const codeInput = document.getElementById('storePixCodeInput');
+          const copyBtn = document.getElementById('storePixCopyBtn');
+          if (codeInput) codeInput.value = pixCode;
+          if (copyBtn) copyBtn.onclick = function () { copyPayText(pixCode, this); };
+          const renderStoreQr = (tries) => {
+            const qrEl = document.getElementById('storePixQr');
+            if (!qrEl) return;
+            if (typeof QRCode !== 'undefined') {
+              qrEl.innerHTML = '';
+              new QRCode(qrEl, {
+                text: pixCode,
+                width: 196,
+                height: 196,
+                colorDark: '#000000',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.M
+              });
+            } else if (tries < 8) {
+              setTimeout(() => renderStoreQr(tries + 1), 250);
+            }
+          };
+          renderStoreQr(0);
         }
       } catch (_) {}
     }

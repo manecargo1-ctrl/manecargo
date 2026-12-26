@@ -615,6 +615,7 @@ if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
 
 async function sendEmailHtml(to, subject, title, message) {
     if (!to || to.includes('undefined')) return;
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) return;
 
     const senderEmail = process.env.EMAIL_USER;
     const htmlContent = `
@@ -651,6 +652,8 @@ async function sendEmailHtml(to, subject, title, message) {
 
 // BACKUP AUTOMÁTICO DIÁRIO (CORRIGIDO PARA O DISCO PERMANENTE)
 cron.schedule('0 3 * * *', async () => {
+    // Desativado: backup consistente (WAL) já roda via cron do Ubuntu (/usr/local/bin/backup-manecargo.sh)
+    return;
     console.log('⏳ Iniciando backup automático do banco de dados...');
     const adminEmail = process.env.BACKUP_EMAIL || process.env.EMAIL_USER || '';
 
@@ -3861,6 +3864,9 @@ app.post('/api/recover-password', (req, res) => {
     const { email } = req.body;
 
     if (!email) return res.json({ success: false, msg: "E-mail é obrigatório." });
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+        return res.json({ success: false, msg: "Recuperação por e-mail indisponível no momento. Solicite uma nova senha ao suporte." });
+    }
 
     // --- REMOVI O BLOCO "IF" QUE BLOQUEAVA ADMIN/EMPLOYEE AQUI ---
     // Motivo: A consulta SQL abaixo já filtra "AND role = 'client'".
@@ -3886,7 +3892,7 @@ app.post('/api/recover-password', (req, res) => {
             }
 
             const mailOptions = {
-                from: '"Mané Cargo" <seu_email_aqui@gmail.com>',
+                from: `"Mané Cargo" <${process.env.EMAIL_USER}>`,
                 to: user.email,
                 subject: 'Sua Nova Senha - Mané Cargo',
                 html: `
@@ -5588,10 +5594,10 @@ async function enviarNotificacaoNaTela(userId, titulo, mensagem, linkDestino = '
             console.log(`🔔 Notificação de tela enviada com sucesso para o User ID: ${userId}`);
 
         } catch (error) {
-            console.error(`❌ Erro ao enviar notificação para o User ID ${userId}:`, error.message);
+            console.error(`❌ Erro ao enviar notificação para o User ID ${userId} (status ${error.statusCode || "?"}):`, error.message);
 
             // Se o erro for 410, significa que o cliente desinstalou o app ou bloqueou. Limpamos do banco.
-            if (error.statusCode === 410) {
+            if (error.statusCode === 410 || error.statusCode === 404) {
                 db.run("UPDATE users SET push_subscription = NULL WHERE id = ?", [userId]);
                 console.log(`🗑️ Permissão de notificação removida (Cliente ID ${userId} bloqueou/revogou).`);
             }
