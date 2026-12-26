@@ -747,18 +747,44 @@
         .mc-rec-select { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; font-weight:700; font-size:13px; color:#0b4da2; background:#f8fafc; cursor:pointer; max-width:240px; }
         .mc-rec-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
         .mc-rec-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-rec-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; padding:5px; background:#f1f5f9; border-radius:12px; }
+        .mc-rec-tab { flex:1; min-width:110px; padding:9px 12px; border:none; border-radius:9px; background:transparent; color:#475569; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; transition:.15s; }
+        .mc-rec-tab.active { background:#fff; color:#0b4da2; box-shadow:0 2px 6px rgba(15,23,42,.08); }
+        .mc-rec-count { font-size:11px; padding:2px 7px; border-radius:999px; background:#e2e8f0; color:#334155; font-weight:800; }
+        .mc-rec-tab.active .mc-rec-count { background:#dbeafe; color:#1d4ed8; }
         .mc-rec-subhead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 12px; }
         .mc-rec-subhead h4 { margin:0; font-size:15px; color:#0f172a; display:flex; align-items:center; gap:7px; }
         .mc-rec-full-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:12px; }
+        .mc-rec-full-card { background:#f8fafc; border:1px solid #cbd5e1; border-radius:14px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; }
+        .mc-rec-full-btn { background:#0b4da2; color:#f5c518; border:1px solid #0b4da2; padding:7px 12px; font-size:11px; font-weight:800; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+        .mc-rec-full-btn:hover { filter:brightness(1.08); }
         .mc-rec-table { width:100%; border-collapse:collapse; }
         .mc-rec-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
         .mc-rec-table td { padding:13px 12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
         .mc-rec-table tr:last-child td { border-bottom:none; }
         .mc-rec-table th:last-child, .mc-rec-table td:last-child { text-align:center; }
+        .mc-rec-actions { display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+        .mc-rec-btn-ind { background:#0f172a; color:#f5c518; border:1px solid #d4af37; padding:6px 11px; font-size:11px; font-weight:700; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
+        .mc-rec-btn-all { background:#0b4da2; color:#fff; border:none; padding:6px 11px; font-size:11px; font-weight:700; border-radius:8px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
+        .mc-rec-state { text-align:center; padding:24px 14px; color:#64748b; font-size:13px; grid-column:1/-1; }
+        .mc-rec-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-rec-state.error strong { color:#b91c1c; }
+        .mc-rec-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
         @media (max-width:640px) {
             .mc-rec-card { padding:14px; }
-            .mc-rec-controls, .mc-rec-select { width:100%; max-width:none; }
-            .mc-rec-refresh { width:100%; }
+            .mc-rec-controls, .mc-rec-select, .mc-rec-refresh { width:100%; max-width:none; }
+            .mc-rec-tab { min-width:calc(33% - 6px); font-size:12px; padding:8px 6px; }
+            .mc-rec-table thead { display:none; }
+            .mc-rec-table, .mc-rec-table tbody, .mc-rec-table tr, .mc-rec-table td { display:block; width:100%; box-sizing:border-box; }
+            .mc-rec-table tr { border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+            .mc-rec-table td { border:none; padding:6px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:right; }
+            .mc-rec-table td::before { content:attr(data-label); font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; text-align:left; flex-shrink:0; }
+            .mc-rec-table td:last-child { padding-top:10px; margin-top:4px; border-top:1px dashed #e2e8f0; justify-content:center; }
+            .mc-rec-table td:last-child::before { display:none; }
+            .mc-rec-actions { width:100%; }
+            .mc-rec-btn-ind, .mc-rec-btn-all { flex:1; justify-content:center; padding:9px 10px; }
+            .mc-rec-table td.mc-rec-state-cell { display:block; text-align:center; }
+            .mc-rec-table td.mc-rec-state-cell::before { display:none; }
         }
     </style>
     <div class="mc-rec-card">
@@ -768,11 +794,16 @@
                 <p>Emita recibos individuais por box ou consolidados por encomenda.</p>
             </div>
             <div class="mc-rec-controls">
-                <select id="receipts-lot-filter" class="mc-rec-select" onchange="loadReceipts()" aria-label="Filtrar por lote">
+                <select id="receipts-lot-filter" class="mc-rec-select" onchange="mcSetReceiptLot(this.value)" aria-label="Filtrar por lote">
                     <option value="">📦 Todos os Envios/Lotes</option>
                 </select>
                 <button type="button" onclick="loadReceipts()" class="mc-rec-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
             </div>
+        </div>
+        <div id="mc-rec-tabs" class="mc-rec-tabs" role="tablist" aria-label="Filtrar recibos por status">
+            <button type="button" class="mc-rec-tab active" data-rec-tab="active" role="tab" aria-selected="true" onclick="mcSetReceiptTab('active')">Em andamento <span class="mc-rec-count" id="mc-rec-count-active">0</span></button>
+            <button type="button" class="mc-rec-tab" data-rec-tab="delivered" role="tab" aria-selected="false" onclick="mcSetReceiptTab('delivered')">Entregues <span class="mc-rec-count" id="mc-rec-count-delivered">0</span></button>
+            <button type="button" class="mc-rec-tab" data-rec-tab="all" role="tab" aria-selected="false" onclick="mcSetReceiptTab('all')">Todos <span class="mc-rec-count" id="mc-rec-count-all">0</span></button>
         </div>
         <div class="mc-rec-subhead">
             <h4><i class="fas fa-layer-group" style="color:#0284c7;"></i> Recibos Completos por Encomenda</h4>
@@ -1667,7 +1698,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=5.2"></script>
+    <script src="script.js?v=5.3"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar

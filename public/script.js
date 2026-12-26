@@ -4097,182 +4097,243 @@ async function apagarEtiquetasSelecionadas() {
 // ============================================================
 let receiptsLimit = 50;
 
+function mcIsBoxDelivered(b) {
+    const s1 = String((b && b.order_status) || '').toLowerCase().trim();
+    const s2 = String((b && b.status) || '').toLowerCase().trim();
+    return s1 === 'entregue' || s2 === 'entregue';
+}
+
+window.mcSetReceiptTab = function(tab) {
+    window.mcReceiptTab = tab || 'active';
+    window.verHistoricoCompleto = (window.mcReceiptTab === 'all');
+    if (Array.isArray(window._mcRecCache)) {
+        mcRenderReceipts(window._mcRecCache);
+    } else {
+        loadReceipts();
+    }
+};
+
+window.mcSetReceiptLot = function(lot) {
+    window._mcRecLot = lot || '';
+    if (Array.isArray(window._mcRecCache)) {
+        mcRenderReceipts(window._mcRecCache);
+    } else {
+        loadReceipts();
+    }
+};
+
+function mcRenderReceipts(allBoxes) {
+    const list = document.getElementById('receipts-list');
+    const fullList = document.getElementById('full-receipts-list');
+    if (!list) return;
+
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
+    const thClient = document.getElementById('rec-col-client');
+    if (thClient) thClient.style.display = isClient ? 'none' : '';
+
+    let scoped = Array.isArray(allBoxes) ? allBoxes.slice() : [];
+    if (isClient) {
+        scoped = scoped.filter(b => String(b.client_id) === String(currentUser.id));
+    }
+
+    const filterSelect = document.getElementById('receipts-lot-filter');
+    const selectedLot = (typeof window._mcRecLot === 'string' && filterSelect)
+        ? window._mcRecLot
+        : (filterSelect ? filterSelect.value : '');
+
+    if (filterSelect) {
+        const lotesUnicos = [...new Set(scoped.map(b => b.lote || 'Sem Lote'))].sort();
+        let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
+        lotesUnicos.forEach(l => {
+            htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>';
+        });
+        filterSelect.innerHTML = htmlFiltro;
+        if (lotesUnicos.includes(selectedLot) || selectedLot === '') {
+            filterSelect.value = selectedLot;
+        } else {
+            window._mcRecLot = '';
+            filterSelect.value = '';
+        }
+    }
+    const activeLot = filterSelect ? filterSelect.value : '';
+
+    const lotFiltered = activeLot !== ''
+        ? scoped.filter(b => (b.lote || 'Sem Lote') === activeLot)
+        : scoped;
+
+    const activeCount = lotFiltered.filter(b => !mcIsBoxDelivered(b)).length;
+    const deliveredCount = lotFiltered.filter(b => mcIsBoxDelivered(b)).length;
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setTxt('mc-rec-count-active', String(activeCount));
+    setTxt('mc-rec-count-delivered', String(deliveredCount));
+    setTxt('mc-rec-count-all', String(lotFiltered.length));
+
+    const hasTabs = Boolean(document.getElementById('mc-rec-tabs'));
+    if (typeof window.mcReceiptTab === 'undefined') {
+        window.mcReceiptTab = window.verHistoricoCompleto ? 'all' : 'active';
+    }
+    const activeTab = (isClient && hasTabs) ? window.mcReceiptTab : 'all';
+    if (hasTabs) {
+        document.querySelectorAll('.mc-rec-tab').forEach(btn => {
+            const on = btn.getAttribute('data-rec-tab') === activeTab;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+    }
+
+    let boxes = lotFiltered.slice();
+    if (isClient && hasTabs) {
+        if (activeTab === 'active') boxes = boxes.filter(b => !mcIsBoxDelivered(b));
+        else if (activeTab === 'delivered') boxes = boxes.filter(b => mcIsBoxDelivered(b));
+    } else if (isClient && !window.verHistoricoCompleto) {
+        boxes = boxes.filter(b => !mcIsBoxDelivered(b));
+    }
+
+    if (boxes.length === 0) {
+        const goDelivBtn = (isClient && hasTabs && activeTab === 'active' && deliveredCount > 0)
+            ? '<br><button type="button" onclick="mcSetReceiptTab(\'delivered\')">Ver ' + deliveredCount + ' recibo(s) de entregas concluídas</button>'
+            : '';
+        const emptyMsg = (activeTab === 'active' && deliveredCount > 0)
+            ? 'Nenhum recibo em andamento agora.'
+            : (activeTab === 'delivered' ? 'Nenhum recibo de entrega concluída ainda.' : 'Nenhum recibo encontrado para este filtro.');
+        list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state"><strong>Nada por aqui</strong>' + esc(emptyMsg) + goDelivBtn + '</div></td></tr>';
+        if (fullList) fullList.innerHTML = '<div class="mc-rec-state">' + esc(emptyMsg) + '</div>';
+        return;
+    }
+
+    boxes.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+    const priceKg = Number(typeof globalPricePerKg !== 'undefined' ? globalPricePerKg : 0) || 0;
+
+    const gruposPorEncomenda = new Map();
+    boxes.forEach(box => {
+        const loteDaCaixa = box.lote || 'Sem Lote';
+        if (!box.order_id) return;
+        const oid = Number(box.order_id);
+        if (!gruposPorEncomenda.has(oid)) {
+            gruposPorEncomenda.set(oid, {
+                order_id: oid,
+                order_code: box.order_code || ('#' + oid),
+                client_name: box.client_name || 'Cliente',
+                lote: loteDaCaixa,
+                boxes: [],
+                total_valor: 0
+            });
+        }
+        const grp = gruposPorEncomenda.get(oid);
+        grp.boxes.push(String(box.box_code || '-'));
+        const peso = parseFloat(box.order_weight || 0) || 0;
+        const freteEst = peso * priceKg;
+        const vFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEst;
+        const vNf = parseFloat(box.nf_amount) || 0;
+        grp.total_valor += (vFrete + vNf);
+    });
+
+    if (fullList) {
+        const grupos = Array.from(gruposPorEncomenda.values());
+        if (grupos.length === 0) {
+            fullList.innerHTML = '<div class="mc-rec-state">Nenhum recibo completo para este filtro.</div>';
+        } else {
+            fullList.innerHTML = grupos.slice(0, 30).map(g => {
+                const boxesTxt = g.boxes.map(c => '#' + esc(c)).join(', ');
+                return '<div class="mc-rec-full-card">'
+                    + '<div>'
+                    + '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">'
+                    + '<strong style="color:#0b4da2; font-size:13.5px;">' + esc(g.client_name) + '</strong>'
+                    + '<span style="background:#e0f2fe; color:#0369a1; font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:999px;">' + g.boxes.length + ' box(es)</span>'
+                    + '</div>'
+                    + '<div style="font-size:12px; color:#475569; margin-top:5px;"><strong>Encomenda:</strong> ' + esc(g.order_code) + ' • <strong>Lote:</strong> ' + esc(g.lote) + '</div>'
+                    + '<div style="font-size:11.5px; color:#64748b; margin-top:3px;"><strong>Boxes:</strong> ' + boxesTxt + '</div>'
+                    + '</div>'
+                    + '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:8px; border-top:1px dashed #cbd5e1;">'
+                    + '<strong style="color:#059669; font-size:13.5px;">' + g.total_valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + '</strong>'
+                    + '<button type="button" class="mc-rec-full-btn" onclick="printFullReceipt(' + Number(g.order_id) + ')"><i class="fas fa-file-invoice"></i> RECIBO COMPLETO</button>'
+                    + '</div></div>';
+            }).join('');
+        }
+    }
+
+    let htmlBuffer = '';
+    let renderizados = 0;
+    const limit = Number(typeof receiptsLimit !== 'undefined' ? receiptsLimit : 50) || 50;
+
+    for (let i = 0; i < boxes.length; i++) {
+        const box = boxes[i];
+        if (renderizados >= limit) break;
+
+        const peso = parseFloat(box.order_weight || 0) || 0;
+        const freteEstimado = peso * priceKg;
+        const valorFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEstimado;
+        const valorNf = parseFloat(box.nf_amount) || 0;
+        const valorReais = (valorFrete + valorNf).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const prodRaw = String(box.products || '---');
+        const prodShort = prodRaw.length > 34 ? prodRaw.substring(0, 34) + '...' : prodRaw;
+        const clientCol = isClient ? '' : '<td data-label="Cliente">' + esc(box.client_name || 'Desconhecido') + '</td>';
+        const boxIdNum = Number(box.id) || 0;
+        const orderIdNum = Number(box.order_id) || 0;
+        const btnCompletoRow = orderIdNum > 0
+            ? '<button type="button" class="mc-rec-btn-all" onclick="printFullReceipt(' + orderIdNum + ')" title="Recibo Completo da Encomenda"><i class="fas fa-layer-group"></i> COMPLETO</button>'
+            : '';
+
+        htmlBuffer += '<tr>'
+            + '<td data-label="N° Box"><strong style="color:#0b4da2;">#' + esc(box.box_code || '-') + '</strong></td>'
+            + clientCol
+            + '<td data-label="Conteúdo"><small>' + esc(prodShort) + '</small></td>'
+            + '<td data-label="Peso">' + peso.toFixed(2) + ' kg</td>'
+            + '<td data-label="Valor" style="font-weight:700; color:#0b4da2;">' + esc(valorReais) + '</td>'
+            + '<td data-label="Ação"><div class="mc-rec-actions"><button type="button" class="mc-rec-btn-ind" onclick="printReceipt(' + boxIdNum + ')"><i class="fas fa-print"></i> RECIBO</button>' + btnCompletoRow + '</div></td>'
+            + '</tr>';
+        renderizados++;
+    }
+
+    if (boxes.length > limit) {
+        htmlBuffer += '<tr><td colspan="6" class="mc-rec-state-cell" style="text-align:center; padding:18px;">'
+            + '<button type="button" onclick="loadMoreReceipts()" style="background:#0284c7; color:#fff; border:none; padding:10px 20px; border-radius:10px; cursor:pointer; font-weight:700; width:100%; max-width:300px;">'
+            + '<i class="fas fa-chevron-down"></i> Mostrar recibos antigos...</button></td></tr>';
+    }
+
+    list.innerHTML = htmlBuffer;
+}
+
 async function loadReceipts() {
     const list = document.getElementById('receipts-list');
     const fullList = document.getElementById('full-receipts-list');
     if (!list) return;
 
-    list.innerHTML = '<tr><td colspan="6" align="center">Carregando recibos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
-    if (fullList) {
-        fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Agrupando encomendas...</div>';
-    }
+    list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell" style="text-align:center; padding:20px;">Carregando recibos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+    if (fullList) fullList.innerHTML = '<div class="mc-rec-state">Agrupando encomendas...</div>';
 
     try {
         const response = await fetch('/api/boxes');
-        let boxes = response.ok ? await response.json() : [];
-
-        if (currentUser && currentUser.role === 'client') {
-            boxes = boxes.filter(b => b.client_id === currentUser.id);
-        }
-        if (currentUser && currentUser.role === 'client' && !window.verHistoricoCompleto) {
-            boxes = boxes.filter(b => String(b.order_status).toLowerCase() !== 'entregue' && String(b.status).toLowerCase() !== 'entregue');
-        }
-
-        if (boxes.length === 0) {
-            list.innerHTML = '<tr><td colspan="6" align="center">Nenhum recibo disponível.</td></tr>';
-            if (fullList) fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Nenhuma encomenda consolidada disponível.</div>';
+        if (response.status === 401) {
+            list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Sessão expirada</strong>Faça login novamente para ver seus recibos.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            if (fullList) fullList.innerHTML = '';
             return;
         }
-
-        const filterSelect = document.getElementById('receipts-lot-filter');
-        const loteSelecionado = filterSelect ? filterSelect.value : '';
-
-        if (filterSelect) {
-            const todosOsLotes = boxes.map(b => b.lote || 'Sem Lote');
-            const lotesUnicos = [...new Set(todosOsLotes)];
-
-            let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
-            lotesUnicos.sort().forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
-            });
-
-            filterSelect.innerHTML = htmlFiltro;
-            if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
-                filterSelect.value = loteSelecionado;
-            }
+        if (response.status === 429) {
+            list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e clique em atualizar.<br><button type="button" onclick="loadReceipts()">Tentar novamente</button></div></td></tr>';
+            if (fullList) fullList.innerHTML = '';
+            return;
         }
-
-        boxes.sort((a, b) => b.id - a.id);
-
-        // Agrupa caixas por order_id para os Recibos Completos
-        const gruposPorEncomenda = new Map();
-        boxes.forEach(box => {
-            const loteDaCaixa = box.lote || 'Sem Lote';
-            if (loteSelecionado !== '' && loteDaCaixa !== loteSelecionado) return;
-            if (!box.order_id) return;
-
-            if (!gruposPorEncomenda.has(box.order_id)) {
-                gruposPorEncomenda.set(box.order_id, {
-                    order_id: box.order_id,
-                    order_code: box.order_code || ('#' + box.order_id),
-                    client_name: box.client_name || 'Cliente',
-                    lote: loteDaCaixa,
-                    boxes: [],
-                    total_peso: parseFloat(box.order_weight || 0),
-                    total_valor: 0
-                });
-            }
-            const grp = gruposPorEncomenda.get(box.order_id);
-            grp.boxes.push(box.box_code);
-            const peso = parseFloat(box.order_weight || 0);
-            const freteEst = peso * globalPricePerKg;
-            const vFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEst;
-            const vNf = parseFloat(box.nf_amount) || 0;
-            grp.total_valor += (vFrete + vNf);
-        });
-
-        if (fullList) {
-            const grupos = Array.from(gruposPorEncomenda.values());
-            if (grupos.length === 0) {
-                fullList.innerHTML = '<div style="font-size:12px; color:#64748b;">Nenhum recibo completo para este filtro.</div>';
-            } else {
-                fullList.innerHTML = grupos.slice(0, 30).map(g => `
-                    <div style="background:#fff; border:1px solid #cbd5e1; border-radius:10px; padding:12px; display:flex; flex-direction:column; justify-content:space-between; gap:8px; box-shadow:0 2px 6px rgba(15,23,42,0.05);">
-                        <div>
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                                <strong style="color:#0b4da2; font-size:13.5px;">${g.client_name}</strong>
-                                <span style="background:#e0f2fe; color:#0369a1; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px;">${g.boxes.length} box(es)</span>
-                            </div>
-                            <div style="font-size:11.5px; color:#475569; margin-top:4px;">
-                                <strong>Encomenda:</strong> ${g.order_code} • <strong>Lote:</strong> ${g.lote}
-                            </div>
-                            <div style="font-size:11px; color:#64748b; margin-top:2px;">
-                                <strong>Boxes:</strong> ${g.boxes.map(c => '#' + c).join(', ')}
-                            </div>
-                        </div>
-                        <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px dashed #e2e8f0;">
-                            <strong style="color:#059669; font-size:13px;">${g.total_valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong>
-                            <button onclick="printFullReceipt(${g.order_id})" class="btn" style="background:#0b4da2; color:#f5c518; border:1px solid #0b4da2; padding:6px 11px; font-size:11px; font-weight:800; border-radius:6px; cursor:pointer;">
-                                <i class="fas fa-file-invoice"></i> RECIBO COMPLETO
-                            </button>
-                        </div>
-                    </div>
-                `).join('');
-            }
+        if (!response.ok) {
+            list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Não foi possível carregar os recibos</strong>Erro ' + Number(response.status) + ' no servidor.<br><button type="button" onclick="loadReceipts()">Tentar novamente</button></div></td></tr>';
+            if (fullList) fullList.innerHTML = '';
+            return;
         }
-
-        let htmlBuffer = '';
-        let renderizados = 0;
-        let totalValidos = 0;
-
-        for (let i = 0; i < boxes.length; i++) {
-            const box = boxes[i];
-            const loteDaCaixa = box.lote || 'Sem Lote';
-
-            if (loteSelecionado !== '' && loteDaCaixa !== loteSelecionado) continue;
-
-            totalValidos++;
-            if (renderizados >= receiptsLimit) continue;
-
-            const peso = parseFloat(box.order_weight || 0);
-            const freteEstimado = peso * globalPricePerKg;
-            const valorFrete = parseFloat(box.freight_amount) || parseFloat(box.amount) || freteEstimado;
-            const valorNf = parseFloat(box.nf_amount) || 0;
-            const valorTotalCalculado = valorFrete + valorNf;
-
-            const valorReais = valorTotalCalculado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-            const produtos = box.products || '---';
-
-            let clientCol = '';
-            if (currentUser && currentUser.role !== 'client') {
-                clientCol = `<td>${box.client_name || 'Desconhecido'}</td>`;
-            }
-
-            const btnCompletoRow = (box.order_id)
-                ? `<button onclick="printFullReceipt(${box.order_id})" class="btn" style="background:#0b4da2; color:#fff; border:none; padding:5px 9px; font-size:11px; font-weight:bold; margin-left:4px;" title="Recibo Completo da Encomenda"><i class="fas fa-layer-group"></i> COMPLETO</button>`
-                : '';
-
-            htmlBuffer += `
-                <tr>
-                    <td><strong>#${box.box_code}</strong></td>
-                    ${clientCol}
-                    <td><small>${produtos.substring(0, 30)}...</small></td>
-                    <td>${peso.toFixed(2)} kg</td>
-                    <td style="font-weight:bold; color:#0b4da2;">${valorReais}</td>
-                    <td style="white-space:nowrap;">
-                        <button onclick="printReceipt(${box.id})" class="btn" style="background:#000; color:#d4af37; border:1px solid #d4af37; padding:5px 10px; font-size:11px; font-weight:bold;">
-                            <i class="fas fa-print"></i> RECIBO
-                        </button>
-                        ${btnCompletoRow}
-                    </td>
-                </tr>
-            `;
-            renderizados++;
+        const boxes = await response.json();
+        if (!Array.isArray(boxes)) {
+            list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Resposta inesperada</strong>Tente novamente em instantes.<br><button type="button" onclick="loadReceipts()">Tentar novamente</button></div></td></tr>';
+            if (fullList) fullList.innerHTML = '';
+            return;
         }
-
-        if (totalValidos > receiptsLimit) {
-            htmlBuffer += `
-            <tr>
-                <td colspan="6" style="text-align:center; padding: 20px;">
-                    <button onclick="loadMoreReceipts()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                        <i class="fas fa-chevron-down"></i> Mostrar recibos antigos...
-                    </button>
-                </td>
-            </tr>`;
-        }
-
-        if (renderizados === 0) {
-            list.innerHTML = '<tr><td colspan="6" align="center">Nenhum recibo encontrado para este envio.</td></tr>';
-        } else {
-            list.innerHTML = htmlBuffer;
-        }
-
-        const thClient = document.getElementById('rec-col-client');
-        if (thClient && currentUser && currentUser.role === 'client') thClient.style.display = 'none';
-
+        window._mcRecCache = boxes;
+        mcRenderReceipts(boxes);
     } catch (err) {
-        console.error("Erro ao carregar recibos:", err);
-        list.innerHTML = '<tr><td colspan="6" align="center" style="color:red;">Erro ao carregar dados.</td></tr>';
+        console.error('Erro ao carregar recibos:', err);
+        list.innerHTML = '<tr><td colspan="6" class="mc-rec-state-cell"><div class="mc-rec-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadReceipts()">Tentar novamente</button></div></td></tr>';
+        if (fullList) fullList.innerHTML = '';
     }
 }
 

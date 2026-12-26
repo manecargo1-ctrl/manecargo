@@ -2223,6 +2223,9 @@ app.get('/api/orders/:code/photo', (req, res) => {
 // ROTA: BUSCAR BOXES (MOSTRA ATIVAS E NOVAS)
 // ==========================================
 app.get('/api/boxes', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
     let sql = `SELECT
             boxes.*,
             users.name as client_name,
@@ -2239,12 +2242,19 @@ app.get('/api/boxes', (req, res) => {
 
     let params = [];
 
-    if(req.session.role === 'client') {
+    const isStaff = ['admin', 'employee'].includes(req.session.role);
+    if (!isStaff) {
         sql += " AND boxes.client_id = ?";
         params.push(req.session.userId);
     }
 
-    db.all(sql, params, (err, rows) => res.json(rows));
+    db.all(sql, params, (err, rows) => {
+        if (err) {
+            console.error('Erro em GET /api/boxes:', err.message);
+            return res.status(500).json({ success: false, msg: 'Erro ao carregar caixas.' });
+        }
+        res.json(rows || []);
+    });
 });
 
 // ROTA DO PAINEL FINANCEIRO (Junta Encomendas e Faturas com Lotes)
