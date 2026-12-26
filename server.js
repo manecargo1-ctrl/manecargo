@@ -1360,11 +1360,14 @@ app.post('/api/webauthn/login-verify', (req, res) => {
 });
 // --- ROTA EXTRA: Para o Admin ver os Logs ---
 app.get('/api/admin/logs', (req, res) => {
-    if (!req.session.role || req.session.role !== 'admin') {
-        return res.status(403).json([]);
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
     }
-    // Pega os últimos 100 acessos, do mais recente para o mais antigo
-    db.all("SELECT * FROM access_logs ORDER BY id DESC LIMIT 100", (err, rows) => {
+    if (req.session.role !== 'admin') {
+        return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
+    }
+    db.all("SELECT id, user_input, status, device, ip_address, reason, created_at FROM access_logs ORDER BY id DESC LIMIT 100", (err, rows) => {
+        if (err) return res.status(500).json({ success: false, msg: 'Erro ao consultar logs.' });
         res.json(rows || []);
     });
 });
@@ -1387,8 +1390,12 @@ app.get('/api/check-session', (req, res) => {
     }
 });
 app.get('/api/user', (req, res) => {
-    if (!req.session.userId) return res.status(401).json({});
-    db.get("SELECT * FROM users WHERE id = ?", [req.session.userId], (err, row) => res.json(row));
+    if (!req.session || !req.session.userId) return res.status(401).json({});
+    db.get("SELECT id, role, name, email, phone, country, document, profile_pic, active, express_points, created_at FROM users WHERE id = ?", [req.session.userId], (err, row) => {
+        if (err) return res.status(500).json({});
+        if (!row) return res.status(404).json({});
+        res.json(row);
+    });
 });
 // ROTA: Alterar Senha (CORRIGIDA)
 app.post('/api/users/change-password', (req, res) => {
@@ -2369,8 +2376,13 @@ app.get('/api/boxes', (req, res) => {
 
 // ROTA DO PAINEL FINANCEIRO (Junta Encomendas e Faturas com Lotes)
 app.get('/api/finances/all', async (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
     const isAdminOrEmployee = req.session.role === 'admin' || req.session.role === 'employee';
-    if (!isAdminOrEmployee) return res.json([]);
+    if (!isAdminOrEmployee) {
+        return res.status(403).json({ success: false, msg: 'Acesso restrito à equipe.' });
+    }
 
     try {
         // 1. Busca Encomendas (Agora puxando o lote direto da tabela orders ou boxes)
@@ -4235,8 +4247,8 @@ cron.schedule('0 0 * * *', () => {
 
 // ROTA MANUAL: Para chamar via botão no Painel
 app.get('/api/admin/force-backup', (req, res) => {
-    // Verifica se é admin (opcional, mas recomendado)
-    // if (!req.session.user || req.session.user.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
     try {
         performBackup();

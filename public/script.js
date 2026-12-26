@@ -633,13 +633,16 @@ function showSection(sectionId) {
         console.warn("⚠️ A aba", sectionId, "não foi encontrada no HTML!");
     }
 
-    // 3. MÁGICA VISUAL: Atualiza os botões do menu (deixa o botão clicado aceso com a classe 'active')
+    // 3. Atualiza os botões do menu com match exato da seção
+    const safeSec = String(sectionId || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const secRegex = new RegExp("showSection\\(['\"]" + safeSec + "['\"]\\)");
     const navButtons = document.querySelectorAll('.nav-links button, .bottom-nav-item, .nav-item');
     navButtons.forEach(btn => {
-        btn.classList.remove('active');
-        // Se o clique do botão faz menção a essa tela, ele ganha o destaque visual
-        if (btn.getAttribute('onclick') && btn.getAttribute('onclick').includes(sectionId)) {
-            btn.classList.add('active');
+        const oc = btn.getAttribute('onclick') || '';
+        const isMatch = secRegex.test(oc);
+        btn.classList.toggle('active', isMatch);
+        if (btn.closest('.dashboard-nav')) {
+            btn.classList.toggle('mc-adm-active', isMatch);
         }
     });
 
@@ -655,6 +658,7 @@ function showSection(sectionId) {
         case 'labels-view':      if(typeof loadLabels === 'function') loadLabels(); break;
         case 'expenses-view':    if(typeof loadExpenses === 'function') loadExpenses(); break;
         case 'logs-view':        if(typeof loadSystemLogs === 'function') loadSystemLogs(); break;
+        case 'access-logs-view': if(typeof loadAccessLogs === 'function') loadAccessLogs(); break;
         case 'shipments-view':   if(typeof loadShipments === 'function') loadShipments(); break;
         case 'receipts-view':    if(typeof loadReceipts === 'function') loadReceipts(); break;
         case 'finances-view':    if(typeof loadFinances === 'function') loadFinances(); break;
@@ -1750,128 +1754,135 @@ function pegarIniciais(nomeCompleto) {
 // ==========================================
 let clientsLimit = 50; // Variável global de limite
 
-async function loadClients() { 
+async function loadClients() {
     try {
-        const tbody = document.getElementById('clients-list'); 
-        if(tbody) tbody.innerHTML = '<tr><td colspan="8" align="center">Carregando clientes...</td></tr>';
+        const esc = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const tbody = document.getElementById('clients-list');
+        if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:18px;">Carregando clientes... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
-        const res = await fetch('/api/clients'); 
-        const list = await res.json(); 
-        
+        const res = await fetch('/api/clients');
+        if (res.status === 401) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#b91c1c;">Sessão expirada. <a href="/">Faça login novamente</a>.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#b91c1c;">Acesso restrito para listar clientes.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos e tente novamente.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#b91c1c;">Não foi possível carregar clientes (Erro ' + Number(res.status) + ').</td></tr>';
+            return;
+        }
+        const rawList = await res.json();
+        const list = Array.isArray(rawList) ? rawList : [];
+
         let clientesComEncomenda = [];
         try {
             const resOrd = await fetch('/api/orders');
-            const ordList = await resOrd.json();
-            clientesComEncomenda = ordList.filter(o => o.status !== 'Entregue').map(o => String(o.client_id));
-        } catch(e) { console.warn("Aviso: Não foi possível checar encomendas ativas."); }
+            if (resOrd.ok) {
+                const ordList = await resOrd.json();
+                if (Array.isArray(ordList)) {
+                    clientesComEncomenda = ordList.filter(o => o && o.status !== 'Entregue').map(o => String(o.client_id));
+                }
+            }
+        } catch (e) { console.warn('Aviso: Não foi possível checar encomendas ativas.'); }
 
-        // Popula os selects (isso aqui é rápido e pode fazer todos)
         const selects = [
             document.getElementById('order-client-select'),
             document.getElementById('box-client-select')
         ];
-
         let selectOptionsHtml = '<option value="">Selecione o Cliente...</option>';
         list.forEach(c => {
-            if(c.name) {
-                let aviso = clientesComEncomenda.includes(String(c.id)) ? ' ⚠️ [JÁ TEM ENCOMENDA]' : '';
-                selectOptionsHtml += `<option value="${c.id}">${c.name}${aviso} | ${c.email || 'Sem email'}</option>`; 
+            if (c && c.name) {
+                const cid = Number(c.id) || 0;
+                const aviso = clientesComEncomenda.includes(String(cid)) ? ' ⚠️ [JÁ TEM ENCOMENDA]' : '';
+                selectOptionsHtml += '<option value="' + cid + '">' + esc(c.name) + aviso + ' | ' + esc(c.email || 'Sem email') + '</option>';
             }
         });
+        selects.forEach(sel => { if (sel) sel.innerHTML = selectOptionsHtml; });
 
-        selects.forEach(sel => {
-            if(sel) sel.innerHTML = selectOptionsHtml;
-        });
-
-        // Agora sim, monta a Tabela de Clientes com o Buffer
-        if(tbody) {
+        if (tbody) {
             let htmlBuffer = '';
             let renderizados = 0;
             let totalValidos = 0;
+            const limit = Number(typeof clientsLimit !== 'undefined' ? clientsLimit : 50) || 50;
 
             for (let i = 0; i < list.length; i++) {
                 const c = list[i];
-                if(!c.name) continue; 
-                
+                if (!c || !c.name) continue;
                 totalValidos++;
+                if (renderizados >= limit) continue;
 
-                if (renderizados >= clientsLimit) continue; // Trava de segurança 
+                const cid = Number(c.id) || 0;
+                const cname = String(c.name || '');
+                const activeFlag = Number(c.active) ? 1 : 0;
+                const initials = (typeof pegarIniciais === 'function') ? String(pegarIniciais(cname) || '?') : (cname.trim().slice(0, 2).toUpperCase() || '?');
 
                 let actionBtn = '';
                 if (currentUser && (currentUser.role === 'admin' || currentUser.role === 'employee')) {
-                    const btnColor = c.active ? '#dc3545' : '#28a745';
-                    const btnText = c.active ? 'Desativar' : 'Ativar';
-                    const toggleBtn = `<button onclick="toggleClient(${c.id},${c.active?0:1})" style="color:white; background:${btnColor}; border:none; padding:5px 10px; border-radius:4px; cursor:pointer;" title="${btnText} Cliente">${btnText}</button>`;
-                    
-                    const resetBtn = `<button onclick="adminResetClientPassword(${c.id}, '${c.name.replace(/'/g, "\\'")}')" style="color:white; background:#ff9800; border:none; padding:5px 10px; border-radius:4px; cursor:pointer;" title="Redefinir Senha do Cliente"><i class="fas fa-key"></i></button>`;
-                    
+                    const btnColor = activeFlag ? '#dc3545' : '#28a745';
+                    const btnText = activeFlag ? 'Desativar' : 'Ativar';
+                    const toggleBtn = '<button type="button" onclick="toggleClient(' + cid + ',' + (activeFlag ? 0 : 1) + ')" style="color:white; background:' + btnColor + '; border:none; padding:5px 10px; border-radius:6px; cursor:pointer; font-weight:600;" title="' + btnText + ' Cliente">' + btnText + '</button>';
+                    const resetBtn = '<button type="button" data-client-id="' + cid + '" data-client-name="' + esc(cname) + '" onclick="adminResetClientPassword(Number(this.dataset.clientId), this.dataset.clientName)" style="color:white; background:#ff9800; border:none; padding:5px 10px; border-radius:6px; cursor:pointer;" title="Redefinir Senha do Cliente"><i class="fas fa-key"></i></button>';
                     let deleteBtn = '';
                     if (currentUser.role === 'admin') {
-                        deleteBtn = `<button onclick="excluirCliente(${c.id}, '${c.name.replace(/'/g, "\\'")}')" class="btn" style="background-color: #dc3545; color: white; padding: 5px 10px; border-radius: 4px; border: none; cursor: pointer; font-size: 13px; font-weight: bold;" title="Excluir Cliente Permanentemente">
-                                        <i class="fas fa-trash"></i>
-                                     </button>`;
+                        deleteBtn = '<button type="button" data-client-id="' + cid + '" data-client-name="' + esc(cname) + '" onclick="excluirCliente(Number(this.dataset.clientId), this.dataset.clientName)" class="btn" style="background-color:#dc3545; color:white; padding:5px 10px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:bold; width:auto;" title="Excluir Cliente Permanentemente"><i class="fas fa-trash"></i></button>';
                     }
-
-                    actionBtn = `<div style="display:flex; justify-content:center; gap:5px; align-items:center; flex-wrap:wrap;">${toggleBtn}${resetBtn}${deleteBtn}</div>`;
+                    actionBtn = '<div style="display:flex; justify-content:center; gap:5px; align-items:center; flex-wrap:wrap;">' + toggleBtn + resetBtn + deleteBtn + '</div>';
                 } else {
                     actionBtn = '<span style="color:#999; font-size:12px;">🔒 Restrito</span>';
                 }
 
-                const statusBadge = c.active 
-                    ? '<span style="background:#d4edda; color:#155724; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:bold;">Ativo</span>' 
-                    : '<span style="background:#f8d7da; color:#721c24; padding:2px 8px; border-radius:10px; font-size:12px; font-weight:bold;">Inativo</span>';
+                const statusBadge = activeFlag
+                    ? '<span style="background:#d4edda; color:#155724; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:bold;">Ativo</span>'
+                    : '<span style="background:#f8d7da; color:#721c24; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:bold;">Inativo</span>';
 
-                // 👇 AQUI ESTÁ A MÁGICA DOS AVATARES NATIVOS 👇
-                let photoHtml = "";
-                // Se o cliente tem uma foto cadastrada e não é a default, tenta exibir
-                if (c.profile_pic && c.profile_pic !== 'default.png' && !c.profile_pic.includes('ui-avatars')) {
-                    let imgUrl = c.profile_pic.startsWith('http') ? c.profile_pic : '/uploads/' + c.profile_pic;
-                    photoHtml = `<img src="${imgUrl}" onerror="this.outerHTML='<div style=\\'width:32px;height:32px;border-radius:50%;background:#0b4da2;color:#d4af37;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;margin:0 auto;\\'>${pegarIniciais(c.name)}</div>'" style="width:32px; height:32px; border-radius:50%; object-fit:cover; border:1px solid #ddd;">`;
-                } else {
-                    // Se não tem foto, cria o círculo com as iniciais
-                    photoHtml = `<div style="width:32px; height:32px; border-radius:50%; background:#0b4da2; color:#d4af37; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:14px; margin:0 auto; border: 1px solid #d4af37;">${pegarIniciais(c.name)}</div>`;
+                const rawPic = String(c.profile_pic || '').trim();
+                let imgUrl = '';
+                if (rawPic && rawPic !== 'default.png' && !rawPic.includes('ui-avatars')) {
+                    imgUrl = /^https?:\/\//i.test(rawPic) ? rawPic : '/uploads/' + rawPic.replace(/\\/g, '/').split('/').pop();
                 }
-                // 👆 FIM DA MÁGICA DOS AVATARES 👆
+                const fallbackAvatar = '<div style="width:32px; height:32px; border-radius:50%; background:#0b4da2; color:#d4af37; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:13px; margin:0 auto; border:1px solid #d4af37;">' + esc(initials) + '</div>';
+                const photoHtml = imgUrl
+                    ? '<img src="' + esc(imgUrl) + '" data-initials="' + esc(initials) + '" alt="" onerror="var d=document.createElement(\'div\');d.textContent=this.dataset.initials||\'?\';d.style.cssText=\'width:32px;height:32px;border-radius:50%;background:#0b4da2;color:#d4af37;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:13px;margin:0 auto;border:1px solid #d4af37;\';this.replaceWith(d);" style="width:32px; height:32px; border-radius:50%; object-fit:cover; border:1px solid #ddd;">'
+                    : fallbackAvatar;
 
-                let dataCadastro = "-";
+                let dataCadastro = '-';
                 if (c.created_at) {
-                    let dataFormatada = new Date(c.created_at);
-                    dataCadastro = dataFormatada.toLocaleDateString('pt-BR');
+                    const dt = new Date(c.created_at);
+                    dataCadastro = isNaN(dt.getTime()) ? '-' : dt.toLocaleDateString('pt-BR');
                 }
 
-                htmlBuffer += `
-                    <tr style="border-bottom: 1px solid #eee; text-align: center;">
-                        <td style="padding:10px;">${photoHtml}</td>  
-                        <td style="text-align:left; font-weight:bold;">${c.name}</td> 
-                        <td>${c.email || '-'}</td> 
-                        <td>${c.phone || '-'}</td> 
-                        <td>${c.country || 'BR'}</td> 
-                        <td style="font-weight:bold; color:#555;">${dataCadastro}</td> 
-                        <td>${statusBadge}</td> 
-                        <td>${actionBtn}</td> 
-                    </tr>`; 
+                htmlBuffer += '<tr style="border-bottom:1px solid #eee; text-align:center;">'
+                    + '<td data-label="Foto" style="padding:10px;">' + photoHtml + '</td>'
+                    + '<td data-label="Nome" style="text-align:left; font-weight:bold;">' + esc(cname) + '</td>'
+                    + '<td data-label="Email">' + esc(c.email || '-') + '</td>'
+                    + '<td data-label="Telefone">' + esc(c.phone || '-') + '</td>'
+                    + '<td data-label="País">' + esc(c.country || 'BR') + '</td>'
+                    + '<td data-label="Cadastro" style="font-weight:bold; color:#555;">' + esc(dataCadastro) + '</td>'
+                    + '<td data-label="Status">' + statusBadge + '</td>'
+                    + '<td data-label="Ações">' + actionBtn + '</td>'
+                    + '</tr>';
                 renderizados++;
             }
-            
-            // ADICIONA O BOTÃO "CARREGAR MAIS" NO FINAL DA TABELA
-            if (totalValidos > clientsLimit) {
-                htmlBuffer += `
-                <tr>
-                    <td colspan="8" style="text-align:center; padding: 20px;">
-                        <button onclick="loadMoreClients()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                            <i class="fas fa-chevron-down"></i> Mostrar mais clientes...
-                        </button>
-                    </td>
-                </tr>`;
-            }
 
+            if (totalValidos > limit) {
+                htmlBuffer += '<tr><td colspan="8" style="text-align:center; padding:20px;">'
+                    + '<button type="button" onclick="loadMoreClients()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold; width:100%; max-width:300px;">'
+                    + '<i class="fas fa-chevron-down"></i> Mostrar mais clientes...</button></td></tr>';
+            }
             if (renderizados === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" align="center">Nenhum cliente cadastrado.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:#64748b;">Nenhum cliente cadastrado.</td></tr>';
             } else {
                 tbody.innerHTML = htmlBuffer;
             }
-
-            if(typeof makeTablesResponsive === 'function') makeTablesResponsive();
+            if (typeof makeTablesResponsive === 'function') makeTablesResponsive();
         }
     } catch (error) {
         console.error("Erro ao carregar clientes:", error);
@@ -5165,48 +5176,61 @@ async function deleteExpense(id) {
 // --- FUNÇÃO CORRIGIDA: Ler Logs de Auditoria ---
 async function loadSystemLogs() {
     const list = document.getElementById('logs-list');
-    if(!list) return;
+    if (!list) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-    list.innerHTML = '<tr><td colspan="4" class="text-center">Carregando auditoria...</td></tr>';
+    list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px;">Carregando auditoria... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
     try {
         const res = await fetch('/api/admin/logs');
+        if (res.status === 401) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito ao administrador.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos ao mesmo tempo. Tente novamente em instantes.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar auditoria.</td></tr>';
+            return;
+        }
         const logs = await res.json();
-
-        if (!logs || logs.length === 0) {
-            list.innerHTML = '<tr><td colspan="4" class="text-center">Nenhum registro encontrado.</td></tr>';
+        if (!Array.isArray(logs) || logs.length === 0) {
+            list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#64748b;">Nenhum registro encontrado.</td></tr>';
             return;
         }
 
         list.innerHTML = logs.map(log => {
-            // Formata a data
-            const date = new Date(log.created_at).toLocaleString('pt-BR');
-            
-            // Define cor baseada na ação
-            let color = '#333';
-            let bg = '#eee';
-            
-            if(log.action === 'EXCLUSÃO') { color = '#721c24'; bg = '#f8d7da'; } // Vermelho
-            if(log.action === 'CRIACAO')  { color = '#155724'; bg = '#d4edda'; } // Verde
-            if(log.action === 'LOGIN')    { color = '#004085'; bg = '#cce5ff'; } // Azul
-
-            return `
-                <tr style="border-bottom: 1px solid #eee;">
-                    <td style="padding: 10px; font-size: 12px; color: #666;">${date}</td>
-                    <td style="padding: 10px; font-weight: bold;">${log.user_name || 'Sistema'}</td>
-                    <td style="padding: 10px;">
-                        <span style="background: ${bg}; color: ${color}; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold;">
-                            ${log.action}
-                        </span>
-                    </td>
-                    <td style="padding: 10px; font-size: 13px;">${log.details}</td>
-                </tr>
-            `;
+            const dt = new Date(log.created_at);
+            const date = isNaN(dt.getTime()) ? '-' : dt.toLocaleString('pt-BR');
+            const userLabel = log.user_name || log.user_input || 'Sistema';
+            const actionLabel = String(log.action || log.status || '-');
+            const upper = actionLabel.toUpperCase();
+            let color = '#334155';
+            let bg = '#e2e8f0';
+            if (/EXCLUS|FALH|ERRO|BLOQ/.test(upper)) { color = '#991b1b'; bg = '#fee2e2'; }
+            else if (/CRIACA|SUCESS|APROV/.test(upper)) { color = '#166534'; bg = '#dcfce7'; }
+            else if (/LOGIN/.test(upper)) { color = '#1d4ed8'; bg = '#dbeafe'; }
+            const details = log.details || log.reason || log.device || '-';
+            const ip = log.ip_address || '-';
+            return '<tr style="border-bottom:1px solid #eee;">'
+                + '<td style="padding:10px; font-size:12px; color:#64748b;">' + esc(date) + '</td>'
+                + '<td style="padding:10px; font-weight:bold;">' + esc(userLabel) + '</td>'
+                + '<td style="padding:10px;"><span style="background:' + bg + '; color:' + color + '; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:bold;">' + esc(actionLabel) + '</span></td>'
+                + '<td style="padding:10px; font-size:13px;">' + esc(details) + '</td>'
+                + '<td style="padding:10px; font-family:monospace; font-size:12px;">' + esc(ip) + '</td>'
+                + '</tr>';
         }).join('');
-
     } catch (error) {
         console.error(error);
-        list.innerHTML = '<tr><td colspan="4" class="text-center text-danger">Erro ao carregar logs.</td></tr>';
+        list.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:18px; color:#b91c1c;">Erro ao carregar logs.</td></tr>';
     }
 }
 // ==========================================
@@ -6258,42 +6282,56 @@ function updateClientNotifications(orders) {
 }
 // --- FUNÇÃO: CARREGAR LOGS DE ACESSO E AUDITORIA ---
 async function loadAccessLogs() {
+    const tbody = document.getElementById('logs-table-body');
+    if (!tbody) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px;">Carregando histórico de acessos... <i class="fas fa-spinner fa-spin"></i></td></tr>';
     try {
         const response = await fetch('/api/admin/logs');
+        if (response.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (response.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito ao administrador.</td></tr>';
+            return;
+        }
+        if (response.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos e tente novamente.</td></tr>';
+            return;
+        }
+        if (!response.ok) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(response.status) + ' ao carregar histórico.</td></tr>';
+            return;
+        }
         const logs = await response.json();
-        
-        const tbody = document.getElementById('logs-table-body');
-        tbody.innerHTML = ''; // Limpa a tabela
+        if (!Array.isArray(logs) || logs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#64748b;">Nenhum acesso registrado.</td></tr>';
+            return;
+        }
 
-        logs.forEach(log => {
-            const tr = document.createElement('tr');
-            
-            // 🎨 MÁGICA DAS CORES: Verde (Sucesso), Vermelho (Exclusão/Falha)
-            let statusColor = '#6c757d'; 
-            if (log.status === 'Sucesso') statusColor = '#28a745';
-            else if (log.status === 'Exclusão') statusColor = '#dc3545'; // Vermelho de Alerta!
-            else statusColor = '#dc3545'; 
-
-            const statusBadge = `<span style="background: ${statusColor}; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">${log.status}</span>`;
-
-            // Formata a data
-            const date = new Date(log.created_at).toLocaleString('pt-BR');
-
-            // Ajustei as cores do texto para o Nome do Usuário e o Motivo ficarem bem destacados
-            tr.innerHTML = `
-                <td style="padding: 10px; border-bottom: 1px solid #eee;">${date}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee; font-weight: bold; color: #003de3;">${log.user_input}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee;">${statusBadge}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee;">${log.device}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee; font-family: monospace;">${log.ip_address}</td>
-                <td style="padding: 10px; border-bottom: 1px solid #eee; color: #333; font-weight: bold;">${log.reason || '-'}</td>
-            `;
-            tbody.appendChild(tr);
-        });
-
+        tbody.innerHTML = logs.map(log => {
+            const st = String(log.status || '-');
+            let statusColor = '#dc2626';
+            if (st === 'Sucesso') statusColor = '#16a34a';
+            else if (st === 'Exclusão') statusColor = '#dc2626';
+            const dt = new Date(log.created_at);
+            const date = isNaN(dt.getTime()) ? '-' : dt.toLocaleString('pt-BR');
+            return '<tr>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee;">' + esc(date) + '</td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee; font-weight:bold; color:#0b4da2;">' + esc(log.user_input || '-') + '</td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee;"><span style="background:' + statusColor + '; color:#fff; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:bold;">' + esc(st) + '</span></td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee;">' + esc(log.device || '-') + '</td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee; font-family:monospace;">' + esc(log.ip_address || '-') + '</td>'
+                + '<td style="padding:10px; border-bottom:1px solid #eee; color:#334155; font-weight:600;">' + esc(log.reason || '-') + '</td>'
+                + '</tr>';
+        }).join('');
     } catch (error) {
-        console.error("Erro ao carregar logs:", error);
-        alert("Erro ao carregar histórico.");
+        console.error('Erro ao carregar logs:', error);
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:18px; color:#b91c1c;">Erro de conexão ao carregar histórico.</td></tr>';
     }
 }
 // ==========================================
@@ -6302,116 +6340,108 @@ async function loadAccessLogs() {
 let financesLimit = 50;
 
 async function loadFinances() {
+    const tbody = document.getElementById('finances-list');
+    if (!tbody) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px;">Carregando financeiro... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+
     try {
         const res = await fetch('/api/finances/all');
-        const finances = await res.json();
-        const tbody = document.getElementById('finances-list');
-        
-        if (!tbody) return;
-
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Carregando financeiro... <i class="fas fa-spinner fa-spin"></i></td></tr>';
-
+        if (res.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito à equipe.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos ao mesmo tempo. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar faturas.</td></tr>';
+            return;
+        }
+        const rawFinances = await res.json();
+        const finances = Array.isArray(rawFinances) ? rawFinances : [];
         const toggleBtn = document.getElementById('toggle-finances');
         const showCompleted = toggleBtn ? toggleBtn.checked : false;
 
         if (finances.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Nenhum registro encontrado.</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#64748b;">Nenhum registro encontrado.</td></tr>';
             return;
         }
 
-        // ==========================================
-        // 🧠 CÉREBRO DO FILTRO DE LOTES (Aprende sozinho!)
-        // ==========================================
         const filterSelect = document.getElementById('finances-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
-
         if (filterSelect) {
-            // Pega todos os nomes de lotes salvos no financeiro (tira os vazios/nulos)
-            // Usa 'lote' ou 'shipment_id' dependendo de como a rota manda os dados
-            const todosOsLotes = finances.map(f => f.lote || f.shipment_id || 'Sem Lote');
-            const lotesUnicos = [...new Set(todosOsLotes)];
-
+            const lotesUnicos = [...new Set(finances.map(f => String(f.lote || f.shipment_id || 'Sem Lote')))].sort();
             let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
-            lotesUnicos.sort().forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
+            lotesUnicos.forEach(l => {
+                htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>';
             });
-            
             filterSelect.innerHTML = htmlFiltro;
-            
-            // Mantém selecionado o lote que estava antes
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
         }
-        // ==========================================
 
         let htmlBuffer = '';
         let itensRenderizados = 0;
         let totalValidos = 0;
+        const limit = Number(typeof financesLimit !== 'undefined' ? financesLimit : 50) || 50;
 
         for (let i = 0; i < finances.length; i++) {
             const item = finances[i];
-            
-            if (item.type === 'Encomenda') continue;
+            if (!item || item.type === 'Encomenda') continue;
 
-            let statusPt = item.status || '';
+            let statusPt = String(item.status || '');
             const statusLower = statusPt.toLowerCase();
-
             if (statusLower === 'pending') statusPt = 'Pendente';
-            if (statusLower === 'paid' || statusLower === 'approved') statusPt = 'Pago'; 
+            if (statusLower === 'paid' || statusLower === 'approved') statusPt = 'Pago';
             if (statusLower === 'cancelled' || statusLower === 'rejected') statusPt = 'Cancelado';
 
-            // MÁGICA 1: Oculta pagos se o checkbox não estiver marcado
             if (statusPt === 'Pago' && !showCompleted) continue;
-
-            // MÁGICA 2: Freio do Lote! Se não for do lote escolhido, pula!
-            const loteDesteItem = item.lote || item.shipment_id || 'Sem Lote';
-            if (loteSelecionado !== '' && String(loteDesteItem) !== String(loteSelecionado)) continue;
+            const loteDesteItem = String(item.lote || item.shipment_id || 'Sem Lote');
+            if (loteSelecionado !== '' && loteDesteItem !== String(loteSelecionado)) continue;
 
             totalValidos++;
+            if (itensRenderizados >= limit) continue;
 
-            if (itensRenderizados >= financesLimit) continue; 
+            let statusBadge = 'bg-warning';
+            if (statusPt === 'Pago') statusBadge = 'bg-success';
+            if (statusPt === 'Cancelado') statusBadge = 'bg-danger';
+            const pesoText = item.weight ? (esc(item.weight) + ' kg') : '-';
 
-            let statusBadge = 'bg-warning'; 
-            if (statusPt === 'Pago') statusBadge = 'bg-success'; 
-            if (statusPt === 'Cancelado') statusBadge = 'bg-danger'; 
-
-            htmlBuffer += `
-                <tr>
-                    <td data-label="Código" style="font-weight: bold;">${item.id_code || 'N/A'}</td>
-                    <td data-label="Tipo"><span class="badge bg-primary">${item.type}</span></td>
-                    <td data-label="Cliente">${item.client_name || 'Desconhecido'}</td>
-                    <td data-label="Descrição">${item.description || '-'}</td>
-                    <td data-label="Peso" style="text-align: center;">${item.weight ? item.weight + ' kg' : '-'}</td>
-                    <td data-label="Volumes" style="text-align: center; font-weight: bold; color: #d4af37;"><i class="fas fa-boxes"></i> ${item.volumes || '1'}</td>
-                    <td data-label="Status" style="text-align: center;"><span class="badge ${statusBadge}">${statusPt}</span></td>
-                </tr>
-            `;
-            
+            htmlBuffer += '<tr>'
+                + '<td data-label="Código" style="font-weight:bold;">' + esc(item.id_code || 'N/A') + '</td>'
+                + '<td data-label="Tipo"><span class="badge bg-primary">' + esc(item.type || '-') + '</span></td>'
+                + '<td data-label="Cliente">' + esc(item.client_name || 'Desconhecido') + '</td>'
+                + '<td data-label="Descrição">' + esc(item.description || '-') + '</td>'
+                + '<td data-label="Peso" style="text-align:center;">' + pesoText + '</td>'
+                + '<td data-label="Volumes" style="text-align:center; font-weight:bold; color:#d4af37;"><i class="fas fa-boxes"></i> ' + esc(item.volumes || '1') + '</td>'
+                + '<td data-label="Status" style="text-align:center;"><span class="badge ' + statusBadge + '">' + esc(statusPt) + '</span></td>'
+                + '</tr>';
             itensRenderizados++;
         }
 
-        if (totalValidos > financesLimit) {
-            htmlBuffer += `
-            <tr>
-                <td colspan="7" style="text-align:center; padding: 20px;">
-                    <button onclick="loadMoreFinances()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                        <i class="fas fa-chevron-down"></i> Mostrar registros antigos...
-                    </button>
-                </td>
-            </tr>`;
+        if (totalValidos > limit) {
+            htmlBuffer += '<tr><td colspan="7" style="text-align:center; padding:20px;">'
+                + '<button type="button" onclick="loadMoreFinances()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold; width:100%; max-width:300px;">'
+                + '<i class="fas fa-chevron-down"></i> Mostrar registros antigos...</button></td></tr>';
         }
-
         if (itensRenderizados === 0) {
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Nenhum registro encontrado para este envio.</td></tr>`;
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#64748b;">Nenhum registro encontrado para este envio.</td></tr>';
         } else {
             tbody.innerHTML = htmlBuffer;
         }
-
     } catch (e) {
-        console.error("Erro ao carregar o financeiro", e);
-        const tbody = document.getElementById('finances-list');
-        if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:red;">Erro ao carregar dados.</td></tr>`;
+        console.error('Erro ao carregar o financeiro', e);
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:18px; color:#b91c1c;">Erro ao carregar dados.</td></tr>';
     }
 }
 

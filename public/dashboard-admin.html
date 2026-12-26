@@ -1044,28 +1044,31 @@
 </section>
 
      <section id="access-logs-view" class="hidden">
-    <h2>🛡️ Monitoramento de Segurança</h2>
-    <p>Veja quem acessou o sistema, tentativas de invasão e dispositivos usados.</p>
-
-    <div class="table-container" style="margin-top: 20px; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.1);">
-        <button onclick="loadAccessLogs()" class="btn" style="background: #6c757d; color: white; margin-bottom: 15px;">
-            <i class="fas fa-sync-alt"></i> Atualizar Lista
-        </button>
-
-        <table style="width: 100%; border-collapse: collapse;">
-            <thead>
-                <tr style="background: #f4f4f4; text-align: left;">
-                    <th style="padding: 10px;">Data/Hora</th>
-                    <th style="padding: 10px;">Quem (Input)</th>
-                    <th style="padding: 10px;">Status</th>
-                    <th style="padding: 10px;">Dispositivo</th>
-                    <th style="padding: 10px;">IP</th>
-                    <th style="padding: 10px;">Detalhe</th>
-                </tr>
-            </thead>
-            <tbody id="logs-table-body">
-                </tbody>
-        </table>
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div>
+                <h2 style="margin:0;">🛡️ Monitoramento de Segurança</h2>
+                <p style="margin:4px 0 0; color:#64748b; font-size:13px;">Veja quem acessou o sistema, tentativas de invasão e dispositivos usados (últimos 100 registros).</p>
+            </div>
+            <button type="button" onclick="loadAccessLogs()" class="btn btn-secondary" style="width:auto; white-space:nowrap;">
+                <i class="fas fa-sync-alt"></i> Atualizar Lista
+            </button>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table" style="width:100%; border-collapse:collapse;">
+                <thead>
+                    <tr style="background:#f8fafc; text-align:left;">
+                        <th style="padding:10px;">Data/Hora</th>
+                        <th style="padding:10px;">Quem (Input)</th>
+                        <th style="padding:10px;">Status</th>
+                        <th style="padding:10px;">Dispositivo</th>
+                        <th style="padding:10px;">IP</th>
+                        <th style="padding:10px;">Detalhe</th>
+                    </tr>
+                </thead>
+                <tbody id="logs-table-body"></tbody>
+            </table>
+        </div>
     </div>
 </section>
         <section id="box-view" class="hidden">
@@ -1787,30 +1790,30 @@
     </div>
 </div>
 <section id="finances-view" class="hidden">
-    <div class="header-flex" style="display: flex; justify-content: space-between; align-items: center;">
-        <h2>💰 Faturas Pagas e Pendentes</h2>
-        <label style="cursor: pointer; color: #555; font-size: 14px; margin-bottom: 15px; display: inline-block;">
-    <input type="checkbox" id="toggle-finances" onclick="loadFinances()"> 
-    👀 Mostrar faturas já pagas
-</label>
-        <div style="display: flex; gap: 10px;">
-            <button onclick="exportFinancesPDF()" class="btn btn-primary" style="background: #e74c3c;"><i class="fas fa-file-pdf"></i> Baixar PDF</button>
-            <button onclick="exportFinancesExcel()" class="btn btn-primary" style="background: #27ae60;"><i class="fas fa-file-excel"></i> Abrir no Excel</button>
+    <div class="header-flex" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div>
+            <h2 style="margin:0;">💰 Faturas Pagas e Pendentes</h2>
+            <label style="cursor:pointer; color:#475569; font-size:13.5px; margin-top:6px; display:inline-flex; align-items:center; gap:6px;">
+                <input type="checkbox" id="toggle-finances" onclick="loadFinances()">
+                <span>👀 Mostrar faturas já pagas</span>
+            </label>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" onclick="exportFinancesPDF()" class="btn btn-primary" style="background:#e74c3c; width:auto;"><i class="fas fa-file-pdf"></i> Baixar PDF</button>
+            <button type="button" onclick="exportFinancesExcel()" class="btn btn-primary" style="background:#27ae60; width:auto;"><i class="fas fa-file-excel"></i> Abrir no Excel</button>
         </div>
     </div>
-    <<div class="card">
-                <div style="margin: 15px 0; display: flex; gap: 10px; flex-wrap: wrap;">
-                    <select id="finances-lot-filter" onchange="loadFinances()" class="form-control" style="flex: 1; min-width: 200px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; font-weight: bold; cursor: pointer; color: #0284C7;">
-                        <option value="">📦 Todos os Envios/Lotes</option>
-                    </select>
-
-                    <div style="position: relative; flex: 2; min-width: 250px;">
-                        <i class="fas fa-search" style="position: absolute; left: 10px; top: 10px; color: #888;"></i>
-                        <input type="text" id="search-finances" onkeyup="searchTable('search-finances', 'finances-list')" placeholder="Buscar faturas..." style="width: 100%; padding: 8px 10px 8px 35px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;">
-                    </div>
-                </div>
-
-        <div class="table-responsive">
+    <div class="card">
+        <div style="margin:0 0 15px; display:flex; gap:10px; flex-wrap:wrap;">
+            <select id="finances-lot-filter" onchange="loadFinances()" class="form-control" style="flex:1; min-width:200px; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-weight:bold; cursor:pointer; color:#0284c7;">
+                <option value="">📦 Todos os Envios/Lotes</option>
+            </select>
+            <div style="position:relative; flex:2; min-width:220px;">
+                <i class="fas fa-search" style="position:absolute; left:12px; top:12px; color:#888;"></i>
+                <input type="text" id="search-finances" onkeyup="searchTable('search-finances', 'finances-list')" placeholder="Buscar faturas..." style="width:100%; padding:9px 10px 9px 36px; border:1px solid #cbd5e1; border-radius:8px; box-sizing:border-box;">
+            </div>
+        </div>
+        <div class="table-responsive" style="overflow-x:auto;">
             <table class="data-table" id="finances-table">
                 <thead>
                     <tr>
@@ -1818,14 +1821,15 @@
                         <th>Tipo</th>
                         <th>Cliente</th>
                         <th>Descrição</th>
-                        <th style="text-align: center;">Peso</th>
-                        <th style="text-align: center;">Volumes</th>
-                        <th style="text-align: center;">Status</th>
+                        <th style="text-align:center;">Peso</th>
+                        <th style="text-align:center;">Volumes</th>
+                        <th style="text-align:center;">Status</th>
                     </tr>
                 </thead>
                 <tbody id="finances-list"></tbody>
             </table>
         </div>
+    </div>
 </section>
 
 
@@ -2048,7 +2052,7 @@ async function verificarConflitoDeValor(event) {
     await createInvoice(event);
 }
 </script>
-<script src="script.js?v=5.0"></script>
+<script src="script.js?v=5.7"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <script src="cici.js"></script>
