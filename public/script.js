@@ -10243,35 +10243,42 @@ function mudarFiltroAdmin(status, botao) {
 }
 
 // 🔍 A Mágica de Filtrar Instantaneamente (Busca + Status + Data) (BLINDADA)
+function abrirModalPedidoLojaPorId(id) {
+    const lista = Array.isArray(window.todosPedidosAdmin) ? window.todosPedidosAdmin : [];
+    const order = lista.find(o => o && String(o.id) === String(id));
+    if (!order) return alert('Pedido não encontrado. Atualize a lista.');
+    if (typeof abrirModalPedidoLoja === 'function') abrirModalPedidoLoja(order);
+}
+
 function filtrarPedidosAdminPainel() {
     const grid = document.getElementById('admin-orders-grid');
     if (!grid) return;
-    
-    const inputBusca = document.getElementById('admin-search-order');
-    const termoBusca = inputBusca && inputBusca.value ? String(inputBusca.value).toLowerCase() : '';
 
-    // 👇 Pegando os valores de Mês e Ano
+    const escPed = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const inputBusca = document.getElementById('admin-search-order');
+    const termoBusca = inputBusca && inputBusca.value ? String(inputBusca.value).toLowerCase().trim() : '';
+
     const selectMes = document.getElementById('filtro-mes-loja');
     const mesEscolhido = selectMes ? selectMes.value : 'Todos';
-    
+
     const selectAno = document.getElementById('filtro-ano-loja');
     const anoEscolhido = selectAno ? selectAno.value : 'Todos';
 
-    let filtrados = window.todosPedidosAdmin || [];
-    
+    let filtrados = Array.isArray(window.todosPedidosAdmin) ? window.todosPedidosAdmin.slice() : [];
     const filtroStatus = window.filtroStatusAdmin ? String(window.filtroStatusAdmin).toLowerCase() : 'todos';
 
-    // 1. Filtra pelo Status do Botão (Todos, Pendentes, Pagos...)
     if (filtroStatus !== 'todos') {
         filtrados = filtrados.filter(order => {
             if (!order) return false;
             let status = String(order.status || '').toLowerCase();
-            if(status === 'pending') status = 'aguardando pagamento';
+            if (status === 'pending') status = 'aguardando pagamento';
             return status.includes(filtroStatus);
         });
     }
 
-    // 2. Filtra pela barra de pesquisa
     if (termoBusca !== '') {
         filtrados = filtrados.filter(order => {
             if (!order) return false;
@@ -10282,120 +10289,128 @@ function filtrarPedidosAdminPainel() {
         });
     }
 
-    // 👇 3. NOVO: Filtro de Mês e Ano 👇
     if (mesEscolhido !== 'Todos' || anoEscolhido !== 'Todos') {
         filtrados = filtrados.filter(order => {
             if (!order || !order.created_at) return false;
-            
-            // Exemplo de created_at: "2026-05-17 12:01:00"
-            const dataPedido = new Date(order.created_at);
-            
-            // Pega o mês (0-11, então +1) e formata com dois dígitos (ex: "05")
+            const rawDate = String(order.created_at).trim().replace(' ', 'T');
+            const dataPedido = new Date(rawDate);
+            if (Number.isNaN(dataPedido.getTime())) return false;
             const mesPedido = String(dataPedido.getMonth() + 1).padStart(2, '0');
             const anoPedido = String(dataPedido.getFullYear());
-
-            let mesOk = true;
-            let anoOk = true;
-
-            if (mesEscolhido !== 'Todos' && mesPedido !== mesEscolhido) mesOk = false;
-            if (anoEscolhido !== 'Todos' && anoPedido !== anoEscolhido) anoOk = false;
-
-            return mesOk && anoOk;
+            if (mesEscolhido !== 'Todos' && mesPedido !== mesEscolhido) return false;
+            if (anoEscolhido !== 'Todos' && anoPedido !== anoEscolhido) return false;
+            return true;
         });
     }
 
-    // Desenha na tela
     if (filtrados.length === 0) {
-        grid.innerHTML = '<div style="text-align:center; color:#666; grid-column: 1/-1; padding: 40px;"><i class="fas fa-search-minus fa-3x" style="margin-bottom:15px; color:#ccc;"></i><p>Nenhum pedido encontrado com este filtro.</p></div>';
+        grid.innerHTML = '<div style="text-align:center; color:#666; grid-column:1/-1; padding:40px;"><i class="fas fa-search-minus fa-3x" style="margin-bottom:15px; color:#ccc;"></i><p>Nenhum pedido encontrado com este filtro.</p></div>';
         return;
     }
 
-    let html = '';
-    filtrados.forEach(order => {
-        let statusColor = '#f39c12'; // Aguardando
+    const html = filtrados.map(order => {
+        if (!order) return '';
+        let statusColor = '#f39c12';
         let statusTratado = order.status ? String(order.status) : 'Pendente';
-        
-        if(statusTratado.toLowerCase() === 'pending') statusTratado = 'Aguardando Pagamento';
+        if (statusTratado.toLowerCase() === 'pending') statusTratado = 'Aguardando Pagamento';
         if (statusTratado === 'Pago') statusColor = '#27ae60';
+        if (statusTratado === 'Em Separação') statusColor = '#0284c7';
         if (statusTratado === 'Enviado') statusColor = '#2980b9';
         if (statusTratado === 'Entregue') statusColor = '#8e44ad';
+        if (statusTratado === 'Cancelado') statusColor = '#ef4444';
 
-        const valorSeguro = parseFloat(order.total_brl) || 0;
+        const valorNum = parseFloat(order.total_brl);
+        const valorSeguro = Number.isFinite(valorNum) ? valorNum : 0;
+        const dt = order.created_at ? new Date(String(order.created_at).trim().replace(' ', 'T')) : null;
+        const dataFmt = (dt && !Number.isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : 'Sem data';
+        const qtdItens = Array.isArray(order.items) ? order.items.length : 0;
+        const orderIdEsc = escPed(order.id != null ? order.id : '');
 
-        html += `
-            <div style="background: white; border-radius: 12px; padding: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border-top: 4px solid ${statusColor}; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; height: 100%; transition: 0.3s;" onmouseover="this.style.transform='translateY(-3px)'" onmouseout="this.style.transform='translateY(0)'" onclick='abrirModalPedidoLoja(${JSON.stringify(order)})'>
-                
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-                    <h3 style="margin: 0; color: #0b4da2; font-size: 14px; font-weight: 900;">#${order.id}</h3>
-                    <span style="background: ${statusColor}22; color: ${statusColor}; padding: 3px 6px; border-radius: 6px; font-size: 9px; font-weight: 900; text-transform: uppercase;">${statusTratado}</span>
-                </div>
-                
-                <div style="flex-grow: 1;">
-                    <p style="margin: 0 0 4px 0; font-size: 12px; color: #1e293b; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><i class="fas fa-user" style="color:#dfaf12; width: 14px;"></i> ${order.client_name || 'Anônimo'}</p>
-                    <p style="margin: 0; font-size: 10px; color: #64748b;"><i class="fas fa-clock" style="width: 14px;"></i> // Substitua a linha da data por esta:
-${order.created_at ? new Date(order.created_at).toLocaleDateString('pt-BR') : 'Sem data'}</p>
-                </div>
-                
-                <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 10px; color: #64748b; font-weight: bold; background: #f1f5f9; padding: 3px 6px; border-radius: 4px;">${order.items ? order.items.length : 0} it.</span>
-                    <span style="font-size: 13px; font-weight: 900; color: #d32f2f;">R$ ${valorSeguro.toFixed(2)}</span>
-                </div>
-            </div>
-        `;
-    });
+        return '<div data-order-id="' + orderIdEsc + '" onclick="abrirModalPedidoLojaPorId(this.dataset.orderId)" style="background:white; border-radius:12px; padding:12px; box-shadow:0 4px 10px rgba(0,0,0,0.05); border-top:4px solid ' + statusColor + '; cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; height:100%; transition:0.3s;" onmouseover="this.style.transform=\'translateY(-3px)\'" onmouseout="this.style.transform=\'translateY(0)\'">'
+            + '<div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">'
+            + '<h3 style="margin:0; color:#0b4da2; font-size:14px; font-weight:900;">#' + orderIdEsc + '</h3>'
+            + '<span style="background:' + statusColor + '22; color:' + statusColor + '; padding:3px 6px; border-radius:6px; font-size:9px; font-weight:900; text-transform:uppercase;">' + escPed(statusTratado) + '</span>'
+            + '</div>'
+            + '<div style="flex-grow:1;">'
+            + '<p style="margin:0 0 4px 0; font-size:12px; color:#1e293b; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><i class="fas fa-user" style="color:#dfaf12; width:14px;"></i> ' + escPed(order.client_name || 'Anônimo') + '</p>'
+            + '<p style="margin:0; font-size:10px; color:#64748b;"><i class="fas fa-clock" style="width:14px;"></i> ' + escPed(dataFmt) + '</p>'
+            + '</div>'
+            + '<div style="margin-top:10px; padding-top:10px; border-top:1px dashed #e2e8f0; display:flex; justify-content:space-between; align-items:center;">'
+            + '<span style="font-size:10px; color:#64748b; font-weight:bold; background:#f1f5f9; padding:3px 6px; border-radius:4px;">' + qtdItens + ' it.</span>'
+            + '<span style="font-size:13px; font-weight:900; color:#d32f2f;">R$ ' + valorSeguro.toFixed(2) + '</span>'
+            + '</div></div>';
+    }).join('');
+
     grid.innerHTML = html;
 }
 
 // =======================================================
-// 👑 ADMIN: GESTÃO DE PEDIDOS (BLINDADO DEFINITIVAMENTE)
+// ADMIN: GESTAO DE PEDIDOS
 // =======================================================
 
 function abrirModalPedidoLoja(order) {
-    // Usamos o "window." para o navegador nunca perder esta variável de memória
-    window.pedidoAtualAdmin = order; 
+    if (!order || typeof order !== 'object') return;
+    window.pedidoAtualAdmin = order;
 
-    // Preenche os dados básicos
-    document.getElementById('modal-order-id').innerText = order.id;
-    document.getElementById('modal-order-client').innerText = order.client_name || 'Desconhecido';
-    document.getElementById('modal-order-phone').innerText = order.client_phone || 'Não informado';
-    document.getElementById('modal-order-address').innerText = order.delivery_address || 'Não informado';
-    
-    // Moeda correta
-    let simbolo = order.currency_used === 'CFA' ? 'XOF' : (order.currency_used === 'EUR' ? '€' : (order.currency_used === 'USD' ? '$' : 'R$'));
-    
-    // 🛡️ CORREÇÃO 1: Blinda o valor total do pedido
-    const totalSeguro = parseFloat(order.total_brl) || 0;
-    document.getElementById('modal-order-total').innerText = `${simbolo} ${totalSeguro.toFixed(2)}`;
-    
-    // Trata o status (Se vier 'pending' do banco de dados, muda para 'Aguardando Pagamento')
-    let statusCorreto = order.status;
-    if(statusCorreto === 'pending') statusCorreto = 'Aguardando Pagamento';
-    document.getElementById('modal-order-status').value = statusCorreto;
+    const escAdm = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-    // Desenha a lista de produtos comprados no recibo
-    let itemsHtml = '';
-    if (order.items && order.items.length > 0) {
-        order.items.forEach(item => {
-            // 🛡️ CORREÇÃO 2: Blinda o preço de cada item da lista
-            const precoItemSeguro = parseFloat(item.price_brl) || 0;
+    const safeImgAdm = (url) => {
+        const rawUrl = String(url || '').trim();
+        if (!rawUrl) return '/logo.png';
+        if (/^(https?:\/\/|\/|data:image\/)/i.test(rawUrl)) return escAdm(rawUrl);
+        return '/logo.png';
+    };
 
-            itemsHtml += `
-            <div style="display: flex; align-items: center; gap: 15px; padding-bottom: 15px; border-bottom: 1px solid #e2e8f0; margin-bottom: 10px;">
-                <img src="${item.image_url || '/logo.png'}" style="width: 50px; height: 50px; border-radius: 10px; object-fit: cover; border: 1px solid #e2e8f0;">
-                <div style="flex: 1;">
-                    <h5 style="margin: 0; color: #0f172a; font-size: 14px;">${item.product_name}</h5>
-                    <span style="font-size: 12px; color: #64748b; font-weight: bold;">Qtd: ${item.quantity}</span>
-                </div>
-                <span style="font-size: 14px; font-weight: 900; color: #0f172a;">R$ ${precoItemSeguro.toFixed(2)}</span>
-            </div>`;
-        });
-    } else {
-        itemsHtml = '<p style="color: #64748b; font-size: 13px;">Nenhum item detalhado.</p>';
+    const setTxt = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    };
+
+    setTxt('modal-order-id', order.id != null ? String(order.id) : '-');
+    setTxt('modal-order-client', order.client_name || 'Desconhecido');
+    setTxt('modal-order-phone', order.client_phone || 'Não informado');
+    setTxt('modal-order-address', order.delivery_address || 'Não informado');
+
+    const cur = String(order.currency_chosen || order.currency_used || 'BRL').toUpperCase();
+    const simbolo = (cur === 'CFA' || cur === 'XOF') ? 'XOF' : (cur === 'EUR' ? '€' : (cur === 'USD' ? '$' : 'R$'));
+    const totalNum = parseFloat(order.total_brl);
+    const totalSeguro = Number.isFinite(totalNum) ? totalNum : 0;
+    setTxt('modal-order-total', simbolo + ' ' + totalSeguro.toFixed(2));
+
+    const statusEl = document.getElementById('modal-order-status');
+    if (statusEl) {
+        let statusCorreto = order.status ? String(order.status) : 'Aguardando Pagamento';
+        if (statusCorreto.toLowerCase() === 'pending') statusCorreto = 'Aguardando Pagamento';
+        statusEl.value = statusCorreto;
     }
-    document.getElementById('modal-order-items').innerHTML = itemsHtml;
 
-    // Mostra o Modal lindo na tela!
-    document.getElementById('modal-store-order-details').style.display = 'flex';
+    const itemsContainer = document.getElementById('modal-order-items');
+    if (itemsContainer) {
+        const items = Array.isArray(order.items) ? order.items : [];
+        if (items.length > 0) {
+            itemsContainer.innerHTML = items.map(item => {
+                if (!item) return '';
+                const precoNum = parseFloat(item.price_brl);
+                const precoItemSeguro = Number.isFinite(precoNum) ? precoNum : 0;
+                const qtd = Number.isFinite(Number(item.quantity)) ? Number(item.quantity) : 1;
+                return '<div style="display:flex; align-items:center; gap:15px; padding-bottom:15px; border-bottom:1px solid #e2e8f0; margin-bottom:10px;">'
+                    + '<img src="' + safeImgAdm(item.image_url) + '" alt="' + escAdm(item.product_name || 'Produto') + '" onerror="this.onerror=null;this.src=\'/logo.png\';" style="width:50px; height:50px; border-radius:10px; object-fit:cover; border:1px solid #e2e8f0;">'
+                    + '<div style="flex:1;">'
+                    + '<h5 style="margin:0; color:#0f172a; font-size:14px;">' + escAdm(item.product_name || 'Produto') + '</h5>'
+                    + '<span style="font-size:12px; color:#64748b; font-weight:bold;">Qtd: ' + escAdm(qtd) + '</span>'
+                    + '</div>'
+                    + '<span style="font-size:14px; font-weight:900; color:#0f172a;">R$ ' + precoItemSeguro.toFixed(2) + '</span>'
+                    + '</div>';
+            }).join('');
+        } else {
+            itemsContainer.innerHTML = '<p style="color:#64748b; font-size:13px;">Nenhum item detalhado.</p>';
+        }
+    }
+
+    const modal = document.getElementById('modal-store-order-details');
+    if (modal) modal.style.display = 'flex';
 }
 
 async function salvarStatusPedido(ev) {
@@ -10447,30 +10462,35 @@ async function salvarStatusPedido(ev) {
 
 function enviarReciboAylaNoZap() {
     if (!window.pedidoAtualAdmin) return;
-    let order = window.pedidoAtualAdmin;
-    let tel = order.client_phone.replace(/\D/g, '');
-    
-    let msg = `✨ Olá ${order.client_name}! Aqui é a *Ayla*, da Mané Cargo! 🤖💙\n\n`;
-    
+    const order = window.pedidoAtualAdmin;
+    const tel = String(order.client_phone || '').replace(/\D/g, '');
+    if (!tel) return alert('Telefone do cliente não informado neste pedido.');
+
+    const nome = order.client_name || 'Cliente';
+    let msg = '✨ Olá ' + nome + '! Aqui é a *Ayla*, da Mané Cargo! 🤖💙\n\n';
+
     if (order.status === 'Aguardando Pagamento' || order.status === 'pending') {
-        msg += `Recebi o seu pedido *#${order.id}* na nossa loja! 🛍️\nEstou aguardando a confirmação do pagamento para pedir pro pessoal separar seu pacote, tá bem?\n\n`;
+        msg += 'Recebi o seu pedido *#' + order.id + '* na nossa loja! 🛍️\nEstou aguardando a confirmação do pagamento para pedir pro pessoal separar seu pacote, tá bem?\n\n';
     } else if (order.status === 'Pago') {
-        msg += `Uhuu! 🎉 O pagamento do seu pedido *#${order.id}* foi *APROVADO*! ✅\nJá estamos separando tudo com muito carinho. 📦💨\n\n`;
+        msg += 'Uhuu! 🎉 O pagamento do seu pedido *#' + order.id + '* foi *APROVADO*! ✅\nJá estamos separando tudo com muito carinho. 📦💨\n\n';
     } else if (order.status === 'Enviado') {
-        msg += `Seu pacote está a caminho! ✈️📦\nO pedido *#${order.id}* acabou de ser despachado para: _${order.delivery_address}_\n\n`;
+        msg += 'Seu pacote está a caminho! ✈️📦\nO pedido *#' + order.id + '* acabou de ser despachado para: _' + (order.delivery_address || 'Endereço informado') + '_\n\n';
     } else if (order.status === 'Entregue') {
-        msg += `Festa! 🎉 O seu pedido *#${order.id}* consta como entregue! Esperamos que goste muito! 🥰\n\n`;
+        msg += 'Festa! 🎉 O seu pedido *#' + order.id + '* consta como entregue! Esperamos que goste muito! 🥰\n\n';
     }
 
-    msg += `*🧾 RESUMO:*\n`;
-    if(order.items) {
+    msg += '*🧾 RESUMO:*\n';
+    if (Array.isArray(order.items)) {
         order.items.forEach(item => {
-            msg += `▪️ ${item.quantity}x ${item.product_name}\n`;
+            if (!item) return;
+            msg += '▪️ ' + (Number(item.quantity) || 1) + 'x ' + (item.product_name || 'Produto') + '\n';
         });
     }
-    msg += `\n*Total Pago:* R$ ${order.total_brl.toFixed(2)}\n`;
-    
-    window.open(`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`, '_blank');
+    const totalNum = parseFloat(order.total_brl);
+    const totalStr = Number.isFinite(totalNum) ? totalNum.toFixed(2) : '0.00';
+    msg += '\n*Total Pago:* R$ ' + totalStr + '\n';
+
+    window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank', 'noopener,noreferrer');
 }
 
 
