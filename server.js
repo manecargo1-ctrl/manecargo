@@ -1504,27 +1504,35 @@ app.get('/api/clients', (req, res) => {
 });
 // --- ROTA DE DADOS COMPLETOS PARA O RECIBO ---
 app.get('/api/full-receipt/:orderId', (req, res) => {
-    const orderId = req.params.orderId;
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const orderId = Number(req.params.orderId);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({ success: false, msg: 'Encomenda inválida.' });
+    }
 
-    // 1. Busca dados da Encomenda + Cliente
     const sqlOrder = `
         SELECT orders.*, users.name as client_name, users.phone, users.document, users.country
         FROM orders
         JOIN users ON orders.client_id = users.id
         WHERE orders.id = ?
     `;
-
-    // 2. Busca TODAS as Caixas vinculadas a essa encomenda
-    const sqlBoxes = `SELECT * FROM boxes WHERE order_id = ?`;
+    const sqlBoxes = 'SELECT * FROM boxes WHERE order_id = ?';
 
     db.get(sqlOrder, [orderId], (err, order) => {
-        if (err || !order) return res.json({ success: false, msg: "Encomenda não encontrada." });
+        if (err) {
+            console.error('Erro em GET /api/full-receipt/:orderId:', err.message);
+            return res.status(500).json({ success: false, msg: 'Erro ao buscar encomenda.' });
+        }
+        if (!order) return res.status(404).json({ success: false, msg: "Encomenda não encontrada." });
+        if (!['admin', 'employee'].includes(req.session.role) && String(order.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ success: false, msg: 'Acesso negado a este recibo.' });
+        }
 
-        db.all(sqlBoxes, [orderId], (err, boxes) => {
-            if (err) return res.json({ success: false, msg: "Erro nas caixas." });
-
-            // Envia tudo junto para o frontend
-            res.json({ success: true, order: order, boxes: boxes });
+        db.all(sqlBoxes, [orderId], (errBoxes, boxes) => {
+            if (errBoxes) return res.status(500).json({ success: false, msg: 'Erro nas caixas.' });
+            res.json({ success: true, order: order, boxes: boxes || [] });
         });
     });
 });
@@ -2044,13 +2052,16 @@ app.get('/favicon.ico', (req, res) => res.status(204)); // Responde "Sem conteú
 // ROTA: BUSCAR VAGAS DE 15 MINUTOS (CORRIGIDA)
 // ==================================================================
 app.get('/api/schedule/slots-15min', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ status: 'erro', data: [], msg: 'Faça login para continuar.' });
+    }
     const userId = req.session.userId;
     const userRole = req.session.role;
 
     db.all("SELECT * FROM availability WHERE date >= date('now') ORDER BY date ASC, start_time ASC", [], (err, ranges) => {
         if(err || !ranges || ranges.length === 0) return res.json({ status: "ok", data: [] });
 
-        if (userRole === 'client') {
+        if (!['admin', 'employee'].includes(userRole)) {
             const sqlLotesPagos = `SELECT DISTINCT COALESCE(b.lote, o.lote, 'Sem Lote') as lote
                                    FROM invoices i
                                    LEFT JOIN boxes b ON i.box_id = b.id
@@ -2194,19 +2205,51 @@ app.post('/api/schedule/book', (req, res) => {
 
 // 5. Lista Agendamentos
 app.get('/api/schedule/appointments', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
     let sql = `SELECT ap.id, ap.status, ap.time_slot, av.date, u.name as client_name, u.phone as client_phone FROM appointments ap JOIN availability av ON ap.availability_id = av.id JOIN users u ON ap.client_id = u.id`;
     let params = [];
-    if (req.session.role === 'client') { sql += " WHERE ap.client_id = ?"; params.push(req.session.userId); }
+    if (!['admin', 'employee'].includes(req.session.role)) {
+        sql += " WHERE ap.client_id = ?";
+        params.push(req.session.userId);
+    }
     sql += " ORDER BY av.date ASC, ap.time_slot ASC";
     db.all(sql, params, (err, rows) => {
-        if(err) { console.log(err); return res.json([]); }
-        res.json(rows);
+        if (err) { console.log(err); return res.json([]); }
+        res.json(rows || []);
     });
 });
 
 // 6. Ações (Status e Cancelar)
-app.post('/api/schedule/status', (req, res) => db.run("UPDATE appointments SET status = ? WHERE id = ?", [req.body.status, req.body.id], (err) => res.json({success: !err})));
-app.post('/api/schedule/cancel', (req, res) => db.run("UPDATE appointments SET status = 'Cancelado' WHERE id = ? AND client_id = ?", [req.body.id, req.session.userId], (err) => res.json({success: !err})));
+app.post('/api/schedule/status', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    if (!['admin', 'employee'].includes(req.session.role)) {
+        return res.status(403).json({ success: false, msg: 'Sem permissão para alterar agendamentos.' });
+    }
+    const id = Number(req.body && req.body.id);
+    const status = String((req.body && req.body.status) || '').trim();
+    if (!Number.isInteger(id) || id <= 0 || !status) {
+        return res.status(400).json({ success: false, msg: 'Dados inválidos.' });
+    }
+    db.run('UPDATE appointments SET status = ? WHERE id = ?', [status, id], function (err) {
+        res.json({ success: !err && this.changes > 0 });
+    });
+});
+app.post('/api/schedule/cancel', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const id = Number(req.body && req.body.id);
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ success: false, msg: 'Agendamento inválido.' });
+    }
+    db.run("UPDATE appointments SET status = 'Cancelado' WHERE id = ? AND client_id = ?", [id, req.session.userId], function (err) {
+        res.json({ success: !err && this.changes > 0 });
+    });
+});
 
 // ==========================================
 // ROTA: BUSCAR ENCOMENDAS (AGORA LEVE E COMPLETA)
@@ -2881,9 +2924,16 @@ app.post('/api/videos/upload', (req, res) => {
 });
 // 2. Listar Vídeos (COM LOTES CORRIGIDOS! 🚀)
 app.get('/api/videos/list', (req, res) => {
-    if(req.session.role === 'client') {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ error: 'Faça login para continuar.' });
+    }
+    if (!['admin', 'employee'].includes(req.session.role)) {
         db.all("SELECT * FROM videos WHERE client_id = ? ORDER BY id DESC", [req.session.userId], (err, rows) => {
-            res.json(rows);
+            if (err) {
+                console.error('Erro ao buscar vídeos do cliente:', err);
+                return res.status(500).json({ error: 'Erro ao buscar vídeos' });
+            }
+            res.json(rows || []);
         });
     } else {
         // 🚀 O ADMIN AGORA BUSCA O LOTE FAZENDO A BUSCA NO LUGAR CERTO!
@@ -3181,7 +3231,8 @@ global.ciciAvisos = [];
 // 2. Rota para a Ayla perguntar se tem novidade
 app.get('/api/cici/avisos', (req, res) => {
     // Só o Admin (Mané) recebe esses avisos
-    if (req.session.role !== 'admin') return res.json([]);
+    if (!req.session || !req.session.userId) return res.status(401).json([]);
+    if (req.session.role !== 'admin') return res.status(403).json([]);
 
     const avisos = [...global.ciciAvisos];
     global.ciciAvisos = []; // A Ayla já leu, então esvaziamos a caixinha
@@ -3190,6 +3241,9 @@ app.get('/api/cici/avisos', (req, res) => {
 
 // 3. Rota para o ADMIN aprovar o comprovante
 app.post('/api/invoices/:id/approve-receipt', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, message: 'Faça login para continuar.' });
+    }
     // Segurança: Apenas administradores podem aprovar
     if (req.session.role !== 'admin') {
         return res.status(403).json({ success: false, message: 'Sem permissão.' });
