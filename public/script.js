@@ -1240,90 +1240,124 @@ async function createAvailability(e) {
 
 // 3. FUNÇÃO ATUALIZADA: Carregar as agendas (Acorda a lista de lotes e quebra o Cache!)
 async function loadSchedules() {
-    loadScheduleLots();
+    if (typeof loadScheduleLots === 'function') loadScheduleLots();
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const container = document.getElementById('available-slots-container');
+    const tbody = document.getElementById('client-schedule-list');
+    const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
 
-    // 🚀 MÁGICA 1: Engana o navegador colocando a hora exata no link, obrigando ele a buscar dados frescos!
-    const tempoAgora = new Date().getTime();
-    const resSlots = await fetch(`/api/schedule/slots-15min?t=${tempoAgora}`, { cache: 'no-store' });
-    const responseSlots = await resSlots.json();
-    
-    const isBloqueado = responseSlots.status === "bloqueado";
-    const slots15min = responseSlots.data || [];
-
-    const resAppoint = await fetch(`/api/schedule/appointments?t=${tempoAgora}`, { cache: 'no-store' });
-    const appointments = await resAppoint.json();
-
-    if(currentUser.role !== 'client') {
-        renderAdminSchedule(appointments);
-        renderAdminAvailabilities();
-        return;
+    if (isClient && container) {
+        container.innerHTML = '<div class="mc-sch-state">Carregando horários disponíveis... <i class="fas fa-spinner fa-spin"></i></div>';
+    }
+    if (isClient && tbody) {
+        tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell" style="text-align:center; padding:16px;">Carregando histórico...</td></tr>';
     }
 
-    const container = document.getElementById('available-slots-container');
-    if(container) {
-        container.innerHTML = '';
+    try {
+        const tempoAgora = Date.now();
+        const [resSlots, resAppoint] = await Promise.all([
+            fetch('/api/schedule/slots-15min?t=' + tempoAgora, { cache: 'no-store' }),
+            fetch('/api/schedule/appointments?t=' + tempoAgora, { cache: 'no-store' })
+        ]);
 
-        if (isBloqueado) {
-            container.innerHTML = `
-                <div style="text-align:center; padding: 40px 20px; background: #fff3cd; color: #856404; border-radius: 8px; border: 1px solid #ffeeba;">
-                    <i class="fas fa-lock" style="font-size: 40px; margin-bottom: 15px;"></i>
-                    <h3 style="margin:0 0 10px 0;">Agenda Bloqueada</h3>
-                    <p style="margin:0;">Para liberar o agendamento de recolha ou entrega, é necessário ter pelo menos uma fatura <strong>Paga</strong> de um envio com vagas abertas.</p>
-                </div>
-            `;
-        } else {
-            const bookedDates = appointments.filter(app => app.status !== 'Cancelado').map(app => app.date);
-            const groups = {};
-            slots15min.forEach(slot => { if(!groups[slot.date]) groups[slot.date] = []; groups[slot.date].push(slot); });
+        if (resSlots.status === 401 || resAppoint.status === 401) {
+            const msg401 = '<div class="mc-sch-state error"><strong>Sessão expirada</strong>Faça login novamente para ver a agenda.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div>';
+            if (container) container.innerHTML = msg401;
+            if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell">' + msg401 + '</td></tr>';
+            return;
+        }
+        if (resSlots.status === 429 || resAppoint.status === 429) {
+            const msg429 = '<div class="mc-sch-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e clique em atualizar.<br><button type="button" onclick="loadSchedules()">Tentar novamente</button></div>';
+            if (container) container.innerHTML = msg429;
+            if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell">' + msg429 + '</td></tr>';
+            return;
+        }
+        if (!resSlots.ok || !resAppoint.ok) {
+            const msgErr = '<div class="mc-sch-state error"><strong>Não foi possível carregar a agenda</strong>Tente novamente em instantes.<br><button type="button" onclick="loadSchedules()">Tentar novamente</button></div>';
+            if (container) container.innerHTML = msgErr;
+            if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell">' + msgErr + '</td></tr>';
+            return;
+        }
 
-            if(Object.keys(groups).length === 0) container.innerHTML = '<p style="text-align:center; color:#666;">Sem horários disponíveis no momento.</p>';
+        const responseSlots = await resSlots.json();
+        const appointmentsRaw = await resAppoint.json();
+        const isBloqueado = Boolean(responseSlots && responseSlots.status === 'bloqueado');
+        const slots15min = (responseSlots && Array.isArray(responseSlots.data)) ? responseSlots.data : [];
+        const appointments = Array.isArray(appointmentsRaw) ? appointmentsRaw : [];
 
-            for (const [date, slots] of Object.entries(groups)) {
-                const alreadyBookedThisDay = bookedDates.includes(date);
-                const dateObj = new Date(date + 'T00:00:00');
-                const dateStr = dateObj.toLocaleDateString('pt-BR', {weekday: 'long', day: 'numeric', month: 'long'});
-                
-                let html = `<div class="schedule-group" style="margin-bottom: 25px;">
-                    <h4 style="border-bottom: 2px solid #0b4da2; color: #0b4da2; padding-bottom: 5px; margin-bottom: 10px; text-transform: capitalize;">
-                        📅 ${dateStr} ${alreadyBookedThisDay ? '<span style="font-size:12px; color:red;">(Já agendado)</span>' : ''}
-                    </h4>
-                    <div style="display: flex; flex-wrap: wrap; gap: 10px;">`;
+        if (!isClient) {
+            if (typeof renderAdminSchedule === 'function') renderAdminSchedule(appointments);
+            if (typeof renderAdminAvailabilities === 'function') renderAdminAvailabilities();
+            return;
+        }
 
-                let temVagaNesseDia = false; // 🚀 MÁGICA 2: Verifica se sobrou algo no dia
-
-                slots.forEach(slot => {
-                    const isFull = slot.available <= 0;
-                    const isBlocked = isFull || alreadyBookedThisDay;
-                    
-                    // Só desenha o botão de hora se a vaga NÃO estiver cheia
-                    if (!isFull) {
-                        temVagaNesseDia = true;
-                        let style = `border: 1px solid ${isBlocked?'#ccc':'#28a745'}; background: ${isBlocked?'#eee':'#fff'}; color: ${isBlocked?'#999':'#28a745'}; padding: 8px 15px; border-radius: 5px; cursor: ${isBlocked?'not-allowed':'pointer'}; font-weight:bold; min-width: 80px; text-align:center;`;
-                        
-                        html += `<div onclick="${isBlocked ? '' : `bookSlot(${slot.availability_id}, '${slot.date}', '${slot.time}')`}" style="${style}">
-                            ${slot.time}
-                        </div>`;
-                    }
+        if (container) {
+            if (isBloqueado) {
+                container.innerHTML = '<div class="mc-sch-state warn"><i class="fas fa-lock" style="font-size:32px; margin-bottom:10px; display:block;"></i><strong>Agenda Bloqueada</strong>Para liberar o agendamento de recolha ou entrega, é necessário ter pelo menos uma fatura <strong>Paga</strong> de um envio com vagas abertas.<br><button type="button" onclick="showSection(\'billing-view\')">Ir para Faturas</button></div>';
+            } else {
+                const bookedDates = appointments.filter(a => a.status !== 'Cancelado').map(a => a.date);
+                const groups = {};
+                slots15min.forEach(slot => {
+                    if (!groups[slot.date]) groups[slot.date] = [];
+                    groups[slot.date].push(slot);
                 });
-                
-                html += `</div></div>`;
-                
-                // Se ainda sobrou algum botão de horário nesse dia, ele exibe o dia na tela
-                if (temVagaNesseDia) {
-                    container.innerHTML += html;
+
+                const daysHtml = [];
+                for (const [date, slots] of Object.entries(groups)) {
+                    const availableSlots = slots.filter(s => Number(s.available) > 0);
+                    if (availableSlots.length === 0) continue;
+                    const alreadyBookedThisDay = bookedDates.includes(date);
+                    const dateObj = new Date(String(date) + 'T00:00:00');
+                    const dateStr = isNaN(dateObj.getTime()) ? String(date) : dateObj.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+                    const tagHtml = alreadyBookedThisDay ? '<span class="mc-sch-day-tag">Já agendado</span>' : '';
+                    const btnsHtml = availableSlots.map(slot => {
+                        const availId = Number(slot.availability_id) || 0;
+                        const sDate = esc(slot.date || '');
+                        const sTime = esc(slot.time || '');
+                        const disAttr = alreadyBookedThisDay ? ' disabled' : '';
+                        return '<button type="button" class="mc-sch-slot" data-avail-id="' + availId + '" data-date="' + sDate + '" data-time="' + sTime + '" onclick="bookSlot(Number(this.dataset.availId), this.dataset.date, this.dataset.time)"' + disAttr + '>' + sTime + '</button>';
+                    }).join('');
+                    daysHtml.push('<div class="mc-sch-day"><h4><span>📅 ' + esc(dateStr) + '</span>' + tagHtml + '</h4><div class="mc-sch-slots">' + btnsHtml + '</div></div>');
                 }
+
+                container.innerHTML = daysHtml.length > 0
+                    ? daysHtml.join('')
+                    : '<div class="mc-sch-state"><strong>Sem horários disponíveis</strong>Não há vagas abertas para agendamento no momento.</div>';
             }
         }
-    }
 
-    const tbody = document.getElementById('client-schedule-list');
-    if(tbody) {
-        tbody.innerHTML = '';
-        appointments.forEach(app => {
-            const canCancel = app.status !== 'Cancelado' && app.status !== 'Recusado';
-            const btn = canCancel ? `<button onclick="cancelBooking(${app.id})" style="color:red; border:1px solid red; background:white; padding:2px 5px; cursor:pointer;">Cancelar</button>` : '-';
-            tbody.innerHTML += `<tr><td>${formatDate(app.date)}</td><td>${app.time_slot}</td><td>${app.status}</td><td>${btn}</td></tr>`;
-        });
+        if (tbody) {
+            if (appointments.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell"><div class="mc-sch-state"><strong>Nenhum agendamento ainda</strong>Escolha um horário acima para reservar seu atendimento.</div></td></tr>';
+            } else {
+                tbody.innerHTML = appointments.map(app => {
+                    const st = String(app.status || '');
+                    const stLower = st.toLowerCase();
+                    const badgeCls = (stLower.includes('cancel') || stLower.includes('recus'))
+                        ? 'cancelled'
+                        : (stLower.includes('confirm') || stLower.includes('conclu') || stLower.includes('aprov') ? 'ok' : '');
+                    const canCancel = st !== 'Cancelado' && st !== 'Recusado';
+                    const appId = Number(app.id) || 0;
+                    const btn = canCancel
+                        ? '<button type="button" class="mc-sch-cancel" onclick="cancelBooking(' + appId + ')">Cancelar</button>'
+                        : '<span style="color:#94a3b8;">—</span>';
+                    const dtTxt = typeof formatDate === 'function' ? formatDate(app.date) : String(app.date || '-');
+                    return '<tr>'
+                        + '<td data-label="Data">' + esc(dtTxt) + '</td>'
+                        + '<td data-label="Horário"><strong>' + esc(app.time_slot || '-') + '</strong></td>'
+                        + '<td data-label="Status"><span class="mc-sch-badge ' + badgeCls + '">' + esc(st) + '</span></td>'
+                        + '<td data-label="Ações">' + btn + '</td>'
+                        + '</tr>';
+                }).join('');
+            }
+        }
+    } catch (err) {
+        console.error('Erro ao carregar agendamentos:', err);
+        const msgNet = '<div class="mc-sch-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadSchedules()">Tentar novamente</button></div>';
+        if (container) container.innerHTML = msgNet;
+        if (tbody) tbody.innerHTML = '<tr><td colspan="4" class="mc-sch-state-cell">' + msgNet + '</td></tr>';
     }
 }
 
@@ -1423,11 +1457,9 @@ function renderAdminSchedule(appointments) {
 // FUNÇÃO: EXCLUIR CONTA DO CLIENTE
 // ==========================================
 async function excluirMinhaConta() {
-    // Primeira confirmação padrão
     const confirmacao1 = confirm("⚠️ ATENÇÃO: Tem certeza que deseja excluir sua conta na Mané Cargo?");
     if (!confirmacao1) return;
 
-    // Segunda confirmação de segurança para evitar cliques acidentais
     const confirmacao2 = prompt("Esta ação é IRREVERSÍVEL e apagará seu acesso.\n\nPara continuar, digite a palavra: EXCLUIR");
     if (confirmacao2 !== "EXCLUIR") {
         alert("Exclusão cancelada pela segurança.");
@@ -1439,16 +1471,25 @@ async function excluirMinhaConta() {
             method: 'DELETE',
             headers: { 'Content-Type': 'application/json' }
         });
-        
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
 
-        if (data.success) {
-            alert("Sua conta foi excluída com sucesso. Sentiremos sua falta!");
-            // Redireciona o cliente para a tela de login/index
-            window.location.href = '/'; 
-        } else {
-            alert("❌ Erro ao excluir: " + data.msg);
+        if (res.status === 401) {
+            alert("Sua sessão expirou. Faça login novamente.");
+            window.location.href = '/';
+            return;
         }
+        if (res.status === 429) {
+            alert("Muitas tentativas em sequência. Aguarde um instante e tente novamente.");
+            return;
+        }
+        if (!res.ok || !data || !data.success) {
+            const msg = (data && (data.msg || data.message)) || ('Erro ' + res.status + ' ao excluir conta.');
+            alert("❌ " + msg);
+            return;
+        }
+
+        alert("Sua conta foi excluída com sucesso. Sentiremos sua falta!");
+        window.location.href = '/';
     } catch (error) {
         console.error("Erro ao excluir conta:", error);
         alert("❌ Erro de conexão com o servidor. Tente novamente mais tarde.");
@@ -2888,81 +2929,132 @@ async function loadAdminVideos() {
     }
 }
 
+window.mcSetVideoTab = function(tab) {
+    window.mcVideoTab = tab || 'active';
+    window.verHistoricoCompleto = (window.mcVideoTab === 'all');
+    if (Array.isArray(window._mcVidCache)) {
+        mcRenderClientVideos(window._mcVidCache, window._mcVidLot || '');
+    } else {
+        loadClientVideos(window._mcVidLot || '');
+    }
+};
+
+function mcRenderClientVideos(allVideos, loteFiltro) {
+    const grid = document.getElementById('client-video-grid');
+    if (!grid) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    let scoped = Array.isArray(allVideos) ? allVideos.slice() : [];
+    if (loteFiltro && loteFiltro !== '') {
+        scoped = scoped.filter(v => (v.lote || v.order_code || 'Sem Lote') === loteFiltro);
+    }
+
+    const isDeliv = (v) => String((v && v.status) || '').toLowerCase().trim() === 'entregue';
+    const activeCount = scoped.filter(v => !isDeliv(v)).length;
+    const delivCount = scoped.filter(v => isDeliv(v)).length;
+    const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setTxt('mc-vid-count-active', String(activeCount));
+    setTxt('mc-vid-count-delivered', String(delivCount));
+    setTxt('mc-vid-count-all', String(scoped.length));
+
+    const hasTabs = Boolean(document.getElementById('mc-vid-tabs'));
+    if (typeof window.mcVideoTab === 'undefined') {
+        window.mcVideoTab = window.verHistoricoCompleto ? 'all' : 'active';
+    }
+    const activeTab = hasTabs ? window.mcVideoTab : (window.verHistoricoCompleto ? 'all' : 'active');
+    if (hasTabs) {
+        document.querySelectorAll('.mc-vid-tab').forEach(btn => {
+            const on = btn.getAttribute('data-vid-tab') === activeTab;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+    }
+
+    let list = scoped;
+    if (activeTab === 'active') list = scoped.filter(v => !isDeliv(v));
+    else if (activeTab === 'delivered') list = scoped.filter(v => isDeliv(v));
+
+    if (list.length === 0) {
+        const goDeliv = (hasTabs && activeTab === 'active' && delivCount > 0)
+            ? '<br><button type="button" onclick="mcSetVideoTab(\'delivered\')">Ver ' + delivCount + ' vídeo(s) de entregas concluídas</button>'
+            : '';
+        const msg = (activeTab === 'active' && delivCount > 0)
+            ? 'Nenhum vídeo em andamento agora.'
+            : (activeTab === 'delivered' ? 'Nenhum vídeo de entrega concluída ainda.' : 'Nenhum vídeo disponível' + (loteFiltro ? ' para este envio.' : ' no momento.'));
+        grid.innerHTML = '<div class="mc-vid-state"><strong>Nada por aqui</strong>' + esc(msg) + goDeliv + '</div>';
+        return;
+    }
+
+    const limit = Number(window.clientVideoLimit) || 12;
+    const visible = list.slice(0, limit);
+    let htmlBuffer = visible.map(v => {
+        const vidId = Number(v.id) || 0;
+        const dt = new Date(v.created_at);
+        const dateStr = isNaN(dt.getTime()) ? '-' : dt.toLocaleDateString('pt-BR');
+        const descRaw = String(v.description || 'Vídeo de Conferência');
+        const rawFname = String(v.filename || '');
+        const safeFname = rawFname.replace(/\\/g, '/').split('/').pop().replace(/[^a-zA-Z0-9._-]/g, '');
+        const ext = (safeFname.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+        const slotId = 'lite-vid-slot-' + vidId;
+        const videoUrl = safeFname ? ('/uploads/videos/' + encodeURIComponent(safeFname)) : '';
+
+        const playerHtml = videoUrl
+            ? '<div id="' + esc(slotId) + '" class="lite-video-slot" data-slot="' + esc(slotId) + '" data-url="' + esc(videoUrl) + '" data-ext="' + esc(ext) + '" onclick="playLiteVideo(this.dataset.slot, this.dataset.url, this.dataset.ext)" style="width:100%; aspect-ratio:16/9; border-radius:10px; background:linear-gradient(135deg,#0f172a,#1e3a8a); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; position:relative; overflow:hidden;">'
+                + '<div style="width:54px; height:54px; border-radius:50%; background:rgba(245,197,24,.95); color:#0b4da2; display:flex; align-items:center; justify-content:center; font-size:20px; box-shadow:0 4px 14px rgba(0,0,0,.35);"><i class="fas fa-play" style="margin-left:3px;"></i></div>'
+                + '<span style="color:#fff; font-size:12px; font-weight:700; letter-spacing:.3px;">TOQUE PARA ASSISTIR</span></div>'
+            : '<div class="mc-vid-state" style="padding:18px;">Arquivo de vídeo indisponível.</div>';
+
+        const dlHtml = videoUrl
+            ? '<a href="' + esc(videoUrl) + '" download="video-' + vidId + '.' + esc(ext) + '" class="mc-vid-dl"><i class="fas fa-download"></i> Baixar</a>'
+            : '';
+
+        return '<div class="video-card mc-vid-item">'
+            + '<div style="margin-bottom:10px; font-weight:700; color:#0b4da2; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + esc(descRaw) + '">📦 ' + esc(descRaw) + '</div>'
+            + playerHtml
+            + '<div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">'
+            + '<span style="font-size:12px; color:#64748b;">📅 ' + esc(dateStr) + '</span>'
+            + dlHtml
+            + '</div></div>';
+    }).join('');
+
+    if (list.length > limit) {
+        htmlBuffer += '<div style="grid-column:1 / -1; display:flex; justify-content:center; padding:12px 0;">'
+            + '<button type="button" onclick="loadMoreClientVideos()" style="background:#0284c7; color:#fff; border:none; padding:10px 20px; border-radius:10px; cursor:pointer; font-weight:700; width:100%; max-width:300px;">'
+            + '<i class="fas fa-chevron-down"></i> Mostrar vídeos antigos...</button></div>';
+    }
+
+    grid.innerHTML = htmlBuffer;
+}
+
 async function loadClientVideos(loteFiltro = '') {
     const grid = document.getElementById('client-video-grid');
     if (!grid) return;
+    window._mcVidLot = loteFiltro || '';
 
-    grid.innerHTML = '<p style="text-align:center; width:100%;">Carregando seus vídeos...</p>';
+    grid.innerHTML = '<div class="mc-vid-state">Carregando seus vídeos... <i class="fas fa-spinner fa-spin"></i></div>';
 
     try {
         const res = await fetch('/api/videos/list');
-        let list = await res.json();
-
-        if (!Array.isArray(list)) list = [];
-
-        if (loteFiltro && loteFiltro !== '') {
-            list = list.filter(v => (v.lote || v.order_code || 'Sem Lote') === loteFiltro);
-        }
-        if (!window.verHistoricoCompleto) {
-            list = list.filter(v => v.status !== 'Entregue');
-        }
-
-        if (list.length === 0) {
-            grid.innerHTML = `<p style="text-align:center; color:#666; width:100%; margin-top:20px;">Nenhum vídeo disponível ${loteFiltro ? 'para este envio' : 'no momento'}.</p>`;
+        if (res.status === 401) {
+            grid.innerHTML = '<div class="mc-vid-state error"><strong>Sessão expirada</strong>Faça login novamente para ver seus vídeos.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div>';
             return;
         }
-
-        let htmlBuffer = '';
-        let renderizados = 0;
-        let totalValidos = 0;
-
-        for (let i = 0; i < list.length; i++) {
-            totalValidos++;
-            if (renderizados >= window.clientVideoLimit) continue;
-
-            const v = list[i];
-            const dateStr = new Date(v.created_at).toLocaleDateString('pt-BR');
-            const descSafe = (v.description || 'Vídeo de Conferência').replace(/"/g, '&quot;');
-            const ext = (v.filename || 'video.mp4').split('.').pop().toLowerCase();
-            const slotId = `lite-vid-slot-${v.id}`;
-            const videoUrl = `/uploads/videos/${v.filename}`;
-
-            // Facade Card Leve: carrega o decoder de vídeo somente quando o cliente clica em Assistir
-            htmlBuffer += `
-                <div class="video-card" style="border:1px solid #e2e8f0; padding:14px; border-radius:10px; background:#fff; box-shadow: 0 2px 6px rgba(15,23,42,0.06);">
-                    <div style="margin-bottom:10px; font-weight:bold; color:#0b4da2; font-size:14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${descSafe}">
-                        📦 ${descSafe}
-                    </div>
-                    <div id="${slotId}" class="lite-video-slot" style="width:100%; aspect-ratio:16/9; border-radius:8px; background:linear-gradient(135deg, #0f172a, #1e3a8a); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; position:relative; overflow:hidden;" onclick="playLiteVideo('${slotId}', '${videoUrl}', '${ext}')">
-                        <div style="width:54px; height:54px; border-radius:50%; background:rgba(245,197,24,0.95); color:#0b4da2; display:flex; align-items:center; justify-content:center; font-size:20px; box-shadow:0 4px 14px rgba(0,0,0,0.35);">
-                            <i class="fas fa-play" style="margin-left:3px;"></i>
-                        </div>
-                        <span style="color:#fff; font-size:12px; font-weight:700; letter-spacing:0.3px;">TOQUE PARA ASSISTIR</span>
-                    </div>
-                    <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-size:12px; color:#64748b;">📅 ${dateStr}</span>
-                        <a href="${videoUrl}" download="video-${v.id}.${ext}" class="btn-primary" style="padding:6px 12px; text-decoration:none; font-size:12px; border-radius:5px; font-weight:bold; display:inline-flex; align-items:center; gap:5px;">
-                            <i class="fas fa-download"></i> Baixar
-                        </a>
-                    </div>
-                </div>
-            `;
-            renderizados++;
+        if (res.status === 429) {
+            grid.innerHTML = '<div class="mc-vid-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e tente atualizar.<br><button type="button" onclick="loadClientVideos(window._mcVidLot || \'\')">Tentar novamente</button></div>';
+            return;
         }
-
-        if (totalValidos > window.clientVideoLimit) {
-            htmlBuffer += `
-            <div style="width: 100%; display: flex; justify-content: center; padding: 20px 0;">
-                <button onclick="loadMoreClientVideos()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                    <i class="fas fa-chevron-down"></i> Mostrar vídeos antigos...
-                </button>
-            </div>`;
+        if (!res.ok) {
+            grid.innerHTML = '<div class="mc-vid-state error"><strong>Não foi possível carregar os vídeos</strong>Erro ' + Number(res.status) + ' no servidor.<br><button type="button" onclick="loadClientVideos(window._mcVidLot || \'\')">Tentar novamente</button></div>';
+            return;
         }
-
-        grid.innerHTML = htmlBuffer;
+        const list = await res.json();
+        window._mcVidCache = Array.isArray(list) ? list : [];
+        mcRenderClientVideos(window._mcVidCache, window._mcVidLot);
     } catch (error) {
         console.error('Erro ao carregar vídeos:', error);
-        grid.innerHTML = '<p style="color:red; text-align:center; width:100%;">Erro de conexão ao buscar vídeos.</p>';
+        grid.innerHTML = '<div class="mc-vid-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadClientVideos(window._mcVidLot || \'\')">Tentar novamente</button></div>';
     }
 }
 

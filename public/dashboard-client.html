@@ -949,99 +949,197 @@
     
 
 <section id="schedule-view" class="hidden">
-            <div class="card" style="margin-bottom: 20px;">
-                <h3>📅 Agendar Horário</h3>
-                <p>Selecione um horário disponível para atendimento.</p>
-                <div id="available-slots-container" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:10px; margin-top:10px;">
-                </div>
+    <style id="mc-sched-v2-style">
+        .mc-sch-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); margin-bottom:16px; }
+        .mc-sch-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+        .mc-sch-top h3 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-sch-top p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-sch-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-sch-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-sch-groups { display:flex; flex-direction:column; gap:14px; margin-top:12px; }
+        .mc-sch-day { background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; }
+        .mc-sch-day h4 { margin:0 0 12px; padding-bottom:8px; border-bottom:1px solid #e2e8f0; color:#0b4da2; font-size:15px; text-transform:capitalize; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+        .mc-sch-day-tag { font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:#fee2e2; color:#b91c1c; text-transform:none; }
+        .mc-sch-slots { display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:8px; }
+        .mc-sch-slot { border:1px solid #16a34a; background:#fff; color:#15803d; padding:10px 8px; border-radius:10px; font-weight:700; font-size:13.5px; cursor:pointer; text-align:center; transition:.15s; }
+        .mc-sch-slot:hover:not(:disabled) { background:#16a34a; color:#fff; transform:translateY(-1px); }
+        .mc-sch-slot:disabled { border-color:#cbd5e1; background:#e2e8f0; color:#94a3b8; cursor:not-allowed; }
+        .mc-sch-state { text-align:center; padding:26px 16px; color:#64748b; font-size:13px; border-radius:14px; background:#f8fafc; border:1px solid #e2e8f0; }
+        .mc-sch-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-sch-state.warn { background:#fffbeb; border-color:#fcd34d; color:#92400e; }
+        .mc-sch-state.warn strong { color:#78350f; }
+        .mc-sch-state.error strong { color:#b91c1c; }
+        .mc-sch-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        .mc-sch-table { width:100%; border-collapse:collapse; }
+        .mc-sch-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-sch-table td { padding:12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
+        .mc-sch-table tr:last-child td { border-bottom:none; }
+        .mc-sch-badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; background:#e0f2fe; color:#0369a1; }
+        .mc-sch-badge.cancelled { background:#fee2e2; color:#b91c1c; }
+        .mc-sch-badge.ok { background:#d1fae5; color:#047857; }
+        .mc-sch-cancel { color:#dc2626; border:1px solid #fca5a5; background:#fff; padding:6px 12px; border-radius:8px; cursor:pointer; font-weight:700; font-size:12px; }
+        .mc-sch-cancel:hover { background:#fef2f2; }
+        @media (max-width:640px) {
+            .mc-sch-card { padding:14px; }
+            .mc-sch-refresh { width:100%; }
+            .mc-sch-table thead { display:none; }
+            .mc-sch-table, .mc-sch-table tbody, .mc-sch-table tr, .mc-sch-table td { display:block; width:100%; box-sizing:border-box; }
+            .mc-sch-table tr { border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+            .mc-sch-table td { border:none; padding:5px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+            .mc-sch-table td::before { content:attr(data-label); font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; }
+            .mc-sch-table td.mc-sch-state-cell { display:block; text-align:center; }
+            .mc-sch-table td.mc-sch-state-cell::before { display:none; }
+        }
+    </style>
+    <div class="mc-sch-card">
+        <div class="mc-sch-top">
+            <div>
+                <h3><i class="far fa-calendar-alt" style="color:#0b4da2;"></i> Agendar Horário</h3>
+                <p>Selecione um horário disponível para retirada ou atendimento.</p>
             </div>
-            <div class="card">
-                <h3>Meu Histórico</h3>
-                <table class="data-table">
-                    <thead><tr><th>Data</th><th>Horário</th><th>Status</th><th>Ações</th></tr></thead>
-                    <tbody id="client-schedule-list"></tbody>
-                </table>
+            <button type="button" onclick="loadSchedules()" class="mc-sch-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+        </div>
+        <div id="available-slots-container" class="mc-sch-groups"></div>
+    </div>
+    <div class="mc-sch-card">
+        <div class="mc-sch-top" style="margin-bottom:10px;">
+            <div>
+                <h3 style="font-size:17px;"><i class="fas fa-history" style="color:#0284c7;"></i> Meu Histórico de Agendamentos</h3>
             </div>
-        </section>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-sch-table">
+                <thead><tr><th>Data</th><th>Horário</th><th>Status</th><th>Ações</th></tr></thead>
+                <tbody id="client-schedule-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
         <section id="videos-section" class="hidden">
-            <div class="card">
-                <h3>🎥 Vídeos das Encomendas</h3>
-                <p>Acompanhe o preparo e pesagem das suas encomendas.</p>
-                <div id="client-video-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px; margin-top: 20px;">
-                </div>
+    <style id="mc-vid-v2-style">
+        .mc-vid-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+        .mc-vid-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px; }
+        .mc-vid-top h3 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-vid-top p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-vid-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-vid-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-vid-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; padding:5px; background:#f1f5f9; border-radius:12px; }
+        .mc-vid-tab { flex:1; min-width:100px; padding:9px 12px; border:none; border-radius:9px; background:transparent; color:#475569; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; transition:.15s; }
+        .mc-vid-tab.active { background:#fff; color:#0b4da2; box-shadow:0 2px 6px rgba(15,23,42,.08); }
+        .mc-vid-count { font-size:11px; padding:2px 7px; border-radius:999px; background:#e2e8f0; color:#334155; font-weight:800; }
+        .mc-vid-tab.active .mc-vid-count { background:#dbeafe; color:#1d4ed8; }
+        .mc-vid-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:14px; }
+        .mc-vid-item { border:1px solid #e2e8f0; padding:14px; border-radius:14px; background:#fff; box-shadow:0 3px 10px rgba(15,23,42,.05); }
+        .mc-vid-dl { padding:7px 12px; text-decoration:none; font-size:12px; border-radius:8px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:#0b4da2; color:#fff; transition:.15s; }
+        .mc-vid-dl:hover { filter:brightness(1.08); }
+        .mc-vid-state { grid-column:1 / -1; text-align:center; padding:28px 16px; color:#64748b; font-size:13px; border-radius:14px; background:#f8fafc; border:1px solid #e2e8f0; }
+        .mc-vid-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-vid-state.error strong { color:#b91c1c; }
+        .mc-vid-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        @media (max-width:640px) {
+            .mc-vid-card { padding:14px; }
+            .mc-vid-refresh { width:100%; }
+            .mc-vid-tab { font-size:12px; padding:8px 6px; }
+        }
+    </style>
+    <div class="mc-vid-card">
+        <div class="mc-vid-top">
+            <div>
+                <h3><i class="fas fa-video" style="color:#16a34a;"></i> Vídeos das Encomendas</h3>
+                <p>Acompanhe o preparo e a pesagem das suas caixas.</p>
             </div>
-        </section>
+            <button type="button" onclick="loadClientVideos(window._mcVidLot || '')" class="mc-vid-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+        </div>
+        <div id="mc-vid-tabs" class="mc-vid-tabs" role="tablist" aria-label="Filtrar vídeos por status">
+            <button type="button" class="mc-vid-tab active" data-vid-tab="active" role="tab" aria-selected="true" onclick="mcSetVideoTab('active')">Em andamento <span class="mc-vid-count" id="mc-vid-count-active">0</span></button>
+            <button type="button" class="mc-vid-tab" data-vid-tab="delivered" role="tab" aria-selected="false" onclick="mcSetVideoTab('delivered')">Entregues <span class="mc-vid-count" id="mc-vid-count-delivered">0</span></button>
+            <button type="button" class="mc-vid-tab" data-vid-tab="all" role="tab" aria-selected="false" onclick="mcSetVideoTab('all')">Todos <span class="mc-vid-count" id="mc-vid-count-all">0</span></button>
+        </div>
+        <div id="client-video-grid" class="mc-vid-grid"></div>
+    </div>
+</section>
 
        <section id="profile-view" class="hidden">
-            <div class="card" style="max-width: 500px; margin: 0 auto;">
-                <h3>👤 Meus Dados</h3>
-                <div style="text-align: center; margin-bottom: 25px;">
-                    <div style="position: relative; display: inline-block;">
-                        <img id="profile-img-display" 
-                             src="https://cdn-icons-png.flaticon.com/512/149/149071.png" 
-                             onerror="this.src='https://cdn-icons-png.flaticon.com/512/149/149071.png'"
-                             alt="Foto" 
-                             style="width:120px; height:120px; border-radius:50%; object-fit:cover; border:4px solid #0284C7; background-color: #ccc;">
-                        <label for="profile-upload" style="position:absolute; bottom:5px; right:5px; background:#d4af37; color:white; width:35px; height:35px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer;">
-                            <i class="fas fa-camera"></i>
-                        </label>
-                        <input type="file" id="profile-upload" accept="image/*" style="display:none;" onchange="previewImage(event)">
-                    </div>
-                </div>    
-              
-                <div class="form-group">
-                    <label>Nome Completo</label>
-                <input type="text" id="profile-name" class="form-control"> 
+    <style id="mc-prof-v2-style">
+        .mc-prof-wrap { max-width:540px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+        .mc-prof-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:22px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+        .mc-prof-card h3 { margin:0 0 6px; font-size:19px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-prof-sub { margin:0 0 18px; font-size:13px; color:#64748b; line-height:1.45; }
+        .mc-prof-avatar-box { text-align:center; margin:8px 0 22px; }
+        .mc-prof-avatar-rel { position:relative; display:inline-block; }
+        .mc-prof-avatar { width:116px; height:116px; border-radius:50%; object-fit:cover; border:4px solid #0284c7; background:#e2e8f0; box-shadow:0 6px 18px rgba(2,132,199,.18); }
+        .mc-prof-cam { position:absolute; bottom:4px; right:4px; background:#f5c542; color:#0f172a; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; border:2px solid #fff; box-shadow:0 3px 8px rgba(15,23,42,.18); }
+        .mc-prof-cam:hover { filter:brightness(0.95); }
+        .mc-prof-card .form-group { margin-bottom:14px; }
+        .mc-prof-card label { display:block; font-size:12.5px; font-weight:700; color:#334155; margin-bottom:5px; }
+        .mc-prof-card .form-control { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; font-size:14px; color:#0f172a; background:#f8fafc; }
+        .mc-prof-card .form-control:focus { outline:none; border-color:#0b4da2; background:#fff; box-shadow:0 0 0 3px rgba(11,77,162,.12); }
+        .mc-prof-btn { width:100%; border:none; border-radius:11px; padding:12px 16px; font-weight:700; font-size:14px; cursor:pointer; transition:.15s; display:inline-flex; align-items:center; justify-content:center; gap:8px; }
+        .mc-prof-btn:hover:not(:disabled) { filter:brightness(1.06); transform:translateY(-1px); }
+        .mc-prof-btn:disabled { opacity:.65; cursor:not-allowed; }
+        .mc-prof-btn-save { background:linear-gradient(135deg,#0284c7,#0b4da2); color:#fff; }
+        .mc-prof-btn-pass { background:#1e293b; color:#fff; }
+        .mc-prof-btn-del { background:#dc2626; color:#fff; }
+        .mc-prof-card.pass-card { border-left:5px solid #d4af37; }
+        .mc-prof-card.danger-card { border-left:5px solid #dc2626; background:#fff5f5; border-color:#fecaca; }
+        @media (max-width:560px) { .mc-prof-card { padding:16px; } }
+    </style>
+    <div class="mc-prof-wrap">
+        <div class="mc-prof-card">
+            <h3><i class="fas fa-user-circle" style="color:#0b4da2;"></i> Meus Dados</h3>
+            <p class="mc-prof-sub">Mantenha sua foto e contato atualizados para receber notificações.</p>
+            <div class="mc-prof-avatar-box">
+                <div class="mc-prof-avatar-rel">
+                    <img id="profile-img-display" class="mc-prof-avatar"
+                         src="https://cdn-icons-png.flaticon.com/512/149/149071.png"
+                         onerror="this.src='https://cdn-icons-png.flaticon.com/512/149/149071.png'"
+                         alt="Foto de perfil">
+                    <label for="profile-upload" class="mc-prof-cam" title="Trocar foto de perfil" aria-label="Trocar foto de perfil">
+                        <i class="fas fa-camera"></i>
+                    </label>
+                    <input type="file" id="profile-upload" accept="image/*" style="display:none;" onchange="previewImage(event)">
                 </div>
-                <div class="form-group">
-                    <label>Email</label>
-                    <input type="email" id="profile-email" class="form-control">
-                </div>
-                <div class="form-group">
-                    <label>Telefone</label>
-                    <input type="text" id="profile-phone" class="form-control">
-                </div>
-                <button onclick="updateProfile()" class="btn btn-primary" style="width:100%;">Salvar Alterações</button>
             </div>
-
-            <div class="card" style="max-width: 500px; margin: 25px auto; border-left: 5px solid #d4af37;">
-                <h3>🔐 Alterar Senha</h3>
-                <p style="margin-bottom: 15px; font-size: 13px; color: #666;">
-                    Preencha abaixo para definir uma nova senha de acesso.
-                </p>
-                
-                <div class="form-group">
-                    <label>Senha Atual</label>
-                    <input type="password" id="profile-current-pass" class="form-control" placeholder="Digite sua senha atual">
-                </div>
-
-                <div class="form-group">
-                    <label>Nova Senha</label>
-                    <input type="password" id="profile-new-pass" class="form-control" placeholder="Mínimo 6 caracteres">
-                </div>
-
-                <div class="form-group">
-                    <label>Confirmar Nova Senha</label>
-                    <input type="password" id="profile-confirm-pass" class="form-control" placeholder="Repita a nova senha">
-                </div>
-                
-                <button onclick="changePassword()" class="btn" style="width:100%; background-color: #2c3e50; color: white;">
-                    Atualizar Senha
-                </button>
+            <div class="form-group">
+                <label for="profile-name">Nome Completo</label>
+                <input type="text" id="profile-name" class="form-control" autocomplete="name">
             </div>
-        
-<!-- ZONA DE PERIGO: EXCLUIR CONTA -->
-            <div class="card" style="max-width: 500px; margin: 25px auto; border-left: 5px solid #dc3545; background: #fff5f5;">
-                <h3 style="color: #dc3545;"><i class="fas fa-exclamation-triangle"></i> Zona de Perigo</h3>
-                <p style="margin-bottom: 15px; font-size: 13px; color: #666;">
-                    A exclusão da conta é permanente e irreversível. Todos os seus dados pessoais e histórico de acesso serão removidos do aplicativo.
-                </p>
-                <button onclick="excluirMinhaConta()" class="btn" style="width:100%; background-color: #dc3545; color: white; font-weight: bold; border: none;">
-                    <i class="fas fa-trash-alt"></i> Excluir Minha Conta Definitivamente
-                </button>
+            <div class="form-group">
+                <label for="profile-email">Email</label>
+                <input type="email" id="profile-email" class="form-control" autocomplete="email">
             </div>
+            <div class="form-group">
+                <label for="profile-phone">Telefone / WhatsApp</label>
+                <input type="text" id="profile-phone" class="form-control" autocomplete="tel">
+            </div>
+            <button type="button" onclick="updateProfile()" class="mc-prof-btn mc-prof-btn-save"><i class="fas fa-save"></i> Salvar Alterações</button>
+        </div>
 
+        <div class="mc-prof-card pass-card">
+            <h3><i class="fas fa-lock" style="color:#b78b00;"></i> Alterar Senha</h3>
+            <p class="mc-prof-sub">Preencha abaixo para definir uma nova senha de acesso.</p>
+            <div class="form-group">
+                <label for="profile-current-pass">Senha Atual</label>
+                <input type="password" id="profile-current-pass" class="form-control" placeholder="Digite sua senha atual" autocomplete="current-password">
+            </div>
+            <div class="form-group">
+                <label for="profile-new-pass">Nova Senha</label>
+                <input type="password" id="profile-new-pass" class="form-control" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
+            </div>
+            <div class="form-group">
+                <label for="profile-confirm-pass">Confirmar Nova Senha</label>
+                <input type="password" id="profile-confirm-pass" class="form-control" placeholder="Repita a nova senha" autocomplete="new-password">
+            </div>
+            <button type="button" onclick="changePassword()" class="mc-prof-btn mc-prof-btn-pass"><i class="fas fa-key"></i> Atualizar Senha</button>
+        </div>
+
+        <div class="mc-prof-card danger-card">
+            <h3 style="color:#dc2626;"><i class="fas fa-exclamation-triangle"></i> Zona de Perigo</h3>
+            <p class="mc-prof-sub">A exclusão da conta é permanente e irreversível. Todos os seus dados pessoais e histórico de acesso serão removidos do aplicativo.</p>
+            <button type="button" onclick="excluirMinhaConta()" class="mc-prof-btn mc-prof-btn-del"><i class="fas fa-trash-alt"></i> Excluir Minha Conta Definitivamente</button>
+        </div>
+    </div>
 </section>
         <div id="modal-payment" class="mc-pay-overlay" style="display:none;" onclick="if(event.target===this) closePaymentModal()">
     <div class="mc-pay-dialog" role="dialog" aria-modal="true" aria-labelledby="mc-pay-title">
@@ -1698,7 +1796,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=5.3"></script>
+    <script src="script.js?v=5.5"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar

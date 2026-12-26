@@ -2249,12 +2249,25 @@ app.get('/api/orders', (req, res) => {
 // ROTA NOVA: BUSCA A FOTO APENAS SE CLICAR NO BOTÃO
 // ==========================================
 app.get('/api/orders/:code/photo', (req, res) => {
-    const orderCode = req.params.code;
-    const sql = `SELECT proof_image FROM orders WHERE code = ?`;
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ error: 'Faça login para continuar.' });
+    }
+    const orderCode = String(req.params.code || '').trim();
+    if (!orderCode) {
+        return res.status(400).json({ error: 'Código inválido.' });
+    }
+    const sql = 'SELECT client_id, proof_image FROM orders WHERE code = ? LIMIT 1';
 
     db.get(sql, [orderCode], (err, row) => {
-        if (err || !row || !row.proof_image) {
+        if (err) {
+            console.error('Erro em GET /api/orders/:code/photo:', err.message);
+            return res.status(500).json({ error: 'Erro ao buscar foto.' });
+        }
+        if (!row || !row.proof_image) {
             return res.status(404).json({ error: "Foto não encontrada" });
+        }
+        if (!['admin', 'employee'].includes(req.session.role) && String(row.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ error: 'Acesso negado a este comprovante.' });
         }
         res.json({ proof_image: row.proof_image });
     });
