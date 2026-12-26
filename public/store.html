@@ -663,11 +663,59 @@
   let activeCoupon = null; // { code, discount_percent, discount_brl }
   let checkoutIdemKey = `MC-CHK-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
+  function escStore(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeImgStore(url) {
+    const rawUrl = String(url || '').trim();
+    if (!rawUrl) return '/logo.png';
+    if (/^(https?:\/\/|\/|data:image\/)/i.test(rawUrl)) return escStore(rawUrl);
+    return '/logo.png';
+  }
+
+  function safeNum(v, fallback = 0) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  window._mcStoreOrdersMap = {};
+
+  function openPaymentByOrderId(oid) {
+    const o = window._mcStoreOrdersMap[String(oid)];
+    if (!o) return alert('Pedido não encontrado. Atualize a lista.');
+    openPaymentModal({
+      order_id: safeNum(o.id, 0),
+      tracking_code: o.tracking_code || '',
+      total_brl: safeNum(o.total_brl, 0),
+      total_eur: safeNum(o.total_eur, 0),
+      total_usd: safeNum(o.total_usd, 0),
+      total_cfa: safeNum(o.total_cfa, 0),
+      currency_chosen: o.currency_chosen || 'BRL',
+      payment_method: o.payment_method || 'PIX'
+    });
+  }
+
+  function addModalProduct(id) {
+    const sel = document.getElementById('prodVariantSelect');
+    const v = sel ? sel.value : '';
+    addToCart(safeNum(id, 0), 1, v);
+    closeAllDrawers();
+  }
+
   function formatMoney(brlValue, currency = currentCurrency) {
-    const val = Number(brlValue || 0);
-    if (currency === 'EUR') return '€ ' + (val / rates.eur).toFixed(2);
-    if (currency === 'USD') return 'US$ ' + (val / rates.usd).toFixed(2);
-    if (currency === 'XOF') return Math.round(val * rates.xof).toLocaleString('pt-PT') + ' XOF';
+    const val = safeNum(brlValue, 0);
+    const eurRate = rates.eur > 0 ? rates.eur : 6.15;
+    const usdRate = rates.usd > 0 ? rates.usd : 5.65;
+    const xofRate = rates.xof > 0 ? rates.xof : 105.0;
+    if (currency === 'EUR') return '€ ' + (val / eurRate).toFixed(2);
+    if (currency === 'USD') return 'US$ ' + (val / usdRate).toFixed(2);
+    if (currency === 'XOF') return Math.round(val * xofRate).toLocaleString('pt-PT') + ' XOF';
     return 'R$ ' + val.toFixed(2).replace('.', ',');
   }
 
@@ -677,7 +725,7 @@
   }
 
   function renderStars(rating) {
-    const r = Math.round(Number(rating || 5));
+    const r = Math.min(5, Math.max(0, Math.round(safeNum(rating, 5))));
     return '★'.repeat(r) + '☆'.repeat(5 - r);
   }
 
@@ -725,22 +773,38 @@
   }
 
   async function loadCategories() {
-    const res = await fetch('/api/store/categories').then(r => r.json()).catch(() => ({ categories: [] }));
-    const pills = document.getElementById('categoryPills');
-    const select = document.getElementById('searchCategorySelect');
-    pills.innerHTML = `<button class="cat-pill ${currentCategory === 'ALL' ? 'active' : ''}" onclick="selectCategory('ALL', this)">Todos os Produtos</button>`;
-    select.innerHTML = `<option value="ALL">Todas</option>`;
-    (res.categories || []).forEach(c => {
-      pills.innerHTML += `<button class="cat-pill ${currentCategory === c.category ? 'active' : ''}" onclick="selectCategory('${c.category}', this)">${c.category} (${c.total})</button>`;
-      select.innerHTML += `<option value="${c.category}">${c.category}</option>`;
-    });
+    try {
+      const resp = await fetch('/api/store/categories');
+      const res = resp.ok ? await resp.json().catch(() => ({})) : {};
+      const cats = Array.isArray(res.categories) ? res.categories : [];
+      const pills = document.getElementById('categoryPills');
+      const select = document.getElementById('searchCategorySelect');
+      if (!pills || !select) return;
+      pills.innerHTML = '<button type="button" class="cat-pill ' + (currentCategory === 'ALL' ? 'active' : '') + '" data-cat="ALL" onclick="selectCategory(this.dataset.cat, this)">Todos os Produtos</button>'
+        + cats.map(c => {
+            if (!c) return '';
+            const cat = String(c.category || '');
+            const tot = safeNum(c.total, 0);
+            return '<button type="button" class="cat-pill ' + (currentCategory === cat ? 'active' : '') + '" data-cat="' + escStore(cat) + '" onclick="selectCategory(this.dataset.cat, this)">' + escStore(cat) + ' (' + tot + ')</button>';
+          }).join('');
+      select.innerHTML = '<option value="ALL">Todas</option>'
+        + cats.map(c => {
+            if (!c) return '';
+            const cat = String(c.category || '');
+            return '<option value="' + escStore(cat) + '">' + escStore(cat) + '</option>';
+          }).join('');
+    } catch (err) {
+      console.error('Erro ao carregar categorias:', err);
+    }
   }
 
   function selectCategory(cat, btn) {
     onlyWishlist = false;
-    document.getElementById('wishlistFilterBtn').classList.remove('active-wish');
-    currentCategory = cat;
-    document.getElementById('searchCategorySelect').value = cat;
+    const wfBtn = document.getElementById('wishlistFilterBtn');
+    if (wfBtn) wfBtn.classList.remove('active-wish');
+    currentCategory = cat || 'ALL';
+    const sel = document.getElementById('searchCategorySelect');
+    if (sel) sel.value = currentCategory;
     document.querySelectorAll('.cat-pill').forEach(el => el.classList.remove('active'));
     if (btn) btn.classList.add('active');
     loadProducts();
@@ -754,112 +818,143 @@
 
   async function loadWishlist() {
     try {
-      const res = await fetch('/api/store/wishlist').then(r => r.json());
-      if (res.success) {
-        wishlistIds = new Set((res.items || []).map(i => i.id));
+      const resp = await fetch('/api/store/wishlist');
+      if (!resp.ok) return;
+      const res = await resp.json().catch(() => ({}));
+      if (res && res.success) {
+        const items = Array.isArray(res.items) ? res.items : [];
+        wishlistIds = new Set(items.filter(Boolean).map(i => i.id));
       }
     } catch (_) {}
   }
 
   async function toggleWishlist(productId, btn) {
-    const res = await fetch('/api/store/wishlist/toggle', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ product_id: productId })
-    }).then(r => r.json());
-    if (!res.success) return alert('Faça login na sua conta Mané Cargo para salvar favoritos.');
-    if (res.saved) {
-      wishlistIds.add(productId);
-      btn.classList.add('saved');
-    } else {
-      wishlistIds.delete(productId);
-      btn.classList.remove('saved');
-      if (onlyWishlist) loadProducts();
+    try {
+      const resp = await fetch('/api/store/wishlist/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ product_id: safeNum(productId, 0) })
+      });
+      if (resp.status === 401) return alert('Faça login na sua conta Mané Cargo para salvar favoritos.');
+      if (resp.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok || !res.success) return alert(res.msg || 'Faça login na sua conta Mané Cargo para salvar favoritos.');
+      if (res.saved) {
+        wishlistIds.add(productId);
+        if (btn) btn.classList.add('saved');
+      } else {
+        wishlistIds.delete(productId);
+        if (btn) btn.classList.remove('saved');
+        if (onlyWishlist) loadProducts();
+      }
+    } catch (err) {
+      console.error('Erro ao atualizar favoritos:', err);
+      alert('Erro de conexão ao atualizar favoritos.');
     }
   }
 
   async function loadProducts() {
-    const q = document.getElementById('searchInput').value;
-    const catSelect = document.getElementById('searchCategorySelect').value;
-    const category = catSelect !== 'ALL' ? catSelect : currentCategory;
-    const sort = document.getElementById('sortSelect').value;
-
-    const params = new URLSearchParams({ q, category, sort });
-    const res = await fetch('/api/store/products?' + params.toString()).then(r => r.json());
+    const qEl = document.getElementById('searchInput');
+    const catEl = document.getElementById('searchCategorySelect');
+    const sortEl = document.getElementById('sortSelect');
     const grid = document.getElementById('productsGrid');
+    const counter = document.getElementById('resultsCounter');
+    if (!grid) return;
 
-    let list = res.success ? (res.products || []) : [];
-    if (onlyWishlist) {
-      list = list.filter(p => wishlistIds.has(p.id));
+    const q = qEl ? qEl.value : '';
+    const catSelect = catEl ? catEl.value : 'ALL';
+    const category = catSelect !== 'ALL' ? catSelect : currentCategory;
+    const sort = sortEl ? sortEl.value : '';
+    const params = new URLSearchParams({ q, category, sort });
+
+    try {
+      const resp = await fetch('/api/store/products?' + params.toString());
+      if (!resp.ok) {
+        if (counter) counter.textContent = 'Erro ao carregar produtos';
+        grid.innerHTML = '<div style="grid-column:1/-1;background:#fff;padding:40px;border-radius:14px;text-align:center;color:#b91c1c;">Não foi possível carregar a vitrine (HTTP ' + Number(resp.status) + '). Tente novamente.</div>';
+        return;
+      }
+      const res = await resp.json().catch(() => ({}));
+      let list = (res && res.success && Array.isArray(res.products)) ? res.products.filter(Boolean) : [];
+      if (onlyWishlist) list = list.filter(p => wishlistIds.has(p.id));
+
+      if (!list.length) {
+        if (counter) counter.textContent = '0 produtos encontrados';
+        grid.innerHTML = '<div style="grid-column:1/-1;background:#fff;padding:40px;border-radius:14px;text-align:center;">'
+          + '<h3 style="color:#0B192C;margin-bottom:8px;">Nenhum produto encontrado nesta busca</h3>'
+          + '<p style="color:#64748B;">Tente limpar os filtros ou aguarde novas ofertas da Mané Cargo Store.</p>'
+          + '</div>';
+        return;
+      }
+
+      if (counter) counter.textContent = list.length + ' produto(s) disponíveis • Moeda ativa: ' + currentCurrency;
+      grid.innerHTML = list.map(p => {
+        const pid = safeNum(p.id, 0);
+        const wt = safeNum(p.weight_kg, 0.5);
+        const airEst = Number((Math.max(0.5, wt) * safeNum(rates.air_per_kg, 85)).toFixed(2));
+        const isSaved = wishlistIds.has(p.id);
+        const stock = safeNum(p.stock, 0);
+        const price = safeNum(p.price_brl, 0);
+        const oldPrice = safeNum(p.old_price_brl, 0);
+        return '<article class="p-card">'
+          + (p.badge ? '<span class="p-badge">' + escStore(p.badge) + '</span>' : '')
+          + '<button type="button" class="wish-btn ' + (isSaved ? 'saved' : '') + '" onclick="toggleWishlist(' + pid + ', this)" title="Salvar nos favoritos"><i class="fa-solid fa-heart"></i></button>'
+          + '<div class="p-img-wrap" onclick="openProductModal(' + pid + ')"><img src="' + safeImgStore(p.image_url) + '" alt="' + escStore(p.name || 'Produto') + '" onerror="this.onerror=null;this.src=\'/logo.png\';" /></div>'
+          + '<div class="p-body">'
+          + '<span class="p-brand">' + escStore(p.brand || 'Mané Cargo') + ' • ' + escStore(p.category || '-') + '</span>'
+          + '<h2 class="p-title" onclick="openProductModal(' + pid + ')">' + escStore(p.name || 'Produto') + '</h2>'
+          + '<div class="p-rating">' + renderStars(p.rating) + ' <span>(' + safeNum(p.reviews_count, 0) + ') • ' + wt.toFixed(2) + ' kg</span></div>'
+          + '<div class="p-price-row">'
+          + (oldPrice > price ? '<div class="p-old">' + escStore(formatMoney(oldPrice)) + '</div>' : '')
+          + '<div class="p-price">' + escStore(formatMoney(price)) + '</div>'
+          + '<div class="p-alt-currencies">' + escStore(formatAltCurrencies(price)) + '</div>'
+          + '<div class="p-ship-info"><i class="fa-solid fa-plane-up"></i> Frete aéreo est.: ' + escStore(formatMoney(airEst)) + '</div>'
+          + '<div class="p-actions">'
+          + '<button type="button" class="btn-add-cart" ' + (stock <= 0 ? 'disabled' : '') + ' onclick="addToCart(' + pid + ')"><i class="fa-solid fa-cart-plus"></i> ' + (stock > 0 ? 'Adicionar' : 'Esgotado') + '</button>'
+          + '<button type="button" class="btn-details" onclick="openProductModal(' + pid + ')" title="Detalhes, Variantes e Avaliações"><i class="fa-solid fa-eye"></i></button>'
+          + '</div></div></div></article>';
+      }).join('');
+    } catch (err) {
+      console.error('Erro ao carregar produtos:', err);
+      if (counter) counter.textContent = 'Erro de conexão';
+      grid.innerHTML = '<div style="grid-column:1/-1;background:#fff;padding:40px;border-radius:14px;text-align:center;color:#b91c1c;">Erro de conexão ao carregar os produtos.</div>';
     }
-
-    if (!list.length) {
-      document.getElementById('resultsCounter').textContent = '0 produtos encontrados';
-      grid.innerHTML = `<div style="grid-column:1/-1;background:#fff;padding:40px;border-radius:14px;text-align:center;">
-        <h3 style="color:#0B192C;margin-bottom:8px;">Nenhum produto encontrado nesta busca</h3>
-        <p style="color:#64748B;">Tente limpar os filtros ou aguarde novas ofertas da Mané Cargo Store.</p>
-      </div>`;
-      return;
-    }
-
-    document.getElementById('resultsCounter').textContent = `${list.length} produto(s) disponíveis • Moeda ativa: ${currentCurrency}`;
-    grid.innerHTML = list.map(p => {
-      const airEst = Number((Math.max(0.5, p.weight_kg || 0.5) * rates.air_per_kg).toFixed(2));
-      const isSaved = wishlistIds.has(p.id);
-      return `
-        <article class="p-card">
-          ${p.badge ? `<span class="p-badge">${p.badge}</span>` : ''}
-          <button class="wish-btn ${isSaved ? 'saved' : ''}" onclick="toggleWishlist(${p.id}, this)" title="Salvar nos favoritos">
-            <i class="fa-solid fa-heart"></i>
-          </button>
-          <div class="p-img-wrap" onclick="openProductModal(${p.id})">
-            <img src="${p.image_url || '/logo.png'}" alt="${p.name}" onerror="this.src='/logo.png'" />
-          </div>
-          <div class="p-body">
-            <span class="p-brand">${p.brand || 'Mané Cargo'} • ${p.category}</span>
-            <h2 class="p-title" onclick="openProductModal(${p.id})">${p.name}</h2>
-            <div class="p-rating">${renderStars(p.rating)} <span>(${p.reviews_count || 0}) • ${Number(p.weight_kg || 0.5).toFixed(2)} kg</span></div>
-            <div class="p-price-row">
-              ${Number(p.old_price_brl) > Number(p.price_brl) ? `<div class="p-old">${formatMoney(p.old_price_brl)}</div>` : ''}
-              <div class="p-price">${formatMoney(p.price_brl)}</div>
-              <div class="p-alt-currencies">${formatAltCurrencies(p.price_brl)}</div>
-              <div class="p-ship-info"><i class="fa-solid fa-plane-up"></i> Frete aéreo est.: ${formatMoney(airEst)}</div>
-              <div class="p-actions">
-                <button class="btn-add-cart" ${p.stock <= 0 ? 'disabled' : ''} onclick="addToCart(${p.id})">
-                  <i class="fa-solid fa-cart-plus"></i> ${p.stock > 0 ? 'Adicionar' : 'Esgotado'}
-                </button>
-                <button class="btn-details" onclick="openProductModal(${p.id})" title="Detalhes, Variantes e Avaliações">
-                  <i class="fa-solid fa-eye"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-        </article>
-      `;
-    }).join('');
   }
 
   async function addToCart(productId, quantity = 1, selectedVariant = '') {
-    const res = await fetch('/api/store/cart/add', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ product_id: productId, quantity, selected_variant: selectedVariant })
-    }).then(r => r.json());
-
-    if (!res.success) {
-      alert(res.msg || 'Faça login na sua conta cliente para comprar.');
-      if (res.msg && res.msg.toLowerCase().includes('login')) window.location.href = '/index.html';
-      return;
+    try {
+      const resp = await fetch('/api/store/cart/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ product_id: safeNum(productId, 0), quantity: safeNum(quantity, 1), selected_variant: String(selectedVariant || '') })
+      });
+      if (resp.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+      const res = await resp.json().catch(() => ({}));
+      if (resp.status === 401 || !resp.ok || !res.success) {
+        const msg = res.msg || 'Faça login na sua conta cliente para comprar.';
+        alert(msg);
+        if (resp.status === 401 || msg.toLowerCase().includes('login')) window.location.href = '/index.html';
+        return;
+      }
+      await refreshCart(true);
+    } catch (err) {
+      console.error('Erro ao adicionar ao carrinho:', err);
+      alert('Erro de conexão ao adicionar produto.');
     }
-    await refreshCart(true);
   }
 
   async function refreshCart(openAfter = false) {
     try {
-      const res = await fetch('/api/store/cart').then(r => r.json());
-      if (!res.success) return;
-      cartState = res;
-      document.getElementById('cartBadge').textContent = res.summary.total_items || 0;
+      const resp = await fetch('/api/store/cart');
+      if (!resp.ok) return;
+      const res = await resp.json().catch(() => ({}));
+      if (!res || !res.success) return;
+      cartState = {
+        items: Array.isArray(res.items) ? res.items : [],
+        summary: res.summary || null
+      };
+      const badge = document.getElementById('cartBadge');
+      if (badge) badge.textContent = (res.summary && res.summary.total_items) || 0;
       renderCartDrawer();
       if (openAfter) openCart();
     } catch (_) {}
@@ -868,112 +963,151 @@
   function renderCartDrawer() {
     const body = document.getElementById('cartBody');
     const footer = document.getElementById('cartFooter');
-    if (!cartState.items || !cartState.items.length) {
-      body.innerHTML = `<p style="color:#64748B;text-align:center;margin-top:40px;">Seu carrinho está vazio.<br/>Adicione produtos para calcular o frete internacional.</p>`;
+    if (!body || !footer) return;
+    if (!Array.isArray(cartState.items) || !cartState.items.length) {
+      body.innerHTML = '<p style="color:#64748B;text-align:center;margin-top:40px;">Seu carrinho está vazio.<br/>Adicione produtos para calcular o frete internacional.</p>';
       footer.style.display = 'none';
       activeCoupon = null;
       return;
     }
 
     footer.style.display = 'block';
-    body.innerHTML = cartState.items.map(item => `
-      <div class="cart-item">
-        <img src="${item.image_url || '/logo.png'}" onerror="this.src='/logo.png'" />
-        <div style="flex:1;">
-          <strong style="font-size:13px;color:#0B192C;display:block;">${item.name}</strong>
-          ${item.selected_variant ? `<span style="display:inline-block;background:#E0F2FE;color:#0369A1;font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;margin:2px 0;">${item.selected_variant}</span>` : ''}
-          <small style="color:#64748B;display:block;">Peso unit.: ${Number(item.weight_kg).toFixed(2)} kg • ${formatMoney(item.price_brl)}</small>
-          <div class="qty-ctrl">
-            <button onclick="updateCartQty(${item.cart_id}, ${item.quantity - 1})">-</button>
-            <strong>${item.quantity}</strong>
-            <button onclick="updateCartQty(${item.cart_id}, ${item.quantity + 1})">+</button>
-            <button onclick="updateCartQty(${item.cart_id}, 0)" style="margin-left:auto;color:#EF4444;border-color:#FECACA;"><i class="fa-solid fa-trash"></i></button>
-          </div>
-        </div>
-      </div>
-    `).join('');
+    body.innerHTML = cartState.items.map(item => {
+      if (!item) return '';
+      const cid = safeNum(item.cart_id, 0);
+      const qty = safeNum(item.quantity, 1);
+      return '<div class="cart-item">'
+        + '<img src="' + safeImgStore(item.image_url) + '" alt="' + escStore(item.name || 'Produto') + '" onerror="this.onerror=null;this.src=\'/logo.png\';" />'
+        + '<div style="flex:1;">'
+        + '<strong style="font-size:13px;color:#0B192C;display:block;">' + escStore(item.name || 'Produto') + '</strong>'
+        + (item.selected_variant ? '<span style="display:inline-block;background:#E0F2FE;color:#0369A1;font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;margin:2px 0;">' + escStore(item.selected_variant) + '</span>' : '')
+        + '<small style="color:#64748B;display:block;">Peso unit.: ' + safeNum(item.weight_kg, 0).toFixed(2) + ' kg • ' + escStore(formatMoney(item.price_brl)) + '</small>'
+        + '<div class="qty-ctrl">'
+        + '<button type="button" onclick="updateCartQty(' + cid + ', ' + (qty - 1) + ')">-</button>'
+        + '<strong>' + qty + '</strong>'
+        + '<button type="button" onclick="updateCartQty(' + cid + ', ' + (qty + 1) + ')">+</button>'
+        + '<button type="button" onclick="updateCartQty(' + cid + ', 0)" style="margin-left:auto;color:#EF4444;border-color:#FECACA;"><i class="fa-solid fa-trash"></i></button>'
+        + '</div></div></div>';
+    }).join('');
 
     recalculateCartTotals();
   }
 
   async function applyStoreCoupon() {
     if (!cartState.summary) return;
-    const code = document.getElementById('cartCouponInput').value.trim().toUpperCase();
+    const inp = document.getElementById('cartCouponInput');
+    const code = inp ? inp.value.trim().toUpperCase() : '';
     if (!code) return alert('Digite um código de cupom.');
-
-    const res = await fetch('/api/store/validate-coupon', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, subtotal_brl: cartState.summary.subtotal_brl })
-    }).then(r => r.json());
-
-    if (!res.success) {
-      activeCoupon = null;
+    try {
+      const resp = await fetch('/api/store/validate-coupon', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, subtotal_brl: safeNum(cartState.summary.subtotal_brl, 0) })
+      });
+      if (resp.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok || !res.success) {
+        activeCoupon = null;
+        recalculateCartTotals();
+        return alert(res.msg || 'Cupom inválido.');
+      }
+      activeCoupon = res;
       recalculateCartTotals();
-      return alert(res.msg || 'Cupom inválido.');
+      alert('Cupom ' + res.code + ' (' + safeNum(res.discount_percent, 0) + '% OFF) aplicado!');
+    } catch (err) {
+      console.error('Erro ao validar cupom:', err);
+      alert('Erro de conexão ao validar cupom.');
     }
-    activeCoupon = res;
-    recalculateCartTotals();
-    alert(`Cupom ${res.code} (${res.discount_percent}% OFF) aplicado!`);
   }
 
   function recalculateCartTotals() {
     if (!cartState.summary) return;
     const s = cartState.summary;
-    const method = document.getElementById('shippingMethodSelect').value;
-    const shipBrl = method === 'SEA_CARGO' ? Number(s.sea_shipping_brl) : Number(s.air_shipping_brl);
+    const methodEl = document.getElementById('shippingMethodSelect');
+    const method = methodEl ? methodEl.value : 'AIR_CARGO';
+    const subtotal = safeNum(s.subtotal_brl, 0);
+    const shipBrl = method === 'SEA_CARGO' ? safeNum(s.sea_shipping_brl, 0) : safeNum(s.air_shipping_brl, 0);
 
     let discountBrl = 0;
+    const dRow = document.getElementById('discountRow');
     if (activeCoupon) {
-      discountBrl = Number(((Number(s.subtotal_brl) * Number(activeCoupon.discount_percent)) / 100).toFixed(2));
-      document.getElementById('discountRow').style.display = 'flex';
-      document.getElementById('appliedCouponTag').textContent = activeCoupon.code;
-      document.getElementById('sumDiscount').textContent = '- ' + formatMoney(discountBrl);
-    } else {
-      document.getElementById('discountRow').style.display = 'none';
+      discountBrl = Number(((subtotal * safeNum(activeCoupon.discount_percent, 0)) / 100).toFixed(2));
+      if (dRow) dRow.style.display = 'flex';
+      const tagEl = document.getElementById('appliedCouponTag');
+      const sumDisc = document.getElementById('sumDiscount');
+      if (tagEl) tagEl.textContent = activeCoupon.code || '';
+      if (sumDisc) sumDisc.textContent = '- ' + formatMoney(discountBrl);
+    } else if (dRow) {
+      dRow.style.display = 'none';
     }
 
-    const totalBrl = Number((Math.max(0, Number(s.subtotal_brl) - discountBrl) + shipBrl).toFixed(2));
-
-    document.getElementById('sumQty').textContent = s.total_items;
-    document.getElementById('sumWeight').textContent = `${Number(s.total_weight_kg).toFixed(2)} kg`;
-    document.getElementById('sumSubtotal').textContent = formatMoney(s.subtotal_brl);
-    document.getElementById('sumShipping').textContent = formatMoney(shipBrl);
-    document.getElementById('sumCurrencyCode').textContent = currentCurrency;
-    document.getElementById('sumTotal').textContent = formatMoney(totalBrl);
-    document.getElementById('sumEquivalents').textContent = formatAltCurrencies(totalBrl);
+    const totalBrl = Number((Math.max(0, subtotal - discountBrl) + shipBrl).toFixed(2));
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('sumQty', safeNum(s.total_items, 0));
+    setTxt('sumWeight', safeNum(s.total_weight_kg, 0).toFixed(2) + ' kg');
+    setTxt('sumSubtotal', formatMoney(subtotal));
+    setTxt('sumShipping', formatMoney(shipBrl));
+    setTxt('sumCurrencyCode', currentCurrency);
+    setTxt('sumTotal', formatMoney(totalBrl));
+    setTxt('sumEquivalents', formatAltCurrencies(totalBrl));
   }
 
   async function updateCartQty(cartId, quantity) {
-    await fetch('/api/store/cart/update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cart_id: cartId, quantity })
-    });
-    await refreshCart(false);
+    try {
+      const resp = await fetch('/api/store/cart/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cart_id: safeNum(cartId, 0), quantity: safeNum(quantity, 0) })
+      });
+      if (resp.status === 401) return alert('Sessão expirada. Faça login novamente.');
+      if (resp.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+      if (!resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        return alert(data.msg || 'Não foi possível atualizar o carrinho.');
+      }
+      await refreshCart(false);
+    } catch (err) {
+      console.error('Erro ao atualizar carrinho:', err);
+      alert('Erro de conexão ao atualizar carrinho.');
+    }
   }
 
   let storePayCfg = {};
   fetch('/api/store/payment-info').then(r => r.json()).then(d => { if (d.success) storePayCfg = d.cfg || {}; }).catch(() => {});
 
   function copyPayText(txt, btn) {
-    if (!txt || txt.includes('Configure no Painel')) return alert('Chave ainda não cadastrada pelo administrador.');
-    navigator.clipboard.writeText(txt);
-    const old = btn.innerHTML;
-    btn.innerHTML = '✅ Copiado!';
-    setTimeout(() => { btn.innerHTML = old; }, 2000);
+    if (!txt || String(txt).includes('Configure no Painel')) return alert('Chave ainda não cadastrada pelo administrador.');
+    const done = () => {
+      if (!btn) return;
+      const old = btn.innerHTML;
+      btn.textContent = '✅ Copiado!';
+      setTimeout(() => { btn.innerHTML = old; }, 2000);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(String(txt)).then(done).catch(() => alert('Não foi possível copiar automaticamente. Copie o texto manualmente.'));
+    } else {
+      alert('Copie o texto manualmente.');
+    }
   }
 
   async function openPaymentModal(info) {
+    if (!info) return;
     const cfg = storePayCfg || {};
-    const method = info.payment_method || 'PIX';
-    const chosenCur = info.currency_chosen || currentCurrency || 'BRL';
+    const method = String(info.payment_method || 'PIX');
+    const chosenCur = String(info.currency_chosen || currentCurrency || 'BRL');
     const isPix = method === 'PIX';
     const isOrange = method === 'ORANGE_MONEY';
     const isMtn = method === 'MTN_MOMO';
+    const orderId = safeNum(info.order_id, 0);
+    const brl = safeNum(info.total_brl, 0);
+    const eur = safeNum(info.total_eur, 0);
+    const usdRate = rates.usd > 0 ? rates.usd : 5.65;
+    const usd = safeNum(info.total_usd, brl / usdRate);
+    const cfa = safeNum(info.total_cfa, 0);
+    const trackCode = String(info.tracking_code || '');
 
     let keyLabel = 'Conta Internacional EUR / USD (IBAN / SWIFT)';
-    let keyVal = `${cfg.eur_holder || 'BACAR MANE'} • IBAN: ${cfg.iban_eur || 'BE10 9671 7344 9504'} • BIC/SWIFT: ${cfg.swift_bic || 'TRWIBEB1XXX'}`;
+    let keyVal = (cfg.eur_holder || 'BACAR MANE') + ' • IBAN: ' + (cfg.iban_eur || 'BE10 9671 7344 9504') + ' • BIC/SWIFT: ' + (cfg.swift_bic || 'TRWIBEB1XXX');
     if (isPix) {
       keyLabel = 'Chave PIX Oficial (Brasil — BRL)';
       keyVal = cfg.pix_key || 'Configure no Painel Admin';
@@ -985,87 +1119,91 @@
       keyVal = cfg.mtn_momo_number || 'Configure no Painel Admin';
     }
 
-    let primaryTotal = `R$ ${Number(info.total_brl).toFixed(2).replace('.', ',')}`;
-    if (chosenCur === 'EUR') primaryTotal = `€ ${Number(info.total_eur).toFixed(2)}`;
-    else if (chosenCur === 'USD') primaryTotal = `US$ ${Number(info.total_usd || (info.total_brl / rates.usd)).toFixed(2)}`;
-    else if (chosenCur === 'XOF') primaryTotal = `${Number(info.total_cfa).toLocaleString('pt-PT')} XOF`;
+    let primaryTotal = 'R$ ' + brl.toFixed(2).replace('.', ',');
+    if (chosenCur === 'EUR') primaryTotal = '€ ' + eur.toFixed(2);
+    else if (chosenCur === 'USD') primaryTotal = 'US$ ' + usd.toFixed(2);
+    else if (chosenCur === 'XOF') primaryTotal = cfa.toLocaleString('pt-PT') + ' XOF';
 
     const zap = String(cfg.support_whatsapp || '').replace(/\D/g, '');
-    const msgZap = encodeURIComponent(`Olá Mané Cargo! Acabei de fazer o Pedido #${info.order_id} (Rastreio: ${info.tracking_code}) no valor de ${primaryTotal} (${chosenCur}) via ${method}. Segue meu comprovante:`);
-    const zapUrl = zap ? `https://wa.me/${zap}?text=${msgZap}` : '#';
+    const msgZap = encodeURIComponent('Olá Mané Cargo! Acabei de fazer o Pedido #' + orderId + ' (Rastreio: ' + trackCode + ') no valor de ' + primaryTotal + ' (' + chosenCur + ') via ' + method + '. Segue meu comprovante:');
+    const zapUrl = zap ? 'https://wa.me/' + zap + '?text=' + msgZap : '#';
 
-    document.getElementById('paymentModalBody').innerHTML = `
-      <div style="background:linear-gradient(135deg,#E0F7FA,#F0F9FF);border:1.5px solid #BAE6FD;border-radius:16px;padding:16px;margin-bottom:16px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <span style="font-weight:800;color:#0C4A6E;font-size:15px;">Pedido #${info.order_id} • Moeda: ${chosenCur}</span>
-          <span style="background:#0284C7;color:#fff;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:800;">Rastreio: ${info.tracking_code}</span>
-        </div>
-        <div style="margin-top:10px;font-size:24px;font-weight:900;color:#0B192C;">${primaryTotal}</div>
-        <div style="font-size:12.5px;color:#0369A1;font-weight:600;margin-top:2px;">
-          R$ ${Number(info.total_brl).toFixed(2).replace('.', ',')} • € ${Number(info.total_eur).toFixed(2)} • US$ ${Number(info.total_usd || (info.total_brl / rates.usd)).toFixed(2)} • ${Number(info.total_cfa).toLocaleString('pt-PT')} XOF
-        </div>
-      </div>
+    const payBody = document.getElementById('paymentModalBody');
+    if (!payBody) return;
+    payBody.innerHTML = '<div style="background:linear-gradient(135deg,#E0F7FA,#F0F9FF);border:1.5px solid #BAE6FD;border-radius:16px;padding:16px;margin-bottom:16px;">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">'
+      + '<span style="font-weight:800;color:#0C4A6E;font-size:15px;">Pedido #' + orderId + ' • Moeda: ' + escStore(chosenCur) + '</span>'
+      + '<span style="background:#0284C7;color:#fff;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:800;">Rastreio: ' + escStore(trackCode || 'Pendente') + '</span>'
+      + '</div>'
+      + '<div style="margin-top:10px;font-size:24px;font-weight:900;color:#0B192C;">' + escStore(primaryTotal) + '</div>'
+      + '<div style="font-size:12.5px;color:#0369A1;font-weight:600;margin-top:2px;">R$ ' + brl.toFixed(2).replace('.', ',') + ' • € ' + eur.toFixed(2) + ' • US$ ' + usd.toFixed(2) + ' • ' + cfa.toLocaleString('pt-PT') + ' XOF</div>'
+      + '</div>'
+      + '<div style="background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:14px;padding:16px;margin-bottom:14px;">'
+      + '<div style="font-size:12px;font-weight:800;color:#64748B;text-transform:uppercase;margin-bottom:6px;">' + escStore(keyLabel) + '</div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#F8FAFC;padding:12px;border-radius:10px;border:1px solid #E2E8F0;">'
+      + '<strong style="color:#0F172A;font-size:15px;word-break:break-all;">' + escStore(keyVal) + '</strong>'
+      + '<button type="button" data-copy="' + escStore(keyVal) + '" onclick="copyPayText(this.dataset.copy, this)" style="background:#0284C7;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer;white-space:nowrap;"><i class="fa-regular fa-copy"></i> Copiar</button>'
+      + '</div>'
+      + '<div id="pixDynamicBox" style="margin-top:10px;"></div>'
+      + (cfg.pix_holder && isPix ? '<div style="font-size:12px;color:#475569;margin-top:8px;">Titular: <strong>' + escStore(cfg.pix_holder) + '</strong> • Cidade: <strong>' + escStore(cfg.pix_city || 'SAO PAULO') + '</strong></div>' : '')
+      + '</div>'
+      + '<div style="background:#F8FAFC;border:1.5px dashed #94A3B8;border-radius:14px;padding:14px;margin-bottom:14px;">'
+      + '<div style="font-size:12.5px;font-weight:800;color:#0B192C;margin-bottom:6px;"><i class="fa-solid fa-file-shield"></i> Anexar Comprovante Direto no Sistema (Verificação Antifraude)</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
+      + '<input type="file" id="storeReceiptFile" accept="image/*,application/pdf" style="flex:1;font-size:12px;background:#fff;padding:6px;border-radius:8px;border:1px solid #CBD5E1;" />'
+      + '<button type="button" onclick="uploadStoreReceipt(' + orderId + ')" style="background:#0B192C;color:#E2BE53;border:none;padding:9px 14px;border-radius:8px;font-weight:800;font-size:12px;cursor:pointer;">Enviar Comprovante</button>'
+      + '</div></div>'
+      + '<div style="display:grid;gap:10px;">'
+      + (zap ? '<a href="' + escStore(zapUrl) + '" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;justify-content:center;gap:8px;background:#16A34A;color:#fff;text-decoration:none;padding:12px;border-radius:12px;font-weight:800;font-size:14px;"><i class="fa-brands fa-whatsapp" style="font-size:18px;"></i> Confirmar também no WhatsApp</a>' : '')
+      + '<button type="button" onclick="closeAllDrawers();openOrdersModal();" style="background:#E0F2FE;color:#0C4A6E;border:1px solid #BAE6FD;padding:11px;border-radius:12px;font-weight:700;cursor:pointer;">Ver Meus Pedidos e Rastreio</button>'
+      + '</div>';
 
-      <div style="background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:14px;padding:16px;margin-bottom:14px;">
-        <div style="font-size:12px;font-weight:800;color:#64748B;text-transform:uppercase;margin-bottom:6px;">${keyLabel}</div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#F8FAFC;padding:12px;border-radius:10px;border:1px solid #E2E8F0;">
-          <strong style="color:#0F172A;font-size:15px;word-break:break-all;">${keyVal}</strong>
-          <button type="button" onclick="copyPayText('${String(keyVal).replace(/'/g, '')}', this)" style="background:#0284C7;color:#fff;border:none;padding:8px 14px;border-radius:8px;font-weight:700;cursor:pointer;white-space:nowrap;"><i class="fa-regular fa-copy"></i> Copiar</button>
-        </div>
-        <div id="pixDynamicBox" style="margin-top:10px;"></div>
-        ${cfg.pix_holder && isPix ? `<div style="font-size:12px;color:#475569;margin-top:8px;">Titular: <strong>${cfg.pix_holder}</strong> • Cidade: <strong>${cfg.pix_city || 'SAO PAULO'}</strong></div>` : ''}
-      </div>
+    document.getElementById('globalOverlay')?.classList.add('open');
+    document.getElementById('paymentModal')?.classList.add('open');
 
-      <div style="background:#F8FAFC;border:1.5px dashed #94A3B8;border-radius:14px;padding:14px;margin-bottom:14px;">
-        <div style="font-size:12.5px;font-weight:800;color:#0B192C;margin-bottom:6px;">
-          <i class="fa-solid fa-file-shield"></i> Anexar Comprovante Direto no Sistema (Verificação Antifraude)
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input type="file" id="storeReceiptFile" accept="image/*,application/pdf" style="flex:1;font-size:12px;background:#fff;padding:6px;border-radius:8px;border:1px solid #CBD5E1;" />
-          <button type="button" onclick="uploadStoreReceipt(${info.order_id})" style="background:#0B192C;color:#E2BE53;border:none;padding:9px 14px;border-radius:8px;font-weight:800;font-size:12px;cursor:pointer;">Enviar Comprovante</button>
-        </div>
-      </div>
-
-      <div style="display:grid;gap:10px;">
-        <a href="${zapUrl}" target="_blank" style="display:flex;align-items:center;justify-content:center;gap:8px;background:#16A34A;color:#fff;text-decoration:none;padding:12px;border-radius:12px;font-weight:800;font-size:14px;"><i class="fa-brands fa-whatsapp" style="font-size:18px;"></i> Confirmar também no WhatsApp</a>
-        <button type="button" onclick="closeAllDrawers();openOrdersModal();" style="background:#E0F2FE;color:#0C4A6E;border:1px solid #BAE6FD;padding:11px;border-radius:12px;font-weight:700;cursor:pointer;">Ver Meus Pedidos e Rastreio</button>
-      </div>
-    `;
-
-    document.getElementById('globalOverlay').classList.add('open');
-    document.getElementById('paymentModal').classList.add('open');
-
-    if (isPix) {
+    if (isPix && orderId > 0) {
       try {
-        const pixRes = await fetch(`/api/gerar-pix/principal/STORE-${info.order_id}`).then(r => r.json());
-        if (pixRes.sucesso && pixRes.pix_copia_cola) {
-          document.getElementById('pixDynamicBox').innerHTML = `
-            <div style="font-size:11px;font-weight:800;color:#059669;margin-bottom:4px;">PIX COPIA E COLA (VALOR EXATO: R$ ${Number(info.total_brl).toFixed(2)}):</div>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <input readonly value="${pixRes.pix_copia_cola}" style="flex:1;padding:7px;font-size:11px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;" />
-              <button type="button" onclick="copyPayText('${pixRes.pix_copia_cola}', this)" style="background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;">Copiar PIX</button>
-            </div>
-          `;
+        const resp = await fetch('/api/gerar-pix/principal/STORE-' + encodeURIComponent(orderId));
+        if (!resp.ok) return;
+        const pixRes = await resp.json().catch(() => ({}));
+        const pixBox = document.getElementById('pixDynamicBox');
+        if (pixBox && pixRes && pixRes.sucesso && pixRes.pix_copia_cola) {
+          const codeEsc = escStore(pixRes.pix_copia_cola);
+          pixBox.innerHTML = '<div style="font-size:11px;font-weight:800;color:#059669;margin-bottom:4px;">PIX COPIA E COLA (VALOR EXATO: R$ ' + brl.toFixed(2) + '):</div>'
+            + '<div style="display:flex;gap:8px;align-items:center;">'
+            + '<input readonly value="' + codeEsc + '" style="flex:1;padding:7px;font-size:11px;border:1px solid #CBD5E1;border-radius:6px;background:#fff;" />'
+            + '<button type="button" data-copy="' + codeEsc + '" onclick="copyPayText(this.dataset.copy, this)" style="background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;">Copiar PIX</button>'
+            + '</div>';
         }
       } catch (_) {}
     }
   }
 
   async function uploadStoreReceipt(orderId) {
+    const oid = safeNum(orderId, 0);
+    if (!Number.isInteger(oid) || oid <= 0) return alert('ID de pedido inválido.');
     const input = document.getElementById('storeReceiptFile');
     if (!input || !input.files || !input.files[0]) {
       return alert('Selecione a imagem ou PDF do comprovante primeiro.');
     }
-    const fd = new FormData();
-    fd.append('receipt', input.files[0]);
-    const res = await fetch(`/api/store/orders/${orderId}/upload-receipt`, {
-      method: 'POST',
-      body: fd
-    }).then(r => r.json());
-    alert(res.msg || 'Concluído');
-    if (res.success) {
-      closeAllDrawers();
-      openOrdersModal();
+    try {
+      const fd = new FormData();
+      fd.append('receipt', input.files[0]);
+      const resp = await fetch('/api/store/orders/' + encodeURIComponent(oid) + '/upload-receipt', {
+        method: 'POST',
+        body: fd
+      });
+      if (resp.status === 401) return alert('Sessão expirada. Faça login novamente.');
+      if (resp.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+      const res = await resp.json().catch(() => ({}));
+      alert(res.msg || (resp.ok ? 'Concluído' : 'Erro ' + resp.status + ' ao enviar comprovante.'));
+      if (resp.ok && res.success) {
+        closeAllDrawers();
+        openOrdersModal();
+      }
+    } catch (err) {
+      console.error('Erro ao enviar comprovante:', err);
+      alert('Erro de conexão ao enviar comprovante.');
     }
   }
 
@@ -1073,27 +1211,30 @@
     const btn = document.getElementById('btnSubmitCheckout');
     if (btn) btn.disabled = true;
     try {
+      const getVal = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
       const payload = {
-        shipping_method: document.getElementById('shippingMethodSelect').value,
-        destination_country: document.getElementById('checkoutCountry').value,
-        delivery_address: document.getElementById('checkoutAddress').value,
-        client_phone: document.getElementById('checkoutPhone').value,
+        shipping_method: getVal('shippingMethodSelect'),
+        destination_country: getVal('checkoutCountry'),
+        delivery_address: getVal('checkoutAddress'),
+        client_phone: getVal('checkoutPhone'),
         currency_chosen: currentCurrency,
-        payment_method: document.getElementById('checkoutPayment').value,
+        payment_method: getVal('checkoutPayment'),
         coupon_code: activeCoupon ? activeCoupon.code : '',
         idempotency_key: checkoutIdemKey
       };
 
-      const res = await fetch('/api/store/checkout', {
+      const resp = await fetch('/api/store/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
-      }).then(r => r.json());
-
-      if (!res.success) return alert(res.msg || 'Erro ao finalizar pedido.');
+      });
+      if (resp.status === 401) return alert('Sessão expirada. Faça login novamente.');
+      if (resp.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok || !res.success) return alert(res.msg || ('Erro ' + resp.status + ' ao finalizar pedido.'));
 
       activeCoupon = null;
-      checkoutIdemKey = `MC-CHK-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      checkoutIdemKey = 'MC-CHK-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
       await refreshCart(false);
       closeAllDrawers();
       openPaymentModal({
@@ -1106,99 +1247,88 @@
         currency_chosen: res.currency_chosen || currentCurrency,
         payment_method: payload.payment_method
       });
+    } catch (err) {
+      console.error('Erro no checkout:', err);
+      alert('Erro de conexão ao finalizar pedido. Tente novamente.');
     } finally {
       if (btn) btn.disabled = false;
     }
   }
 
   async function openProductModal(id) {
-    const res = await fetch(`/api/store/products/${id}`).then(r => r.json());
-    if (!res.success) return;
-    const p = res.product;
-    let variants = [];
-    try { variants = JSON.parse(p.variants_json || '[]'); } catch (_) {}
+    try {
+      const resp = await fetch('/api/store/products/' + encodeURIComponent(safeNum(id, 0)));
+      if (!resp.ok) return alert('Não foi possível carregar os detalhes do produto.');
+      const res = await resp.json().catch(() => ({}));
+      if (!res || !res.success || !res.product) return;
+      const p = res.product;
+      const pid = safeNum(p.id, 0);
+      const stock = safeNum(p.stock, 0);
+      let variants = [];
+      try {
+        const parsed = JSON.parse(p.variants_json || '[]');
+        if (Array.isArray(parsed)) variants = parsed;
+      } catch (_) {}
+      const related = Array.isArray(res.related) ? res.related.filter(Boolean) : [];
+      const reviews = Array.isArray(res.reviews) ? res.reviews.filter(Boolean) : [];
 
-    document.getElementById('modalProdTitle').textContent = p.name;
-    document.getElementById('productModalBody').innerHTML = `
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;">
-        <div style="background:#F8FAFC;border-radius:12px;padding:16px;text-align:center;">
-          <img src="${p.image_url || '/logo.png'}" style="max-height:260px;max-width:100%;object-fit:contain;" onerror="this.src='/logo.png'" />
-        </div>
-        <div>
-          <span class="p-brand">${p.brand} • SKU ${p.sku || p.id}</span>
-          <h2 style="color:#0B192C;margin:6px 0;">${p.name}</h2>
-          <div class="p-rating">${renderStars(p.rating)} <span>(${p.reviews_count} avaliações)</span></div>
-          <div style="font-size:26px;font-weight:800;color:#0B192C;margin:8px 0 2px;">${formatMoney(p.price_brl)}</div>
-          <div style="font-size:12px;color:#64748B;margin-bottom:10px;">${formatAltCurrencies(p.price_brl)}</div>
-          <p style="font-size:13px;color:#475569;line-height:1.5;margin-bottom:12px;">${p.description || 'Produto selecionado com garantia de envio internacional Mané Cargo.'}</p>
+      const titleEl = document.getElementById('modalProdTitle');
+      const bodyEl = document.getElementById('productModalBody');
+      if (titleEl) titleEl.textContent = p.name || 'Produto';
+      if (!bodyEl) return;
 
-          ${variants.length ? `
-            <div style="margin-bottom:12px;">
-              <label style="font-size:12px;font-weight:800;color:#0B192C;display:block;margin-bottom:4px;">Selecione a Opção / Modelo:</label>
-              <select id="prodVariantSelect" style="width:100%;padding:9px;border-radius:8px;border:1.5px solid #0284C7;font-weight:700;">
-                ${variants.map(v => `<option value="${v}">${v}</option>`).join('')}
-              </select>
-            </div>
-          ` : ''}
+      bodyEl.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px;">'
+        + '<div style="background:#F8FAFC;border-radius:12px;padding:16px;text-align:center;">'
+        + '<img src="' + safeImgStore(p.image_url) + '" alt="' + escStore(p.name || 'Produto') + '" style="max-height:260px;max-width:100%;object-fit:contain;" onerror="this.onerror=null;this.src=\'/logo.png\';" />'
+        + '</div><div>'
+        + '<span class="p-brand">' + escStore(p.brand || 'Mané Cargo') + ' • SKU ' + escStore(p.sku || pid) + '</span>'
+        + '<h2 style="color:#0B192C;margin:6px 0;">' + escStore(p.name || 'Produto') + '</h2>'
+        + '<div class="p-rating">' + renderStars(p.rating) + ' <span>(' + safeNum(p.reviews_count, 0) + ' avaliações)</span></div>'
+        + '<div style="font-size:26px;font-weight:800;color:#0B192C;margin:8px 0 2px;">' + escStore(formatMoney(p.price_brl)) + '</div>'
+        + '<div style="font-size:12px;color:#64748B;margin-bottom:10px;">' + escStore(formatAltCurrencies(p.price_brl)) + '</div>'
+        + '<p style="font-size:13px;color:#475569;line-height:1.5;margin-bottom:12px;">' + escStore(p.description || 'Produto selecionado com garantia de envio internacional Mané Cargo.') + '</p>'
+        + (variants.length ? '<div style="margin-bottom:12px;"><label style="font-size:12px;font-weight:800;color:#0B192C;display:block;margin-bottom:4px;">Selecione a Opção / Modelo:</label><select id="prodVariantSelect" style="width:100%;padding:9px;border-radius:8px;border:1.5px solid #0284C7;font-weight:700;">' + variants.map(v => '<option value="' + escStore(v) + '">' + escStore(v) + '</option>').join('') + '</select></div>' : '')
+        + '<div style="background:#F1F5F9;padding:10px;border-radius:8px;font-size:12px;margin-bottom:14px;"><strong>Peso Logístico:</strong> ' + safeNum(p.weight_kg, 0.5).toFixed(2) + ' kg &nbsp;|&nbsp; <strong>Estoque:</strong> ' + stock + ' un.</div>'
+        + '<button type="button" class="btn-add-cart" ' + (stock <= 0 ? 'disabled' : '') + ' style="width:100%;padding:12px;" onclick="addModalProduct(' + pid + ')"><i class="fa-solid fa-cart-plus"></i> ' + (stock > 0 ? 'Adicionar ao Carrinho' : 'Esgotado') + '</button>'
+        + '</div></div>'
+        + (related.length ? '<hr style="margin:18px 0;border:none;border-top:1px solid #E2E8F0;" /><h4 style="color:#0B192C;margin-bottom:10px;">Produtos Relacionados</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">' + related.map(rel => '<div onclick="openProductModal(' + safeNum(rel.id, 0) + ')" style="border:1px solid #E2E8F0;border-radius:10px;padding:10px;cursor:pointer;text-align:center;"><img src="' + safeImgStore(rel.image_url) + '" alt="' + escStore(rel.name || 'Produto') + '" style="height:70px;object-fit:contain;" onerror="this.onerror=null;this.src=\'/logo.png\';" /><div style="font-size:12px;font-weight:700;color:#0B192C;margin-top:6px;">' + escStore(String(rel.name || 'Produto').slice(0, 38)) + '...</div><div style="font-size:13px;font-weight:800;color:#0284C7;margin-top:3px;">' + escStore(formatMoney(rel.price_brl)) + '</div></div>').join('') + '</div>' : '')
+        + '<hr style="margin:18px 0;border:none;border-top:1px solid #E2E8F0;" /><h4 style="color:#0B192C;margin-bottom:10px;">Avaliações de Clientes</h4><div style="margin-bottom:14px;">'
+        + (reviews.length ? reviews.map(r => '<div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:8px;"><strong style="font-size:13px;">' + escStore(r.client_name || 'Cliente') + '</strong> <span style="color:#D97706;">' + renderStars(r.rating) + '</span><p style="font-size:13px;color:#334155;margin-top:4px;">' + escStore(r.comment || '') + '</p></div>').join('') : '<p style="font-size:13px;color:#64748B;">Seja o primeiro a avaliar este produto.</p>')
+        + '</div><div style="display:flex;gap:8px;flex-wrap:wrap;">'
+        + '<select id="revRating" style="padding:8px;border-radius:8px;border:1px solid #CBD5E1;"><option value="5">★★★★★ (5)</option><option value="4">★★★★☆ (4)</option><option value="3">★★★☆☆ (3)</option></select>'
+        + '<input id="revComment" placeholder="Escreva sua opinião sobre o produto..." style="flex:1;padding:8px 12px;border-radius:8px;border:1px solid #CBD5E1;" />'
+        + '<button type="button" onclick="sendReview(' + pid + ')" style="padding:8px 16px;border-radius:8px;border:none;background:#0B192C;color:#E2BE53;font-weight:700;cursor:pointer;">Avaliar</button>'
+        + '</div>';
 
-          <div style="background:#F1F5F9;padding:10px;border-radius:8px;font-size:12px;margin-bottom:14px;">
-            <strong>Peso Logístico:</strong> ${Number(p.weight_kg).toFixed(2)} kg &nbsp;|&nbsp;
-            <strong>Estoque:</strong> ${p.stock} un.
-          </div>
-          <button class="btn-add-cart" ${p.stock <= 0 ? 'disabled' : ''} style="width:100%;padding:12px;" onclick="const v = document.getElementById('prodVariantSelect')?.value || ''; addToCart(${p.id}, 1, v); closeAllDrawers();">
-            <i class="fa-solid fa-cart-plus"></i> ${p.stock > 0 ? 'Adicionar ao Carrinho' : 'Esgotado'}
-          </button>
-        </div>
-      </div>
-
-      ${(res.related || []).length ? `
-        <hr style="margin:18px 0;border:none;border-top:1px solid #E2E8F0;" />
-        <h4 style="color:#0B192C;margin-bottom:10px;">Produtos Relacionados</h4>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
-          ${res.related.map(rel => `
-            <div onclick="openProductModal(${rel.id})" style="border:1px solid #E2E8F0;border-radius:10px;padding:10px;cursor:pointer;text-align:center;">
-              <img src="${rel.image_url || '/logo.png'}" style="height:70px;object-fit:contain;" onerror="this.src='/logo.png'" />
-              <div style="font-size:12px;font-weight:700;color:#0B192C;margin-top:6px;">${rel.name.slice(0, 38)}...</div>
-              <div style="font-size:13px;font-weight:800;color:#0284C7;margin-top:3px;">${formatMoney(rel.price_brl)}</div>
-            </div>
-          `).join('')}
-        </div>
-      ` : ''}
-
-      <hr style="margin:18px 0;border:none;border-top:1px solid #E2E8F0;" />
-      <h4 style="color:#0B192C;margin-bottom:10px;">Avaliações de Clientes</h4>
-      <div style="margin-bottom:14px;">
-        ${(res.reviews || []).length ? res.reviews.map(r => `
-          <div style="padding:10px;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:8px;">
-            <strong style="font-size:13px;">${r.client_name}</strong> <span style="color:#D97706;">${renderStars(r.rating)}</span>
-            <p style="font-size:13px;color:#334155;margin-top:4px;">${r.comment}</p>
-          </div>
-        `).join('') : '<p style="font-size:13px;color:#64748B;">Seja o primeiro a avaliar este produto.</p>'}
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <select id="revRating" style="padding:8px;border-radius:8px;border:1px solid #CBD5E1;">
-          <option value="5">★★★★★ (5)</option>
-          <option value="4">★★★★☆ (4)</option>
-          <option value="3">★★★☆☆ (3)</option>
-        </select>
-        <input id="revComment" placeholder="Escreva sua opinião sobre o produto..." style="flex:1;padding:8px 12px;border-radius:8px;border:1px solid #CBD5E1;" />
-        <button onclick="sendReview(${p.id})" style="padding:8px 16px;border-radius:8px;border:none;background:#0B192C;color:#E2BE53;font-weight:700;cursor:pointer;">Avaliar</button>
-      </div>
-    `;
-    document.getElementById('globalOverlay').classList.add('open');
-    document.getElementById('productModal').classList.add('open');
+      document.getElementById('globalOverlay')?.classList.add('open');
+      document.getElementById('productModal')?.classList.add('open');
+    } catch (err) {
+      console.error('Erro ao abrir produto:', err);
+      alert('Erro de conexão ao carregar o produto.');
+    }
   }
 
   async function sendReview(productId) {
-    const rating = document.getElementById('revRating').value;
-    const comment = document.getElementById('revComment').value;
-    const res = await fetch(`/api/store/products/${productId}/review`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rating, comment })
-    }).then(r => r.json());
-    if (!res.success) return alert(res.msg || 'Faça login para avaliar.');
-    openProductModal(productId);
+    const ratingEl = document.getElementById('revRating');
+    const commentEl = document.getElementById('revComment');
+    const rating = ratingEl ? ratingEl.value : '5';
+    const comment = commentEl ? commentEl.value.trim() : '';
+    if (!comment) return alert('Escreva um comentário antes de enviar sua avaliação.');
+    try {
+      const resp = await fetch('/api/store/products/' + encodeURIComponent(safeNum(productId, 0)) + '/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating, comment })
+      });
+      if (resp.status === 401) return alert('Faça login para avaliar.');
+      if (resp.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok || !res.success) return alert(res.msg || 'Faça login para avaliar.');
+      openProductModal(productId);
+    } catch (err) {
+      console.error('Erro ao enviar avaliação:', err);
+      alert('Erro de conexão ao enviar avaliação.');
+    }
   }
 
   function renderOrderTimeline(o) {
@@ -1219,37 +1349,54 @@
   }
 
   async function openOrdersModal() {
-    const res = await fetch('/api/store/my-orders').then(r => r.json());
     const body = document.getElementById('ordersModalBody');
-    if (!res.success) {
-      body.innerHTML = `<p>Faça login na sua conta para visualizar seus pedidos.</p>`;
-    } else if (!res.orders.length) {
-      body.innerHTML = `<p style="color:#64748B;">Você ainda não realizou pedidos na Mané Cargo Store.</p>`;
-    } else {
-      body.innerHTML = res.orders.map(o => `
-        <div style="border:1px solid #CBD5E1;border-radius:12px;padding:14px;margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-            <strong style="color:#0B192C;">Pedido #${o.id} • Rastreio: <span style="color:#0284C7;">${o.tracking_code || 'Pendente'}</span></strong>
-            <span style="background:#0B192C;color:#E2BE53;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;">${o.cargo_status || o.status}</span>
-          </div>
-          ${renderOrderTimeline(o)}
-          <div style="font-size:12.5px;color:#475569;margin:6px 0;">
-            Destino: <strong>${o.destination_country}</strong> (${o.shipping_method === 'SEA_CARGO' ? 'Marítimo' : 'Aéreo Expresso'}) • Peso: <strong>${o.total_weight_kg} kg</strong>
-            ${o.items && o.items.length ? `<div style="margin-top:4px;color:#0F172A;">Itens: ${o.items.map(i => `${i.quantity}x ${i.product_name}${i.selected_variant ? ' (' + i.selected_variant + ')' : ''}`).join(', ')}</div>` : ''}
-          </div>
-          <div style="font-size:13.5px;font-weight:800;color:#0B192C;">
-            Total (${o.currency_chosen || 'BRL'}): R$ ${Number(o.total_brl).toFixed(2)} | € ${Number(o.total_eur).toFixed(2)} | US$ ${Number(o.total_usd || (o.total_brl / rates.usd)).toFixed(2)} | ${Number(o.total_cfa).toLocaleString('pt-PT')} XOF
-          </div>
-          ${['pending', 'Em Análise'].includes(o.status) ? `
-            <button onclick='openPaymentModal({order_id:${o.id},tracking_code:"${o.tracking_code || ''}",total_brl:${o.total_brl},total_eur:${o.total_eur},total_usd:${o.total_usd || 0},total_cfa:${o.total_cfa},currency_chosen:"${o.currency_chosen || 'BRL'}",payment_method:"${o.payment_method || 'PIX'}"})' style="margin-top:8px;padding:8px 14px;border-radius:8px;border:none;background:#0284C7;color:#fff;font-weight:700;cursor:pointer;">
-              <i class="fa-solid fa-credit-card"></i> Pagar / Anexar Comprovante
-            </button>
-          ` : ''}
-        </div>
-      `).join('');
+    if (!body) return;
+    window._mcStoreOrdersMap = {};
+    try {
+      const resp = await fetch('/api/store/my-orders');
+      if (resp.status === 401) {
+        body.innerHTML = '<p>Faça login na sua conta para visualizar seus pedidos.</p>';
+      } else if (!resp.ok) {
+        body.innerHTML = '<p style="color:#b91c1c;">Erro ' + Number(resp.status) + ' ao carregar seus pedidos.</p>';
+      } else {
+        const res = await resp.json().catch(() => ({}));
+        const orders = (res && Array.isArray(res.orders)) ? res.orders.filter(Boolean) : [];
+        if (!res || !res.success) {
+          body.innerHTML = '<p>Faça login na sua conta para visualizar seus pedidos.</p>';
+        } else if (!orders.length) {
+          body.innerHTML = '<p style="color:#64748B;">Você ainda não realizou pedidos na Mané Cargo Store.</p>';
+        } else {
+          const usdRate = rates.usd > 0 ? rates.usd : 5.65;
+          body.innerHTML = orders.map(o => {
+            const oid = safeNum(o.id, 0);
+            window._mcStoreOrdersMap[String(oid)] = o;
+            const brl = safeNum(o.total_brl, 0);
+            const eur = safeNum(o.total_eur, 0);
+            const usd = safeNum(o.total_usd, brl / usdRate);
+            const cfa = safeNum(o.total_cfa, 0);
+            const items = Array.isArray(o.items) ? o.items.filter(Boolean) : [];
+            const itemsHtml = items.length
+              ? '<div style="margin-top:4px;color:#0F172A;">Itens: ' + items.map(i => escStore(safeNum(i.quantity, 1) + 'x ' + (i.product_name || 'Produto') + (i.selected_variant ? ' (' + i.selected_variant + ')' : ''))).join(', ') + '</div>'
+              : '';
+            return '<div style="border:1px solid #CBD5E1;border-radius:12px;padding:14px;margin-bottom:12px;">'
+              + '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">'
+              + '<strong style="color:#0B192C;">Pedido #' + oid + ' • Rastreio: <span style="color:#0284C7;">' + escStore(o.tracking_code || 'Pendente') + '</span></strong>'
+              + '<span style="background:#0B192C;color:#E2BE53;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;">' + escStore(o.cargo_status || o.status || 'Pendente') + '</span>'
+              + '</div>'
+              + renderOrderTimeline(o)
+              + '<div style="font-size:12.5px;color:#475569;margin:6px 0;">Destino: <strong>' + escStore(o.destination_country || '-') + '</strong> (' + (o.shipping_method === 'SEA_CARGO' ? 'Marítimo' : 'Aéreo Expresso') + ') • Peso: <strong>' + escStore(o.total_weight_kg != null ? o.total_weight_kg : 0) + ' kg</strong>' + itemsHtml + '</div>'
+              + '<div style="font-size:13.5px;font-weight:800;color:#0B192C;">Total (' + escStore(o.currency_chosen || 'BRL') + '): R$ ' + brl.toFixed(2) + ' | € ' + eur.toFixed(2) + ' | US$ ' + usd.toFixed(2) + ' | ' + cfa.toLocaleString('pt-PT') + ' XOF</div>'
+              + (['pending', 'Em Análise'].includes(o.status) ? '<button type="button" data-oid="' + escStore(oid) + '" onclick="openPaymentByOrderId(this.dataset.oid)" style="margin-top:8px;padding:8px 14px;border-radius:8px;border:none;background:#0284C7;color:#fff;font-weight:700;cursor:pointer;"><i class="fa-solid fa-credit-card"></i> Pagar / Anexar Comprovante</button>' : '')
+              + '</div>';
+          }).join('');
+        }
+      }
+    } catch (err) {
+      console.error('Erro ao carregar pedidos:', err);
+      body.innerHTML = '<p style="color:#b91c1c;">Erro de conexão ao carregar seus pedidos.</p>';
     }
-    document.getElementById('globalOverlay').classList.add('open');
-    document.getElementById('ordersModal').classList.add('open');
+    document.getElementById('globalOverlay')?.classList.add('open');
+    document.getElementById('ordersModal')?.classList.add('open');
   }
 
   function openCart() {
