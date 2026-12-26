@@ -5569,51 +5569,57 @@ async function loadClientsToSelect() {
 
 // --- FUNÇÃO: Carregar Lista de Funcionários ---
 async function loadEmployees() {
+    const list = document.getElementById('employees-list');
+    if (!list) return;
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px;">Carregando funcionários... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+
     try {
         const res = await fetch('/api/admin/employees');
+        if (res.status === 401) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b91c1c;">Sessão expirada. Faça login novamente.</td></tr>';
+            return;
+        }
+        if (res.status === 403) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b91c1c;">Acesso restrito ao administrador.</td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b45309;">Muitos acessos simultâneos. Aguarde alguns segundos.</td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b91c1c;">Erro ' + Number(res.status) + ' ao carregar funcionários.</td></tr>';
+            return;
+        }
         const data = await res.json();
-        const list = document.getElementById('employees-list');
-        
-        // Se a lista não existir no HTML (ex: painel do cliente), para a função
-        if (!list) return;
-
-        list.innerHTML = '';
-
-        if (!data.success || !data.employees || data.employees.length === 0) {
-            list.innerHTML = '<tr><td colspan="4" style="text-align:center;">Nenhum funcionário encontrado.</td></tr>';
+        if (!data || !data.success || !Array.isArray(data.employees) || data.employees.length === 0) {
+            list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#64748b;">Nenhum funcionário encontrado.</td></tr>';
             return;
         }
 
-        data.employees.forEach(emp => {
-            const isActive = emp.active === 1;
-            // Configuração visual do Status
-            const statusLabel = isActive 
-                ? '<span style="color: green; font-weight: bold;">Ativo</span>' 
-                : '<span style="color: red; font-weight: bold;">Bloqueado</span>';
-            
-            const btnColor = isActive ? '#dc3545' : '#28a745'; // Vermelho p/ desativar, Verde p/ ativar
+        list.innerHTML = data.employees.map(emp => {
+            const empId = Number(emp.id) || 0;
+            const isActive = Number(emp.active) === 1;
+            const statusLabel = isActive
+                ? '<span style="background:#dcfce7; color:#166534; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:bold;">Ativo</span>'
+                : '<span style="background:#fee2e2; color:#991b1b; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:bold;">Bloqueado</span>';
+            const btnColor = isActive ? '#dc3545' : '#28a745';
             const btnText = isActive ? 'Bloquear' : 'Ativar';
             const newStatus = isActive ? 0 : 1;
-
-            const row = `
-                <tr>
-                    <td>${emp.name}</td>
-                    <td>${emp.email}</td>
-                    <td>${statusLabel}</td>
-                    <td>
-                        <button onclick="toggleEmployee(${emp.id}, ${newStatus})" 
-                                class="btn" 
-                                style="padding: 5px 10px; font-size: 12px; background-color: ${btnColor}; color: white;">
-                            ${btnText}
-                        </button>
-                    </td>
-                </tr>
-            `;
-            list.innerHTML += row;
-        });
-
+            return '<tr>'
+                + '<td data-label="Nome" style="font-weight:600;">' + esc(emp.name || '-') + '</td>'
+                + '<td data-label="Email">' + esc(emp.email || '-') + '</td>'
+                + '<td data-label="Status">' + statusLabel + '</td>'
+                + '<td data-label="Ações"><button type="button" onclick="toggleEmployee(' + empId + ', ' + newStatus + ')" class="btn" style="padding:6px 12px; font-size:12px; background-color:' + btnColor + '; color:#fff; width:auto; border-radius:6px;">' + btnText + '</button></td>'
+                + '</tr>';
+        }).join('');
     } catch (error) {
-        console.error("Erro ao carregar funcionários:", error);
+        console.error('Erro ao carregar funcionários:', error);
+        list.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:18px; color:#b91c1c;">Erro de conexão ao carregar funcionários.</td></tr>';
     }
 }
 

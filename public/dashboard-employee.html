@@ -42,75 +42,168 @@
 </head>
 <body class="mc-role-employee" onload="requestNotificationPermission()">
 
-    <nav class="dashboard-nav" >
-        <div style="font-weight:bold; font-size:18px;">
-            MANÉ CARGO 
-            <span style="font-size:12px; font-weight:normal; opacity:0.8;">| FUNCIONÁRIO</span>
+    <style id="mc-emp-v2-style">
+        body.mc-role-employee .dashboard-nav {
+            background: linear-gradient(135deg, #0b1730 0%, #0b3a7a 100%);
+            border-bottom: 2px solid #d4af37;
+            box-shadow: 0 8px 24px rgba(11, 23, 48, 0.22);
+            padding: 12px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            align-items: stretch;
+        }
+        body.mc-role-employee .mc-emp-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #fff;
+            font-weight: 800;
+            font-size: 18px;
+            letter-spacing: 0.03em;
+            flex-wrap: wrap;
+        }
+        body.mc-role-employee .mc-emp-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.18);
+            border: 1px solid rgba(56, 189, 248, 0.5);
+            color: #e0f2fe;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        body.mc-role-employee .dashboard-nav .nav-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            width: 100%;
+            min-width: 0;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            overflow-x: auto;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+            padding: 2px 2px 6px;
+            flex: 1;
+            min-width: 0;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,0.28) transparent;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links::-webkit-scrollbar { height: 5px; }
+        body.mc-role-employee .dashboard-nav .nav-links::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.28); border-radius: 99px; }
+        body.mc-role-employee .dashboard-nav .nav-links .mc-nav-sep {
+            width: 1px;
+            height: 22px;
+            background: rgba(255,255,255,0.22);
+            flex-shrink: 0;
+            margin: 0 4px;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links button {
+            background: rgba(255, 255, 255, 0.09) !important;
+            color: #e2e8f0 !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            border-radius: 10px !important;
+            padding: 8px 12px !important;
+            font-size: 12.5px !important;
+            font-weight: 700 !important;
+            white-space: nowrap;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+            box-shadow: none !important;
+            margin: 0 !important;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links button:hover {
+            background: rgba(255, 255, 255, 0.18) !important;
+            color: #fff !important;
+            border-color: rgba(212, 175, 55, 0.55) !important;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links button.active,
+        body.mc-role-employee .dashboard-nav .nav-links button.mc-adm-active {
+            background: #d4af37 !important;
+            color: #0b1730 !important;
+            border-color: #f5d061 !important;
+            box-shadow: 0 4px 12px rgba(212, 175, 55, 0.35) !important;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links button.mc-nav-action {
+            background: rgba(14, 165, 233, 0.2) !important;
+            border-color: rgba(56, 189, 248, 0.45) !important;
+            color: #e0f2fe !important;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links button.mc-nav-action:hover {
+            background: rgba(14, 165, 233, 0.34) !important;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links button.mc-nav-logout {
+            background: rgba(220, 38, 38, 0.2) !important;
+            border-color: rgba(248, 113, 113, 0.45) !important;
+            color: #fecaca !important;
+        }
+        body.mc-role-employee .dashboard-nav .nav-links button.mc-nav-logout:hover {
+            background: #dc2626 !important;
+            color: #fff !important;
+        }
+        body.mc-role-employee .dashboard-nav .scroll-btn {
+            background: rgba(255, 255, 255, 0.14);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            width: 32px;
+            height: 32px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        body.mc-role-employee .dashboard-nav .scroll-btn:hover { background: rgba(212, 175, 55, 0.35); }
+        @media (max-width: 640px) {
+            body.mc-role-employee .dashboard-nav { padding: 10px 12px; }
+            body.mc-role-employee .dashboard-nav .scroll-btn { display: none; }
+        }
+    </style>
+    <nav class="dashboard-nav">
+        <div class="mc-emp-brand">
+            <i class="fas fa-shipping-fast" style="color:#d4af37;"></i>
+            <span>MANÉ CARGO</span>
+            <span class="mc-emp-badge">Funcionário</span>
         </div>
         <div class="nav-wrapper">
-    
-    <button class="scroll-btn left" onclick="scrollNav(-250)">
-        <i class="fas fa-chevron-left"></i>
-    </button>
-        <div class="nav-links">    
-    <button onclick="showSection('finances-view'); loadFinances();" class="nav-btn" style="background: #010203; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        <i class="fas fa-file-invoice-dollar"></i> 💸 Faturas
-    </button>
-    <button onclick="showSection('delivery-view'); loadDeliveryList();">
-    <i class="fas fa-shipping-fast"></i> Entregas
-</button>
-    <button onclick="showSection('orders-view')" style="background: #007bff; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        <i class="fas fa-box"></i> Encomendas
-    </button>
-    
-    <button onclick="showSection('box-view')" style="background: #6610f2; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        📦 Box
-    </button>
-    
-    <button onclick="showSection('videos-section')" style="background: #e83e8c; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        🎥 Vídeos
-    </button>
-    
-    <button onclick="showSection('billing-view'); loadClientsForBilling(); loadInvoices();" style="background: #28a745; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-    💲 Status Pagto
-</button>
-        <button onclick="showSection('receipts-view')" style="background: #17a2b8; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;"><i class="fas fa-file-invoice"></i> Recibos</button>
-
-    <button onclick="showSection('schedule-view')" style="background: #8e44ad; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        📅 Agendamentos
-    </button>
-    
-    <button onclick="openBroadcastModal()" class="btn" style="background: #6f42c1; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        📢 Novo Comunicado
-    </button>
-    
-    <button onclick="showSection('labels-view')" id="btn-labels" class="nav-btn" style="background: #fd7e14; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        <i class="fas fa-tags"></i> Etiquetas
-    </button>
-    
-    <button onclick="startScanner()" class="btn" style="background: #f1c40f; color: #000; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        <i class="fas fa-qrcode"></i> Escanear
-    </button>
-    
-    <button onclick="showSection('history-view')" class="nav-btn" style="background: #7f8c8d; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        <i class="fas fa-history"></i> Histórico
-    </button> 
-    
-    <button onclick="showSection('clients-view')" style="background: #d81b60; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        <i class="fas fa-users"></i> Clientes
-    </button>
-    
-    <button onclick="logout()" style="background: #dc3545; color: white; padding: 8px 12px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
-        <i class="fas fa-sign-out-alt"></i> Sair
-    </button>
-
-</div>
-<button class="scroll-btn right" onclick="scrollNav(250)">
-        <i class="fas fa-chevron-right"></i>
-    </button>
-
-</div>
-</nav>
+            <button type="button" class="scroll-btn left" onclick="scrollNav(-250)" aria-label="Rolar menu para a esquerda">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+            <div class="nav-links">
+                <button type="button" onclick="showSection('orders-view')" class="nav-btn active"><i class="fas fa-box"></i> Encomendas</button>
+                <button type="button" onclick="showSection('box-view')"><i class="fas fa-box-open"></i> Box</button>
+                <button type="button" onclick="showSection('delivery-view'); loadDeliveryList();"><i class="fas fa-shipping-fast"></i> Entregas</button>
+                <button type="button" onclick="showSection('labels-view')" id="btn-labels" class="nav-btn"><i class="fas fa-tags"></i> Etiquetas</button>
+                <button type="button" onclick="showSection('schedule-view')"><i class="far fa-calendar-alt"></i> Agendamentos</button>
+                <button type="button" onclick="startScanner()" class="btn mc-nav-action"><i class="fas fa-qrcode"></i> Escanear</button>
+                <span class="mc-nav-sep" aria-hidden="true"></span>
+                <button type="button" onclick="showSection('finances-view'); loadFinances();" class="nav-btn"><i class="fas fa-file-invoice-dollar"></i> Faturas</button>
+                <button type="button" onclick="showSection('billing-view'); loadClientsForBilling(); loadInvoices();"><i class="fas fa-dollar-sign"></i> Status Pagto</button>
+                <button type="button" onclick="showSection('receipts-view')"><i class="fas fa-file-invoice"></i> Recibos</button>
+                <span class="mc-nav-sep" aria-hidden="true"></span>
+                <button type="button" onclick="showSection('clients-view')"><i class="fas fa-users"></i> Clientes</button>
+                <button type="button" onclick="showSection('videos-section')"><i class="fas fa-video"></i> Vídeos</button>
+                <button type="button" onclick="openBroadcastModal()" class="btn mc-nav-action"><i class="fas fa-bullhorn"></i> Novo Comunicado</button>
+                <button type="button" onclick="showSection('history-view')" class="nav-btn"><i class="fas fa-history"></i> Histórico</button>
+                <span class="mc-nav-sep" aria-hidden="true"></span>
+                <button type="button" onclick="logout()" class="mc-nav-logout"><i class="fas fa-sign-out-alt"></i> Sair</button>
+            </div>
+            <button type="button" class="scroll-btn right" onclick="scrollNav(250)" aria-label="Rolar menu para a direita">
+                <i class="fas fa-chevron-right"></i>
+            </button>
+        </div>
+    </nav>
 
     <div class="container">
         <section id="schedule-view" class="hidden">
@@ -322,14 +415,7 @@
             </table>
         </div>
     </div>
-<section id="deliveries-section" class="tab-content"> 
-    <h2>📦 Lista de Entregas</h2>
-    
-    <table class="table">
-        <tbody id="delivery-list">
-            </tbody>
-    </table>
-</section> <div id="delivery-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; justify-content:center; align-items:center;">
+<div id="delivery-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; justify-content:center; align-items:center;">
     <div style="background:white; padding:20px; border-radius:10px; width:90%; max-width:400px; text-align:center;">
         <h3 style="margin-top:0;">📸 Tirar Comprovante</h3>
         <p style="font-size:14px; color:#666;">Tire uma foto do recibo assinado ou da caixa no local.</p>
@@ -1013,7 +1099,7 @@ async function verificarConflitoDeValor(event) {
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
     
-    <script src="script.js?v=4.5"></script>
+    <script src="script.js?v=5.8"></script>
     <script src="cici.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => { 
