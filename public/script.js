@@ -779,24 +779,34 @@ async function loadPrice() {
     }
 }
 
-function savePrice() {
-    const price = parseFloat(document.getElementById('price-input').value);
-    if (isNaN(price)) return alert("Digite um valor válido");
+async function savePrice() {
+    const input = document.getElementById('price-input');
+    if (!input) return;
+    const price = Number(String(input.value).replace(',', '.'));
+    if (!Number.isFinite(price) || price < 0) {
+        return alert('Digite um valor válido maior ou igual a zero.');
+    }
 
-    fetch('/api/config/price', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ price: price })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if(data.success) {
-            alert("Preço atualizado com sucesso!");
-            loadPrice(); 
+    try {
+        const res = await fetch('/api/config/price', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ price })
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            alert('Preço atualizado com sucesso!');
+            loadPrice();
         } else {
-            alert("Erro ao salvar.");
+            alert(data.msg || ('Erro ' + res.status + ' ao salvar preço.'));
         }
-    });
+    } catch (err) {
+        console.error('Erro ao salvar preço:', err);
+        alert('Erro de conexão ao salvar preço.');
+    }
 }
 
 // --- SISTEMA DE ENCOMENDAS E CAIXAS INTELIGENTE (TURBINADO) ---
@@ -6971,148 +6981,116 @@ async function loadInvoices() {
         const list = Array.isArray(rawList) ? rawList : [];
 
         // Limpa as tabelas para preencher
+        const escInv = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const safeUrlInv = (u) => {
+            const s = String(u || '').trim();
+            if (!s) return '';
+            if (/^(javascript|data|vbscript):/i.test(s)) return '';
+            if (/^https?:\/\//i.test(s)) return s;
+            if (/^[a-zA-Z0-9+.-]+:/.test(s)) return '';
+            return s;
+        };
+
         tbodyReview.innerHTML = '';
         tbodyPending.innerHTML = '';
         tbodyPaid.innerHTML = '';
 
-        // ==========================================
-        // 🧠 CÉREBRO DO FILTRO DE LOTES (Aprende sozinho!)
-        // ==========================================
         const filterSelect = document.getElementById('invoice-lot-filter');
         const loteSelecionado = filterSelect ? filterSelect.value : '';
-
         if (filterSelect) {
-            // Pega todos os nomes de lotes e remove os vazios/repetidos
-            const todosOsLotes = list.map(inv => inv.lote || 'Sem Lote');
-            const lotesUnicos = [...new Set(todosOsLotes)];
-
+            const todosOsLotes = list.map(inv => String((inv && inv.lote) || 'Sem Lote'));
+            const lotesUnicos = [...new Set(todosOsLotes)].sort();
             let htmlFiltro = '<option value="">📦 Todos os Envios/Lotes</option>';
-            lotesUnicos.sort().forEach(l => {
-                htmlFiltro += `<option value="${l}">✈️ ${l}</option>`;
+            lotesUnicos.forEach(l => {
+                htmlFiltro += '<option value="' + escInv(l) + '">✈️ ' + escInv(l) + '</option>';
             });
-            
             filterSelect.innerHTML = htmlFiltro;
-            
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === '') {
                 filterSelect.value = loteSelecionado;
             }
-        }
-        // ==========================================
-
-        if (!Array.isArray(list)) {
-            tbodyReview.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">Nenhuma fatura encontrada.</td></tr>';
-            tbodyPending.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#888;">Nenhuma fatura pendente.</td></tr>';
-            tbodyPaid.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#888;">Nenhuma fatura paga.</td></tr>';
-            return;
         }
 
         let countReview = 0, countPending = 0, countPaid = 0;
         const rowsPaid = [];
         const rowsReview = [];
         const rowsPending = [];
+        const isAdmin = (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'admin');
 
         list.forEach(inv => {
-            // MÁGICA DO FREIO: Se não for do lote escolhido, pula e esconde! 🚀
-            const loteDestaFatura = inv.lote || 'Sem Lote';
-            if (loteSelecionado !== '' && String(loteDestaFatura) !== String(loteSelecionado)) return;
+            if (!inv) return;
+            const loteDestaFatura = String(inv.lote || 'Sem Lote');
+            if (loteSelecionado !== '' && loteDestaFatura !== String(loteSelecionado)) return;
 
+            const invId = Number(inv.id) || 0;
+            const receiptSafe = safeUrlInv(inv.receipt_url);
             let statusHtml = '';
             let deleteBtn = '';
             let actionButtons = '';
 
-            // Lógica dos Botões (Herdada do seu código original)
-            if(currentUser && currentUser.role === 'admin') {
-                deleteBtn = `<button onclick="deleteInvoice(${inv.id})" style="color:red; background:none; border:none; cursor:pointer; margin-left:10px;" title="Excluir"><i class="fas fa-trash"></i></button>`;
-                
+            if (isAdmin) {
+                deleteBtn = '<button type="button" onclick="deleteInvoice(' + invId + ')" style="color:red; background:none; border:none; cursor:pointer; margin-left:10px;" title="Excluir"><i class="fas fa-trash"></i></button>';
                 if (inv.status === 'pending') {
-                    actionButtons = `
-                        <button onclick="forcePayInvoice(${inv.id})" style="background:#f39c12; color:white; border:none; padding:5px 8px; border-radius:3px; cursor:pointer; font-size:12px; font-weight:bold;" title="Marcar como Pago Manualmente">
-                            💰 Mané Confirma pagamento Manual
-                        </button>
-                    `;
+                    actionButtons = '<button type="button" onclick="forcePayInvoice(' + invId + ')" style="background:#f39c12; color:#fff; border:none; padding:5px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; width:auto;" title="Marcar como Pago Manualmente">💰 Mané Confirma pagamento Manual</button>';
                 } else if (inv.status === 'in_review') {
-                    actionButtons = `
-                        <button onclick="viewReceipt(${inv.id}, '${inv.receipt_url}')" style="background:#17a2b8; color:white; border:none; padding:5px 8px; border-radius:3px; cursor:pointer; font-size:12px; margin-right:5px;">
-                            👁️ Ver
-                        </button>
-                        <button onclick="approveInvoice(${inv.id})" style="background:#28a745; color:white; border:none; padding:5px 8px; border-radius:3px; cursor:pointer; font-size:12px; font-weight:bold;">
-                            ✅ Aprovar
-                        </button>
-                    `;
+                    actionButtons = '<button type="button" data-id="' + invId + '" data-url="' + escInv(receiptSafe) + '" onclick="viewReceipt(Number(this.dataset.id), this.dataset.url)" style="background:#17a2b8; color:#fff; border:none; padding:5px 8px; border-radius:4px; cursor:pointer; font-size:12px; margin-right:5px; width:auto;">👁️ Ver</button>'
+                        + '<button type="button" onclick="approveInvoice(' + invId + ')" style="background:#28a745; color:#fff; border:none; padding:5px 8px; border-radius:4px; cursor:pointer; font-size:12px; font-weight:bold; width:auto;">✅ Aprovar</button>';
                 }
             } else {
-                actionButtons = '-'; // Funcionário comum não tem botão de ação
-                deleteBtn = '';
+                actionButtons = '-';
             }
 
             const refCode = inv.order_code || inv.raw_order || inv.box_code || 'Sem Ref.';
-            
-            // MÁGICA REALIZADA AQUI: Adicionado o TD com o checkbox class="invoice-check"
-            const baseRowHTML = `
-                <td style="text-align:center; padding:12px;"><input type="checkbox" class="invoice-check" value="${inv.id}"></td>
-                <td style="font-weight:bold; color:#0b4da2;">${refCode}</td>
-                <td>${inv.client_name}</td>
-                <td>${inv.box_code || '-'}</td>
-                <td style="font-weight:bold;">R$ ${inv.amount}</td> 
-            `;
+            const baseRowHTML = '<td data-label="Sel." style="text-align:center; padding:12px;"><input type="checkbox" class="invoice-check" value="' + invId + '"></td>'
+                + '<td data-label="Ref." style="font-weight:bold; color:#0b4da2;">' + escInv(refCode) + '</td>'
+                + '<td data-label="Cliente">' + escInv(inv.client_name || '-') + '</td>'
+                + '<td data-label="Box">' + escInv(inv.box_code || '-') + '</td>'
+                + '<td data-label="Valor" style="font-weight:bold;">R$ ' + escInv(inv.amount != null ? inv.amount : '0') + '</td>';
 
-            // DISTRIBUINDO NAS FILAS
-            if(inv.status === 'approved' || inv.status === 'paid') {
-                statusHtml = '<span style="color:green; font-weight:bold;">✅ PAGO</span>';
-                let dataFormatada = "Sem data";
-                if (inv.created_at) {
-                    const dataBanco = new Date(inv.created_at);
-                    dataFormatada = dataBanco.toLocaleDateString('pt-BR');
-                }
-
-                rowsPaid.push(`
-                    <tr style="border-bottom: 1px solid #eee;">
-                        ${baseRowHTML}
-                        <td style="color:#555; font-weight:bold;">${dataFormatada}</td>
-                        <td>${statusHtml}</td>
-                        <td><div style="display:flex; gap:5px; align-items:center;">${actionButtons} ${deleteBtn}</div></td>
-                    </tr>`);
+            if (inv.status === 'approved' || inv.status === 'paid') {
+                statusHtml = '<span style="color:#16a34a; font-weight:bold;">✅ PAGO</span>';
+                const dt = inv.created_at ? new Date(inv.created_at) : null;
+                const dataFormatada = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : 'Sem data';
+                rowsPaid.push('<tr style="border-bottom:1px solid #eee;">' + baseRowHTML
+                    + '<td data-label="Data" style="color:#555; font-weight:bold;">' + escInv(dataFormatada) + '</td>'
+                    + '<td data-label="Status">' + statusHtml + '</td>'
+                    + '<td data-label="Ações"><div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' + actionButtons + ' ' + deleteBtn + '</div></td>'
+                    + '</tr>');
                 countPaid++;
-            } 
-            else if(inv.status === 'in_review') {
-                statusHtml = '<span style="background-color:blue; color:white; padding:2px 5px; border-radius:4px; font-weight:bold;">👀 Em Análise</span>';
-                rowsReview.push(`
-                    <tr style="border-bottom: 1px solid #eee;">
-                        ${baseRowHTML}
-                        <td>${statusHtml}</td>
-                        <td><div style="display:flex; gap:5px; align-items:center;">${actionButtons} ${deleteBtn}</div></td>
-                    </tr>`);
+            } else if (inv.status === 'in_review') {
+                statusHtml = '<span style="background-color:#2563eb; color:#fff; padding:2px 6px; border-radius:4px; font-weight:bold;">👀 Em Análise</span>';
+                rowsReview.push('<tr style="border-bottom:1px solid #eee;">' + baseRowHTML
+                    + '<td data-label="Status">' + statusHtml + '</td>'
+                    + '<td data-label="Ações"><div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' + actionButtons + ' ' + deleteBtn + '</div></td>'
+                    + '</tr>');
                 countReview++;
-            } 
-            else {
-                statusHtml = inv.status === 'pending' 
-                    ? '<span style="color:orange; font-weight:bold;">⏳ Pendente</span>' 
-                    : '<span style="color:red;">Cancelado</span>';
-                
-                rowsPending.push(`
-                    <tr style="border-bottom: 1px solid #eee;">
-                        ${baseRowHTML}
-                        <td>${statusHtml}</td>
-                        <td><div style="display:flex; gap:5px; align-items:center;">${actionButtons} ${deleteBtn}</div></td>
-                    </tr>`);
+            } else {
+                statusHtml = inv.status === 'pending'
+                    ? '<span style="color:#d97706; font-weight:bold;">⏳ Pendente</span>'
+                    : '<span style="color:#dc2626; font-weight:bold;">Cancelado</span>';
+                rowsPending.push('<tr style="border-bottom:1px solid #eee;">' + baseRowHTML
+                    + '<td data-label="Status">' + statusHtml + '</td>'
+                    + '<td data-label="Ações"><div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' + actionButtons + ' ' + deleteBtn + '</div></td>'
+                    + '</tr>');
                 countPending++;
             }
         });
 
-        // Injeta todas as linhas de uma so vez no DOM (instantaneo, sem travar a aba)
         tbodyReview.innerHTML = countReview > 0
             ? rowsReview.join('')
-            : '<tr><td colspan="7" style="text-align:center; color:#888;">Nenhuma fatura em análise.</td></tr>';
+            : '<tr><td colspan="7" style="text-align:center; padding:16px; color:#64748b;">Nenhuma fatura em análise.</td></tr>';
         tbodyPending.innerHTML = countPending > 0
             ? rowsPending.join('')
-            : '<tr><td colspan="7" style="text-align:center; color:#888;">Nenhum cliente com pagamento pendente.</td></tr>';
+            : '<tr><td colspan="7" style="text-align:center; padding:16px; color:#64748b;">Nenhum cliente com pagamento pendente.</td></tr>';
         tbodyPaid.innerHTML = countPaid > 0
             ? rowsPaid.join('')
-            : '<tr><td colspan="8" style="text-align:center; color:#888;">Nenhuma fatura paga ainda.</td></tr>';
-
+            : '<tr><td colspan="8" style="text-align:center; padding:16px; color:#64748b;">Nenhuma fatura paga ainda.</td></tr>';
     } catch (err) {
-        console.error("Erro ao carregar faturas:", err);
-        tbodyReview.innerHTML = '<tr><td colspan="7" style="text-align:center; color:red;">Erro ao carregar faturas. Tente atualizar a página.</td></tr>';
+        console.error('Erro ao carregar faturas:', err);
+        tbodyReview.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:16px; color:#b91c1c;">Erro ao carregar faturas. Tente atualizar a página.</td></tr>';
+        tbodyPending.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:16px; color:#b91c1c;">Erro ao carregar faturas.</td></tr>';
+        tbodyPaid.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:16px; color:#b91c1c;">Erro ao carregar faturas.</td></tr>';
     }
 }
 
@@ -9459,34 +9437,42 @@ async function carregarProdutosAdmin() {
             return;
         }
 
+        const escProd = (v) => (typeof mcEscHtml === 'function')
+            ? mcEscHtml(v)
+            : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const safeImg = (u) => {
+            const s = String(u || '').trim();
+            if (/^(\/|https?:\/\/)/i.test(s)) return s;
+            return '/logo.png';
+        };
+
         grid.innerHTML = window.adminProductsCache.map(p => {
-            const foto = p.image_url || '/logo.png';
+            if (!p) return '';
+            const pid = Number(p.id) || 0;
+            const foto = safeImg(p.image_url);
             const ativo = Number(p.active) === 1;
-            return `
-                <div style="background: white; border: 1px solid #e1e8ed; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 8px rgba(0,0,0,0.05); display: flex; flex-direction: column; opacity: ${ativo ? '1' : '0.65'};">
-                    <div style="position:relative;">
-                        <img src="${foto}" style="width: 100%; height: 150px; object-fit: cover; border-bottom: 2px solid #0284C7;" onerror="this.src='/logo.png'">
-                        <span style="position:absolute;top:8px;left:8px;background:${ativo ? '#16a34a' : '#64748b'};color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;">${ativo ? 'ATIVO' : 'PAUSADO'}</span>
-                    </div>
-                    <div style="padding: 12px; flex-grow: 1; display: flex; flex-direction: column;">
-                        <span style="font-size: 10px; color: #0284C7; font-weight: 900; text-transform: uppercase;">${p.category} • ${Number(p.weight_kg || 0.5).toFixed(2)}kg</span>
-                        <h4 style="margin: 6px 0; color: #0b4da2; font-size: 14px; line-height: 1.3;">${p.name}</h4>
-                        <p style="font-size: 16px; font-weight: 900; color: #0f172a; margin: 4px 0;">R$ ${parseFloat(p.price_brl).toFixed(2)}</p>
-                        <p style="font-size: 12px; color: #64748b; margin-bottom: 12px;"><i class="fas fa-box"></i> Estoque: <b>${p.stock}</b> un.</p>
-                        <div style="margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-                            <button onclick="abrirModalEditarProduto(${p.id})" style="background: #0284C7; color: white; border: none; padding: 8px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px;">
-                                <i class="fas fa-edit"></i> Editar
-                            </button>
-                            <button onclick="deletarProdutoLoja(${p.id})" style="background: #dc3545; color: white; border: none; padding: 8px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 12px;">
-                                <i class="fas fa-trash"></i> Excluir
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            `;
+            const peso = Number(p.weight_kg || 0.5);
+            const preco = Number(p.price_brl);
+            const pesoStr = Number.isFinite(peso) ? peso.toFixed(2) : '0.50';
+            const precoStr = Number.isFinite(preco) ? preco.toFixed(2) : '0.00';
+            return '<div style="background:#fff; border:1px solid #e1e8ed; border-radius:12px; overflow:hidden; box-shadow:0 4px 8px rgba(0,0,0,0.05); display:flex; flex-direction:column; opacity:' + (ativo ? '1' : '0.65') + ';">'
+                + '<div style="position:relative;">'
+                + '<img src="' + escProd(foto) + '" alt="' + escProd(p.name || 'Produto') + '" style="width:100%; height:150px; object-fit:cover; border-bottom:2px solid #0284C7;" onerror="this.onerror=null;this.src=\'/logo.png\'">'
+                + '<span style="position:absolute; top:8px; left:8px; background:' + (ativo ? '#16a34a' : '#64748b') + '; color:#fff; font-size:10px; font-weight:800; padding:3px 8px; border-radius:999px;">' + (ativo ? 'ATIVO' : 'PAUSADO') + '</span>'
+                + '</div>'
+                + '<div style="padding:12px; flex-grow:1; display:flex; flex-direction:column;">'
+                + '<span style="font-size:10px; color:#0284C7; font-weight:900; text-transform:uppercase;">' + escProd(p.category || '-') + ' • ' + pesoStr + 'kg</span>'
+                + '<h4 style="margin:6px 0; color:#0b4da2; font-size:14px; line-height:1.3;">' + escProd(p.name || 'Sem nome') + '</h4>'
+                + '<p style="font-size:16px; font-weight:900; color:#0f172a; margin:4px 0;">R$ ' + precoStr + '</p>'
+                + '<p style="font-size:12px; color:#64748b; margin-bottom:12px;"><i class="fas fa-box"></i> Estoque: <b>' + escProd(p.stock != null ? p.stock : 0) + '</b> un.</p>'
+                + '<div style="margin-top:auto; display:grid; grid-template-columns:1fr 1fr; gap:6px;">'
+                + '<button type="button" onclick="abrirModalEditarProduto(' + pid + ')" style="background:#0284C7; color:#fff; border:none; padding:8px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fas fa-edit"></i> Editar</button>'
+                + '<button type="button" onclick="deletarProdutoLoja(' + pid + ')" style="background:#dc3545; color:#fff; border:none; padding:8px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:12px;"><i class="fas fa-trash"></i> Excluir</button>'
+                + '</div></div></div>';
         }).join('');
     } catch (err) {
-        grid.innerHTML = '<p style="color:red;">Erro ao carregar produtos.</p>';
+        console.error('Erro ao carregar produtos:', err);
+        grid.innerHTML = '<p style="grid-column:1/-1; text-align:center; padding:20px; color:#b91c1c;">Erro de conexão ao carregar produtos.</p>';
     }
 }
 

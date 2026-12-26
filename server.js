@@ -2754,12 +2754,20 @@ app.get('/api/config/price', (req, res) => {
 });
 
 app.post('/api/config/price', (req, res) => {
-    if(req.session.role !== 'admin') return res.status(403).json({});
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
-    // Use INSERT OR REPLACE para garantir que funcione na primeira vez
-    db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('price_per_kg', ?)", [req.body.price], (err) => {
-        if(err) console.error("Erro ao salvar preço:", err);
-        res.json({ success: !err });
+    const price = Number(String(req.body && req.body.price != null ? req.body.price : '').replace(',', '.'));
+    if (!Number.isFinite(price) || price < 0) {
+        return res.status(400).json({ success: false, msg: 'Informe um preço válido maior ou igual a zero.' });
+    }
+
+    db.run("INSERT OR REPLACE INTO settings (key, value) VALUES ('price_per_kg', ?)", [price], (err) => {
+        if (err) {
+            console.error('Erro ao salvar preço:', err);
+            return res.status(500).json({ success: false, msg: 'Erro ao salvar preço.' });
+        }
+        res.json({ success: true, price });
     });
 });
 app.post('/api/videos/upload', (req, res) => {
