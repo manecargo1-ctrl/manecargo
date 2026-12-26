@@ -9520,61 +9520,146 @@ async function salvarEdicaoProduto(e) {
 }
 
 async function deletarProdutoLoja(id) {
-    if (!confirm("Tem certeza que deseja retirar este produto da vitrine?")) return;
-    const res = await fetch(`/api/admin/store/products/${id}`, { method: 'DELETE' }).then(r => r.json());
-    if (res.success) carregarProdutosAdmin();
-    else alert("Erro ao remover produto.");
+    const prodId = Number(id);
+    if (!Number.isInteger(prodId) || prodId <= 0) return alert('ID de produto inválido.');
+    if (!confirm('Tem certeza que deseja retirar este produto da vitrine?')) return;
+    try {
+        const res = await fetch('/api/admin/store/products/' + encodeURIComponent(prodId), { method: 'DELETE' });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            carregarProdutosAdmin();
+        } else {
+            alert(data.msg || ('Erro ' + res.status + ' ao remover produto.'));
+        }
+    } catch (err) {
+        console.error('Erro ao remover produto:', err);
+        alert('Erro de conexão ao remover produto.');
+    }
 }
 
 async function carregarCuponsAdmin() {
     const list = document.getElementById('admin-coupons-list');
     if (!list) return;
-    const res = await fetch('/api/admin/store/coupons').then(r => r.json());
-    if (!res.success || !res.coupons.length) {
-        list.innerHTML = '<p style="color:#64748b;font-size:13px;">Nenhum cupom cadastrado ainda.</p>';
-        return;
+    const escCp = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    try {
+        const res = await fetch('/api/admin/store/coupons');
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito ao administrador.'
+                : res.status === 429 ? 'Muitas requisições. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar cupons.';
+            list.innerHTML = '<p style="color:#b91c1c; font-size:13px;">' + escCp(msg) + '</p>';
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
+        const coupons = (data && Array.isArray(data.coupons)) ? data.coupons : [];
+        if (!data.success || !coupons.length) {
+            list.innerHTML = '<p style="color:#64748b; font-size:13px;">Nenhum cupom cadastrado ainda.</p>';
+            return;
+        }
+        list.innerHTML = coupons.map(c => {
+            if (!c) return '';
+            const cid = Number(c.id) || 0;
+            const ativo = Boolean(Number(c.active));
+            const minVal = Number(c.min_order_brl);
+            const minStr = Number.isFinite(minVal) ? minVal.toFixed(2) : '0.00';
+            return '<div style="display:flex; justify-content:space-between; align-items:center; padding:12px; border:1px solid #e2e8f0; border-radius:12px; background:#f8fafc; gap:8px; flex-wrap:wrap;">'
+                + '<div>'
+                + '<strong style="color:#0284C7; font-size:15px;">' + escCp(c.code || '-') + '</strong>'
+                + '<span style="background:#dcfce7; color:#16a34a; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:800; margin-left:6px;">' + escCp(c.discount_percent != null ? c.discount_percent : 0) + '% OFF</span>'
+                + '<div style="font-size:11px; color:#64748b; margin-top:3px;">Mín: R$ ' + minStr + ' • Usos: ' + escCp(c.used_count != null ? c.used_count : 0) + '/' + escCp(c.max_uses != null ? c.max_uses : 0) + '</div>'
+                + '</div>'
+                + '<div style="display:flex; gap:6px;">'
+                + '<button type="button" onclick="alternarCupomAdmin(' + cid + ')" style="padding:6px 10px; border-radius:8px; border:none; background:' + (ativo ? '#f59e0b' : '#16a34a') + '; color:#fff; font-size:11px; font-weight:700; cursor:pointer;">' + (ativo ? 'Pausar' : 'Ativar') + '</button>'
+                + '<button type="button" onclick="excluirCupomAdmin(' + cid + ')" style="padding:6px 10px; border-radius:8px; border:none; background:#ef4444; color:#fff; font-size:11px; font-weight:700; cursor:pointer;"><i class="fas fa-trash"></i></button>'
+                + '</div></div>';
+        }).join('');
+    } catch (err) {
+        console.error('Erro ao carregar cupons:', err);
+        list.innerHTML = '<p style="color:#b91c1c; font-size:13px;">Erro de conexão ao carregar cupons.</p>';
     }
-    list.innerHTML = res.coupons.map(c => `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;gap:8px;flex-wrap:wrap;">
-            <div>
-                <strong style="color:#0284C7;font-size:15px;">${c.code}</strong>
-                <span style="background:#dcfce7;color:#16a34a;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;margin-left:6px;">${c.discount_percent}% OFF</span>
-                <div style="font-size:11px;color:#64748b;margin-top:3px;">Mín: R$ ${Number(c.min_order_brl).toFixed(2)} • Usos: ${c.used_count}/${c.max_uses}</div>
-            </div>
-            <div style="display:flex;gap:6px;">
-                <button onclick="alternarCupomAdmin(${c.id})" style="padding:6px 10px;border-radius:8px;border:none;background:${c.active ? '#f59e0b' : '#16a34a'};color:#fff;font-size:11px;font-weight:700;cursor:pointer;">${c.active ? 'Pausar' : 'Ativar'}</button>
-                <button onclick="excluirCupomAdmin(${c.id})" style="padding:6px 10px;border-radius:8px;border:none;background:#ef4444;color:#fff;font-size:11px;font-weight:700;cursor:pointer;"><i class="fas fa-trash"></i></button>
-            </div>
-        </div>
-    `).join('');
 }
 
 async function criarCupomAdmin(e) {
     e.preventDefault();
-    const payload = {
-        code: document.getElementById('cp-code').value,
-        discount_percent: document.getElementById('cp-percent').value,
-        min_order_brl: document.getElementById('cp-min').value,
-        max_uses: document.getElementById('cp-max').value
+    const getVal = (id) => {
+        const el = document.getElementById(id);
+        return el ? el.value : '';
     };
-    const res = await fetch('/api/admin/store/coupons', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-    }).then(r => r.json());
-    alert(res.msg || 'Cupom processado!');
-    if (res.success) { e.target.reset(); carregarCuponsAdmin(); }
+    const payload = {
+        code: getVal('cp-code'),
+        discount_percent: getVal('cp-percent'),
+        min_order_brl: getVal('cp-min'),
+        max_uses: getVal('cp-max')
+    };
+    try {
+        const res = await fetch('/api/admin/store/coupons', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        alert(data.msg || (res.ok ? 'Cupom processado!' : 'Erro ' + res.status + ' ao salvar cupom.'));
+        if (res.ok && data.success) {
+            if (e.target && typeof e.target.reset === 'function') e.target.reset();
+            carregarCuponsAdmin();
+        }
+    } catch (err) {
+        console.error('Erro ao criar cupom:', err);
+        alert('Erro de conexão ao criar cupom.');
+    }
 }
 
 async function alternarCupomAdmin(id) {
-    await fetch('/api/admin/store/coupons/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
-    carregarCuponsAdmin();
+    const cid = Number(id);
+    if (!Number.isInteger(cid) || cid <= 0) return alert('ID de cupom inválido.');
+    try {
+        const res = await fetch('/api/admin/store/coupons/toggle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: cid })
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+            return alert(data.msg || ('Erro ' + res.status + ' ao alternar cupom.'));
+        }
+        carregarCuponsAdmin();
+    } catch (err) {
+        console.error('Erro ao alternar cupom:', err);
+        alert('Erro de conexão ao alternar cupom.');
+    }
 }
 
 async function excluirCupomAdmin(id) {
+    const cid = Number(id);
+    if (!Number.isInteger(cid) || cid <= 0) return alert('ID de cupom inválido.');
     if (!confirm('Excluir este cupom?')) return;
-    await fetch(`/api/admin/store/coupons/${id}`, { method: 'DELETE' });
-    carregarCuponsAdmin();
+    try {
+        const res = await fetch('/api/admin/store/coupons/' + encodeURIComponent(cid), { method: 'DELETE' });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+            return alert(data.msg || ('Erro ' + res.status + ' ao excluir cupom.'));
+        }
+        carregarCuponsAdmin();
+    } catch (err) {
+        console.error('Erro ao excluir cupom:', err);
+        alert('Erro de conexão ao excluir cupom.');
+    }
 }
 
 // =======================================================
@@ -9714,32 +9799,36 @@ function voltarParaCarrinho() {
 // =======================================================
 
 async function carregarEstatisticasLoja() {
+    const alertaContainer = document.getElementById('low-stock-list');
+    const escSt = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     try {
         const res = await fetch('/api/admin/store/stats');
-        const data = await res.json();
-
-        if (data.success) {
-            // 1. Renderiza o Gráfico de Top Estoque
-            renderizarGraficoEstoque(data.topStock);
-
-            // 2. Renderiza os Alertas de Estoque Baixo
-            const alertaContainer = document.getElementById('low-stock-list');
-            if (data.lowStock.length === 0) {
-                alertaContainer.innerHTML = '<p style="color: green; font-size: 13px;">✅ Tudo sob controle! Nenhum produto acabando.</p>';
-            } else {
-                let html = '';
-                data.lowStock.forEach(p => {
-                    html += `
-                        <div style="display:flex; justify-content:space-between; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 13px;">
-                            <span><b>${p.name}</b> (${p.category})</span>
-                            <span style="color: #d32f2f; font-weight: 900;">Restam ${p.stock}</span>
-                        </div>
-                    `;
-                });
-                alertaContainer.innerHTML = html;
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            if (alertaContainer) alertaContainer.innerHTML = '<p style="color:#b91c1c; font-size:13px;">Erro ' + Number(res.status) + ' ao carregar estatísticas.</p>';
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (data && data.success) {
+            const topStock = Array.isArray(data.topStock) ? data.topStock : [];
+            const lowStock = Array.isArray(data.lowStock) ? data.lowStock : [];
+            if (typeof renderizarGraficoEstoque === 'function') renderizarGraficoEstoque(topStock);
+            if (alertaContainer) {
+                if (lowStock.length === 0) {
+                    alertaContainer.innerHTML = '<p style="color:#16a34a; font-size:13px;">✅ Tudo sob controle! Nenhum produto acabando.</p>';
+                } else {
+                    alertaContainer.innerHTML = lowStock.map(p => {
+                        if (!p) return '';
+                        return '<div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #eee; font-size:13px;">'
+                            + '<span><b>' + escSt(p.name || 'Produto') + '</b> (' + escSt(p.category || '-') + ')</span>'
+                            + '<span style="color:#d32f2f; font-weight:900;">Restam ' + escSt(p.stock != null ? p.stock : 0) + '</span>'
+                            + '</div>';
+                    }).join('');
+                }
             }
         }
-    } catch (err) { console.error("Erro nas estatísticas:", err); }
+    } catch (err) { console.error('Erro nas estatísticas:', err); }
 }
 
 function renderizarGraficoEstoque(produtos) {
@@ -9771,23 +9860,26 @@ function renderizarGraficoEstoque(produtos) {
 async function dispararPromoçaoEstoque() {
     try {
         const res = await fetch('/api/admin/store/stats');
-        const data = await res.json();
-
-        if (data.success && data.topStock.length > 0) {
-            const produtoMaisEstoque = data.topStock[0]; // Pega o que tem mais unidades
-            
-            const msgSugestao = `🔥 *PROMOÇÃO RELÂMPAGO MANÉ CARGO* 🔥\n\nAproveite agora: *${produtoMaisEstoque.name}* em estoque! 📦\n\nGaranta o seu antes que acabe direto no nosso painel.\n🔗 https://manecargo.onrender.com`;
-
-            // Abre o modal de broadcast que você já tem, preenchendo os campos automaticamente
-            document.getElementById('broadcast-subject').value = `Promoção: ${produtoMaisEstoque.name}`;
-            document.getElementById('broadcast-message').value = msgSugestao;
-            
-            // Abre o modal (ajuste o ID conforme o seu sistema de modal)
-            openModal('broadcast-modal'); 
-            
-            alert(`Ayla selecionou: ${produtoMaisEstoque.name} (${produtoMaisEstoque.stock} unidades).`);
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        if (!res.ok) return alert('Erro ' + res.status + ' ao consultar estoque.');
+        const data = await res.json().catch(() => ({}));
+        const topStock = (data && Array.isArray(data.topStock)) ? data.topStock : [];
+        if (data.success && topStock.length > 0 && topStock[0]) {
+            const produtoMaisEstoque = topStock[0];
+            const nome = produtoMaisEstoque.name || 'Produto';
+            const msgSugestao = '🔥 *PROMOÇÃO RELÂMPAGO MANÉ CARGO* 🔥\n\nAproveite agora: *' + nome + '* em estoque! 📦\n\nGaranta o seu antes que acabe direto no nosso painel.\n🔗 https://manecargo.onrender.com';
+            const subj = document.getElementById('broadcast-subject');
+            const msgEl = document.getElementById('broadcast-message');
+            if (subj) subj.value = 'Promoção: ' + nome;
+            if (msgEl) msgEl.value = msgSugestao;
+            if (typeof openModal === 'function') openModal('broadcast-modal');
+            alert('Ayla selecionou: ' + nome + ' (' + (produtoMaisEstoque.stock != null ? produtoMaisEstoque.stock : 0) + ' unidades).');
+        } else {
+            alert('Nenhum produto com estoque disponível encontrado.');
         }
-    } catch (err) { alert("Erro ao preparar promoção."); }
+    } catch (err) { console.error('Erro ao preparar promoção:', err); alert('Erro ao preparar promoção.'); }
 }
 
 // 2. Fica "escutando" o cliente digitar na barra de pesquisa em tempo real
@@ -10078,20 +10170,29 @@ async function carregarPedidosLojaAdmin() {
     const grid = document.getElementById('admin-orders-grid');
     if (!grid) return;
 
-    grid.innerHTML = '<div style="text-align:center; padding: 40px; grid-column: 1/-1;"><i class="fas fa-spinner fa-spin fa-2x" style="color: #dfaf12;"></i><p>Sincronizando Centro de Comando...</p></div>';
+    grid.innerHTML = '<div style="text-align:center; padding:40px; grid-column:1/-1;"><i class="fas fa-spinner fa-spin fa-2x" style="color:#dfaf12;"></i><p>Sincronizando Centro de Comando...</p></div>';
 
     try {
         const res = await fetch('/api/admin/store/orders');
-        const data = await res.json();
-
-        if (data.success) {
-            window.todosPedidosAdmin = data.orders; // Salva na memória!
-            atualizarDashboardFinanceiro(); // 💰 Calcula o faturamento
-            filtrarPedidosAdminPainel(); // 🔍 Desenha os pedidos na tela
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito à equipe.'
+                : res.status === 429 ? 'Muitas requisições. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar pedidos.';
+            grid.innerHTML = '<p style="color:#b91c1c; text-align:center; grid-column:1/-1; padding:24px;">' + msg + '</p>';
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (data && data.success) {
+            window.todosPedidosAdmin = Array.isArray(data.orders) ? data.orders : [];
+            if (typeof atualizarDashboardFinanceiro === 'function') atualizarDashboardFinanceiro();
+            if (typeof filtrarPedidosAdminPainel === 'function') filtrarPedidosAdminPainel();
+        } else {
+            grid.innerHTML = '<p style="color:#b91c1c; text-align:center; grid-column:1/-1; padding:24px;">Não foi possível carregar os pedidos.</p>';
         }
     } catch (err) {
-        console.error(err);
-        grid.innerHTML = '<p style="color:red; text-align:center; grid-column: 1/-1;">Erro de conexão com o banco de dados.</p>';
+        console.error('Erro ao carregar pedidos da loja:', err);
+        grid.innerHTML = '<p style="color:#b91c1c; text-align:center; grid-column:1/-1; padding:24px;">Erro de conexão com o banco de dados.</p>';
     }
 }
 
@@ -10297,34 +10398,50 @@ function abrirModalPedidoLoja(order) {
     document.getElementById('modal-store-order-details').style.display = 'flex';
 }
 
-async function salvarStatusPedido() {
+async function salvarStatusPedido(ev) {
     if (!window.pedidoAtualAdmin) return;
-    const novoStatus = document.getElementById('modal-order-status').value;
-    
-    const btnSalvar = event.currentTarget;
-    const textoOriginal = btnSalvar.innerHTML;
-    btnSalvar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
-    
+    const statusEl = document.getElementById('modal-order-status');
+    if (!statusEl) return alert('Campo de status não encontrado.');
+    const novoStatus = String(statusEl.value || '').trim();
+    if (!novoStatus) return alert('Selecione um status válido.');
+
+    const btnSalvar = (ev && ev.currentTarget)
+        ? ev.currentTarget
+        : (typeof window !== 'undefined' && window.event ? window.event.currentTarget : null);
+    const textoOriginal = btnSalvar ? btnSalvar.innerHTML : '';
+    if (btnSalvar) {
+        btnSalvar.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...';
+        btnSalvar.disabled = true;
+    }
+
     try {
-        const res = await fetch('/api/admin/store/orders/status', { 
-            method: 'POST', 
-            headers: { 'Content-Type': 'application/json' }, 
-            body: JSON.stringify({ order_id: window.pedidoAtualAdmin.id, new_status: novoStatus }) 
+        const res = await fetch('/api/admin/store/orders/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ order_id: Number(window.pedidoAtualAdmin.id), new_status: novoStatus })
         });
-        const data = await res.json();
-        
-        if (data.success) { 
-            alert("✅ Status atualizado com sucesso!"); 
-            window.pedidoAtualAdmin.status = novoStatus; 
-            carregarPedidosLojaAdmin(); // Atualiza a tabela lá atrás
-            document.getElementById('modal-store-order-details').style.display = 'none'; // Fecha o modal
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok && data.success) {
+            alert(data.msg || '✅ Status atualizado com sucesso!');
+            window.pedidoAtualAdmin.status = novoStatus;
+            if (typeof carregarPedidosLojaAdmin === 'function') carregarPedidosLojaAdmin();
+            const modal = document.getElementById('modal-store-order-details');
+            if (modal) modal.style.display = 'none';
         } else {
-            alert("Erro ao salvar: " + data.msg);
+            alert('Erro ao salvar: ' + (data.msg || ('HTTP ' + res.status)));
         }
-    } catch(e) { 
-        alert("Erro de conexão."); 
+    } catch (e) {
+        console.error('Erro ao salvar status do pedido:', e);
+        alert('Erro de conexão.');
     } finally {
-        btnSalvar.innerHTML = textoOriginal;
+        if (btnSalvar) {
+            btnSalvar.innerHTML = textoOriginal;
+            btnSalvar.disabled = false;
+        }
     }
 }
 
@@ -10873,23 +10990,27 @@ function concluirPedidoAposPix() {
 // 🎉 A MÁGICA DOS CONFETES (QUANDO O CLIENTE RECEBE)
 // =======================================================
 async function confirmarRecebimentoCliente(orderId) {
-    if(!confirm("Atenção: Apenas confirme se já estiver com o pacote em mãos. Deseja confirmar?")) return;
-    
+    const oid = Number(orderId);
+    if (!Number.isInteger(oid) || oid <= 0) return alert('ID de pedido inválido.');
+    if (!confirm('Atenção: Apenas confirme se já estiver com o pacote em mãos. Deseja confirmar?')) return;
+
     try {
-        // Envia para o Admin que o pacote foi entregue
-        const res = await fetch('/api/admin/store/orders/status', {
+        const res = await fetch('/api/store/orders/' + encodeURIComponent(oid) + '/confirm-delivery', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ order_id: orderId, new_status: 'Entregue' })
+            headers: { 'Content-Type': 'application/json' }
         });
-        
-        const data = await res.json();
-        if(data.success) {
-            dispararConfetesDaAyla(); // FESTA!
-            abrirMeusPedidosLoja(); // Recarrega a tela para a barra ficar no 100% (Entregue)
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            if (typeof dispararConfetesDaAyla === 'function') dispararConfetesDaAyla();
+            if (typeof abrirMeusPedidosLoja === 'function') abrirMeusPedidosLoja();
+        } else {
+            alert(data.msg || ('Erro ' + res.status + ' ao confirmar recebimento.'));
         }
-    } catch(e) {
-        alert("Erro na conexão.");
+    } catch (e) {
+        console.error('Erro ao confirmar recebimento:', e);
+        alert('Erro na conexão.');
     }
 }
 

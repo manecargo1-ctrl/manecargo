@@ -5389,41 +5389,149 @@ app.get('/api/admin/store/orders', (req, res) => {
 // 🛒 ROTA: ATUALIZAR STATUS DO PEDIDO E BAIXAR ESTOQUE
 // =======================================================
 app.post('/api/admin/store/orders/status', (req, res) => {
-    const { order_id, new_status } = req.body;
+    if (!req.session || !req.session.userId) return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    if (req.session.role !== 'admin') return res.status(403).json({ success: false, msg: 'Acesso restrito ao administrador.' });
 
-    // 1. Primeiro, vemos qual era o estado antigo para não descontar o stock duas vezes
-    db.get("SELECT status FROM store_orders WHERE id = ?", [order_id], (err, order) => {
-        if (err || !order) return res.json({ success: false, msg: "Pedido não encontrado." });
+    const orderId = Number(req.body && req.body.order_id);
+    const newStatus = typeof (req.body && req.body.new_status) === 'string' ? req.body.new_status.trim() : '';
+    const ALLOWED_STATUSES = ['pending', 'Aguardando Pagamento', 'Em Análise', 'Pago', 'Em Separação', 'Enviado', 'Entregue', 'Cancelado'];
 
-        const statusAntigo = order.status;
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({ success: false, msg: 'ID de pedido inválido.' });
+    }
+    if (!ALLOWED_STATUSES.includes(newStatus)) {
+        return res.status(400).json({ success: false, msg: 'Status inválido.' });
+    }
 
-        // 2. Atualiza o estado do pedido
-        db.run("UPDATE store_orders SET status = ? WHERE id = ?", [new_status, order_id], function(err2) {
-            if (err2) return res.json({ success: false, msg: "Erro ao atualizar estado." });
+    db.get('SELECT id, status, linked_order_id FROM store_orders WHERE id = ?', [orderId], (err, order) => {
+        if (err) {
+            console.error('Erro ao buscar pedido da loja:', err);
+            return res.status(500).json({ success: false, msg: 'Erro ao consultar pedido.' });
+        }
+        if (!order) return res.status(404).json({ success: false, msg: 'Pedido não encontrado.' });
 
-            // 3. Sincroniza rastreio logístico e devolve estoque apenas se cancelado
-            if (new_status === 'Cancelado' && statusAntigo !== 'Cancelado') {
-                db.all("SELECT product_id, quantity FROM store_order_items WHERE order_id = ?", [order_id], (err3, items) => {
-                    if (!err3 && items) {
-                        items.forEach(item => {
-                            db.run("UPDATE products SET stock = stock + ? WHERE id = ?", [item.quantity, item.product_id]);
-                        });
-                    }
+        const cargoStatusMap = {
+            'Pago': 'Recebido no Hub - Pago',
+            'Enviado': 'Em Trânsito Internacional',
+            'Entregue': 'Entregue ao Destinatário',
+            'Cancelado': 'Cancelado'
+        };
+
+        const syncLinkedOrder = (cb) => {
+            if (cargoStatusMap[newStatus] && order.linked_order_id) {
+                db.run('UPDATE orders SET status = ? WHERE id = ?', [cargoStatusMap[newStatus], order.linked_order_id], (syncErr) => {
+                    if (syncErr) console.error('Erro ao sincronizar rastreio do pedido:', syncErr);
+                    cb();
                 });
+            } else {
+                cb();
             }
-            const cargoStatusMap = {
-                'Pago': 'Recebido no Hub - Pago',
-                'Enviado': 'Em Trânsito Internacional',
-                'Entregue': 'Entregue ao Destinatário',
-                'Cancelado': 'Cancelado'
-            };
-            if (cargoStatusMap[new_status]) {
-                db.run("UPDATE orders SET status = ? WHERE id = (SELECT linked_order_id FROM store_orders WHERE id = ?)", [cargoStatusMap[new_status], order_id]);
-            }
+        };
 
-            res.json({ success: true, msg: "Status atualizado com sucesso!" });
+        if (newStatus === 'Cancelado') {
+            db.run(
+                "UPDATE store_orders SET status = 'Cancelado' WHERE id = ? AND COALESCE(status, '') != 'Cancelado'",
+                [orderId],
+                function(err2) {
+                    if (err2) {
+                        console.error('Erro ao cancelar pedido:', err2);
+                        return res.status(500).json({ success: false, msg: 'Erro ao atualizar estado.' });
+                    }
+                    if (this.changes === 0) {
+                        return res.json({ success: true, msg: 'Pedido já estava cancelado.' });
+                    }
+                    db.all('SELECT product_id, quantity FROM store_order_items WHERE order_id = ?', [orderId], (err3, items) => {
+                        if (err3) {
+                            console.error('Erro ao buscar itens para devolução de estoque:', err3);
+                            return syncLinkedOrder(() => res.json({ success: true, msg: 'Pedido cancelado (verifique estoque manualmente).' }));
+                        }
+                        const list = Array.isArray(items) ? items : [];
+                        if (!list.length) {
+                            return syncLinkedOrder(() => res.json({ success: true, msg: 'Status atualizado com sucesso!' }));
+                        }
+                        let pending = list.length;
+                        const done = () => {
+                            pending--;
+                            if (pending === 0) {
+                                syncLinkedOrder(() => res.json({ success: true, msg: 'Status atualizado e estoque devolvido com sucesso!' }));
+                            }
+                        };
+                        list.forEach(item => {
+                            const qty = item ? (Number(item.quantity) || 0) : 0;
+                            if (!item || qty <= 0) return done();
+                            db.run('UPDATE products SET stock = stock + ? WHERE id = ?', [qty, item.product_id], (stErr) => {
+                                if (stErr) console.error('Erro ao devolver estoque do produto ' + item.product_id + ':', stErr);
+                                done();
+                            });
+                        });
+                    });
+                }
+            );
+            return;
+        }
+
+        db.run('UPDATE store_orders SET status = ? WHERE id = ?', [newStatus, orderId], function(err2) {
+            if (err2) {
+                console.error('Erro ao atualizar estado do pedido:', err2);
+                return res.status(500).json({ success: false, msg: 'Erro ao atualizar estado.' });
+            }
+            syncLinkedOrder(() => res.json({ success: true, msg: 'Status atualizado com sucesso!' }));
         });
     });
+});
+
+app.post('/api/store/orders/:id/confirm-delivery', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const orderId = Number(req.params.id);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({ success: false, msg: 'ID de pedido inválido.' });
+    }
+
+    db.get(
+        'SELECT id, status, linked_order_id FROM store_orders WHERE id = ? AND client_id = ?',
+        [orderId, req.session.userId],
+        (err, order) => {
+            if (err) {
+                console.error('Erro ao consultar pedido do cliente:', err);
+                return res.status(500).json({ success: false, msg: 'Erro ao consultar pedido.' });
+            }
+            if (!order) return res.status(404).json({ success: false, msg: 'Pedido não encontrado.' });
+            if (order.status === 'Entregue') {
+                return res.json({ success: true, msg: 'Recebimento já confirmado.' });
+            }
+            if (order.status !== 'Enviado') {
+                return res.status(400).json({ success: false, msg: 'Só é possível confirmar o recebimento de pedidos enviados.' });
+            }
+
+            db.run(
+                "UPDATE store_orders SET status = 'Entregue' WHERE id = ? AND client_id = ? AND status = 'Enviado'",
+                [orderId, req.session.userId],
+                function(err2) {
+                    if (err2) {
+                        console.error('Erro ao confirmar entrega:', err2);
+                        return res.status(500).json({ success: false, msg: 'Erro ao confirmar entrega.' });
+                    }
+                    if (this.changes === 0) {
+                        return res.status(409).json({ success: false, msg: 'O status do pedido foi alterado. Atualize a página.' });
+                    }
+                    if (order.linked_order_id) {
+                        db.run(
+                            "UPDATE orders SET status = 'Entregue ao Destinatário' WHERE id = ?",
+                            [order.linked_order_id],
+                            (err3) => {
+                                if (err3) console.error('Erro ao sincronizar encomenda vinculada:', err3);
+                                res.json({ success: true, msg: 'Recebimento confirmado com sucesso!' });
+                            }
+                        );
+                    } else {
+                        res.json({ success: true, msg: 'Recebimento confirmado com sucesso!' });
+                    }
+                }
+            );
+        }
+    );
 });
 
 // ==================================================================
