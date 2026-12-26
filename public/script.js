@@ -3801,24 +3801,22 @@ async function loadLabels() {
         let totalValidos = 0;
 
         // PARTE 1: MOSTRAR AS CAIXAS (BOXES) PRIMEIRO
+        const limitLbl = Number(typeof labelsLimit !== 'undefined' ? labelsLimit : 50) || 50;
         for (let i = 0; i < boxes.length; i++) {
-            const loteDaCaixa = boxes[i].lote || 'Sem Lote';
-            
-            // FREIO 1: Lote
+            const box = boxes[i];
+            if (!box) continue;
+            const loteDaCaixa = String(box.lote || 'Sem Lote');
             if (loteSelecionado !== '' && loteDaCaixa !== loteSelecionado) continue;
-
-            // 🛑 FREIO 2: Se a etiqueta já foi "apagada/impressa", não mostra na tela!
-            if (boxes[i].label_printed === 1) continue;
+            if (Number(box.label_printed) === 1) continue;
 
             totalValidos++;
-            if (renderizados >= labelsLimit) continue;
+            if (renderizados >= limitLbl) continue;
 
-            const box = boxes[i];
-            const orderOriginal = orders.find(o => o.code === box.order_code) || {};
-            
+            const boxId = Number(box.id) || 0;
+            const orderOriginal = orders.find(o => o && o.code === box.order_code) || {};
             const labelData = {
-                id: box.id,
-                box_code: box.box_code,
+                id: boxId,
+                box_code: box.box_code || '',
                 code: box.order_code || 'SEM-REF',
                 client_name: box.client_name || orderOriginal.client_name || 'Desconhecido',
                 client_phone: orderOriginal.client_phone || 'Não informado',
@@ -3826,64 +3824,56 @@ async function loadLabels() {
                 description: box.products || orderOriginal.description || 'Diversos',
                 weight: box.order_weight || orderOriginal.weight || 0
             };
+            const jsonStr = escLabel(JSON.stringify(labelData));
 
-            const jsonStr = JSON.stringify(labelData).replace(/'/g, "&#39;").replace(/"/g, "&quot;");
-            
-            htmlBuffer += `
-                <tr style="background-color: #f4f9ff; border-left: 4px solid #00b1ea;">
-                    <td><input type="checkbox" class="label-check" value="box-${box.id}" data-obj='${jsonStr}'></td>
-                    <td><span style="background:#0b4da2; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold;">📦 BOX</span></td>
-                    <td style="font-weight:bold; color:#d4af37;">${box.box_code}</td>
-                    <td>${labelData.client_name} <br> <span style="font-size:11px; color:#666;">📞 ${labelData.client_phone} | ✉️ ${labelData.client_email}</span></td>
-                    <td>${labelData.description}</td>
-                    <td>${labelData.weight} kg</td>
-                </tr>
-            `;
+            htmlBuffer += '<tr style="background-color:#f4f9ff; border-left:4px solid #00b1ea;">'
+                + '<td data-label="Sel."><input type="checkbox" class="label-check" value="box-' + boxId + '" data-obj=\'' + jsonStr + '\'></td>'
+                + '<td data-label="Tipo"><span style="background:#0b4da2; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold;">📦 BOX</span></td>'
+                + '<td data-label="Código" style="font-weight:bold; color:#d4af37;">' + escLabel(box.box_code || '-') + '</td>'
+                + '<td data-label="Cliente">' + escLabel(labelData.client_name) + '<br><span style="font-size:11px; color:#666;">📞 ' + escLabel(labelData.client_phone) + ' | ✉️ ' + escLabel(labelData.client_email) + '</span></td>'
+                + '<td data-label="Descrição">' + escLabel(labelData.description) + '</td>'
+                + '<td data-label="Peso">' + escLabel(labelData.weight) + ' kg</td>'
+                + '</tr>';
             renderizados++;
         }
 
         // PARTE 2: MOSTRAR AS ENCOMENDAS SOLTAS DEPOIS
-        const ordersWithoutBox = orders.filter(o => !boxes.some(b => b.order_code === o.code));
-        ordersWithoutBox.sort((a, b) => b.id - a.id);
+        const ordersWithoutBox = orders.filter(o => o && !boxes.some(b => b && b.order_code === o.code));
+        ordersWithoutBox.sort((a, b) => (Number(b && b.id) || 0) - (Number(a && a.id) || 0));
 
         for (let i = 0; i < ordersWithoutBox.length; i++) {
-            const loteDaOrder = ordersWithoutBox[i].lote || 'Sem Lote';
-
-            // FREIO 1: Lote
+            const order = ordersWithoutBox[i];
+            if (!order) continue;
+            const loteDaOrder = String(order.lote || 'Sem Lote');
             if (loteSelecionado !== '' && loteDaOrder !== loteSelecionado) continue;
-
-            // 🛑 FREIO 2: Se a etiqueta já foi "apagada/impressa", não mostra na tela!
-            if (ordersWithoutBox[i].label_printed === 1) continue;
+            if (Number(order.label_printed) === 1) continue;
 
             totalValidos++;
-            if (renderizados >= labelsLimit) continue;
+            if (renderizados >= limitLbl) continue;
 
-            const order = ordersWithoutBox[i];
-            const date = new Date(order.created_at).toLocaleDateString('pt-BR');
-            
+            const ordId = Number(order.id) || 0;
+            const dt = order.created_at ? new Date(order.created_at) : null;
+            const date = (dt && !isNaN(dt.getTime())) ? dt.toLocaleDateString('pt-BR') : '-';
             const labelData = {
-                id: order.id,
-                code: order.code,
-                box_code: '', 
+                id: ordId,
+                code: order.code || '',
+                box_code: '',
                 client_name: order.client_name || 'Desconhecido',
                 client_phone: order.client_phone || 'Não informado',
                 client_email: order.client_email || 'Não informado',
                 description: order.description || '---',
                 weight: order.weight || 0
             };
+            const orderJson = escLabel(JSON.stringify(labelData));
 
-            const orderJson = JSON.stringify(labelData).replace(/'/g, "&#39;").replace(/"/g, "&quot;");
-            
-            htmlBuffer += `
-                <tr>
-                    <td><input type="checkbox" class="label-check" value="ord-${order.id}" data-obj='${orderJson}'></td>
-                    <td>${date}</td>
-                    <td style="font-weight:bold;">${order.code}</td>
-                    <td>${labelData.client_name} <br> <span style="font-size:11px; color:#666;">📞 ${labelData.client_phone} | ✉️ ${labelData.client_email}</span></td>
-                    <td>${labelData.description}</td>
-                    <td>${labelData.weight} kg</td>
-                </tr>
-            `;
+            htmlBuffer += '<tr>'
+                + '<td data-label="Sel."><input type="checkbox" class="label-check" value="ord-' + ordId + '" data-obj=\'' + orderJson + '\'></td>'
+                + '<td data-label="Data">' + escLabel(date) + '</td>'
+                + '<td data-label="Código" style="font-weight:bold;">' + escLabel(order.code || '-') + '</td>'
+                + '<td data-label="Cliente">' + escLabel(labelData.client_name) + '<br><span style="font-size:11px; color:#666;">📞 ' + escLabel(labelData.client_phone) + ' | ✉️ ' + escLabel(labelData.client_email) + '</span></td>'
+                + '<td data-label="Descrição">' + escLabel(labelData.description) + '</td>'
+                + '<td data-label="Peso">' + escLabel(labelData.weight) + ' kg</td>'
+                + '</tr>';
             renderizados++;
         }
 
@@ -5230,11 +5220,25 @@ async function addExpense(e) {
 }
 
 async function deleteExpense(id) {
-    if(!confirm('Apagar este registro?')) return;
-    await fetch('/api/expenses/delete', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id})
-    });
-    loadExpenses();
+    if (!confirm('Apagar este registro?')) return;
+    try {
+        const res = await fetch('/api/expenses/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: Number(id) || 0 })
+        });
+        if (res.status === 401) return alert('Sessão expirada. Faça login novamente.');
+        if (res.status === 403) return alert('Acesso restrito ao administrador.');
+        if (res.status === 429) return alert('Muitas requisições. Aguarde alguns segundos.');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.success === false) {
+            return alert(json.msg || ('Erro ' + res.status + ' ao apagar despesa.'));
+        }
+        loadExpenses();
+    } catch (err) {
+        console.error('Erro ao apagar despesa:', err);
+        alert('Erro de conexão ao apagar despesa.');
+    }
 }
 // --- FUNÇÃO CORRIGIDA: Ler Logs de Auditoria ---
 async function loadSystemLogs() {
@@ -6949,8 +6953,19 @@ async function loadInvoices() {
     tbodyPaid.innerHTML = '<tr><td colspan="8" style="text-align:center;">Carregando...</td></tr>';
 
     try {
-        const res = await fetch('/api/invoices/list'); // Certifique-se que o nome bate com o servidor
-        const list = await res.json();
+        const res = await fetch('/api/invoices/list');
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito à equipe.'
+                : res.status === 429 ? 'Muitos acessos simultâneos. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar faturas.';
+            tbodyReview.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:16px; color:#b91c1c;">' + msg + '</td></tr>';
+            tbodyPending.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:16px; color:#b91c1c;">' + msg + '</td></tr>';
+            tbodyPaid.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:16px; color:#b91c1c;">' + msg + '</td></tr>';
+            return;
+        }
+        const rawList = await res.json();
+        const list = Array.isArray(rawList) ? rawList : [];
 
         // Limpa as tabelas para preencher
         tbodyReview.innerHTML = '';
@@ -9395,8 +9410,16 @@ async function carregarProdutosAdmin() {
 
     try {
         const res = await fetch('/api/admin/store/products');
+        if (res.status === 401 || res.status === 403 || res.status === 429 || !res.ok) {
+            const msg = res.status === 401 ? 'Sessão expirada. Faça login novamente.'
+                : res.status === 403 ? 'Acesso restrito ao administrador.'
+                : res.status === 429 ? 'Muitos acessos simultâneos. Aguarde alguns segundos.'
+                : 'Erro ' + Number(res.status) + ' ao carregar produtos.';
+            grid.innerHTML = '<p style="grid-column:1/-1; text-align:center; padding:20px; color:#b91c1c;">' + msg + '</p>';
+            return;
+        }
         const json = await res.json();
-        window.adminProductsCache = json.products || [];
+        window.adminProductsCache = (json && Array.isArray(json.products)) ? json.products : [];
 
         if (!json.success || !window.adminProductsCache.length) {
             grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:30px;background:#fff;border-radius:14px;">
