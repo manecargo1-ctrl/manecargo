@@ -538,102 +538,142 @@
     <div class="container">
 
         <section id="home-view">
-            <div class="vip-header" style="background: linear-gradient(135deg, #0284C7, #1a365d); padding: 25px 20px; border-radius: 15px; margin-bottom: 25px; box-shadow: 0 8px 20px rgba(10, 25, 49, 0.15); display: flex; align-items: center; justify-content: space-between; position: relative; overflow: hidden;">
-                
-                <div style="position: absolute; right: -20px; top: -20px; width: 150px; height: 150px; background: rgba(255,255,255,0.05); border-radius: 50%;"></div>
-                <div style="position: absolute; right: 80px; bottom: -30px; width: 100px; height: 100px; background: rgba(255,255,255,0.05); border-radius: 50%;"></div>
+    <style id="mc-home-v2-style">
+        .mc-home-hero { background:linear-gradient(135deg,#0b4da2 0%,#1e3a8a 100%); padding:24px 22px; border-radius:18px; margin-bottom:18px; box-shadow:0 12px 28px rgba(11,77,162,.18); display:flex; align-items:center; justify-content:space-between; gap:14px; position:relative; overflow:hidden; }
+        .mc-home-hero::before, .mc-home-hero::after { content:''; position:absolute; border-radius:50%; background:rgba(255,255,255,.06); pointer-events:none; }
+        .mc-home-hero::before { right:-28px; top:-32px; width:160px; height:160px; }
+        .mc-home-hero::after { right:88px; bottom:-44px; width:110px; height:110px; }
+        .mc-home-user { display:flex; align-items:center; gap:15px; z-index:1; min-width:0; }
+        .mc-home-avatar-wrap { position:relative; flex-shrink:0; }
+        .mc-home-avatar { width:70px; height:70px; border-radius:50%; object-fit:cover; border:3px solid #f5c542; background:#f8fafc; box-shadow:0 4px 12px rgba(0,0,0,.22); display:block; }
+        .mc-home-active-dot { position:absolute; bottom:0; right:0; background:#16a34a; color:#fff; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; border:2px solid #0b4da2; }
+        .mc-home-greet { color:#bfdbfe; font-size:13px; margin:0 0 2px; }
+        .mc-home-name { color:#fff; margin:0; font-size:22px; font-weight:800; line-height:1.2; word-break:break-word; }
+        .mc-home-sub { color:#e2e8f0; font-size:12px; margin:5px 0 0; opacity:.92; }
+        .mc-home-cog { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.22); color:#fff; width:44px; height:44px; border-radius:12px; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; z-index:1; transition:.15s; }
+        .mc-home-cog:hover { background:rgba(255,255,255,.24); transform:translateY(-1px); }
+        .mc-home-bio { background:#f0f9ff; border:1px solid #bae6fd; border-left:4px solid #0284c7; padding:16px 18px; border-radius:16px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; box-shadow:0 4px 12px rgba(2,132,199,.06); }
+        .mc-home-bio-info { display:flex; align-items:center; gap:14px; flex:1; min-width:220px; }
+        .mc-home-bio-icon { width:46px; height:46px; border-radius:12px; background:#e0f2fe; color:#0284c7; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; }
+        .mc-home-bio-info h3 { margin:0 0 3px; font-size:15px; color:#0f172a; }
+        .mc-home-bio-info p { margin:0; font-size:13px; color:#475569; line-height:1.45; }
+        .mc-home-bio-btn { background:#0b4da2; color:#fff; border:none; padding:11px 18px; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; box-shadow:0 4px 12px rgba(11,77,162,.2); transition:.15s; white-space:nowrap; }
+        .mc-home-bio-btn:hover { background:#083b7d; transform:translateY(-1px); }
+        .mc-home-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+        .mc-home-stats .stat-card { background:#fff; border:1px solid #e2e8f0; border-bottom-width:4px; border-radius:16px; padding:18px 14px; text-align:center; cursor:pointer; transition:transform .15s, box-shadow .15s; box-shadow:0 4px 12px rgba(15,23,42,.04); }
+        .mc-home-stats .stat-card:hover { transform:translateY(-2px); box-shadow:0 10px 20px rgba(15,23,42,.09); }
+        .mc-home-stats .stat-card:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
+        .mc-home-chart-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; margin-bottom:18px; box-shadow:0 6px 18px rgba(15,23,42,.05); }
+        .mc-home-chart-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+        .mc-home-chart-head h3 { margin:0; font-size:17px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-home-pill { font-size:12px; font-weight:700; color:#475569; background:#f1f5f9; padding:5px 11px; border-radius:999px; }
+        .mc-home-actions-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 6px 18px rgba(15,23,42,.05); }
+        .mc-home-actions-card h3 { margin:0 0 14px; font-size:17px; color:#0f172a; }
+        .mc-home-actions-grid { display:flex; gap:10px; flex-wrap:wrap; }
+        .mc-home-action-btn { border:none; padding:11px 16px; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:8px; transition:.15s; }
+        .mc-home-action-btn:hover { filter:brightness(1.06); transform:translateY(-1px); }
+        .mc-act-primary { background:#0b4da2; color:#fff; }
+        .mc-act-pay { background:#f1f5f9; color:#0b4da2; border:1px solid #cbd5e1; }
+        .mc-act-box { background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; }
+        .mc-act-wa { background:#16a34a; color:#fff; }
+        @media (max-width:900px) {
+            .mc-home-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+        }
+        @media (max-width:560px) {
+            .mc-home-hero { padding:18px 16px; }
+            .mc-home-avatar { width:58px; height:58px; }
+            .mc-home-name { font-size:19px; }
+            .mc-home-bio-btn, .mc-home-action-btn { width:100%; justify-content:center; }
+            .mc-home-chart-card, .mc-home-actions-card { padding:14px; }
+        }
+    </style>
 
-                <div style="display: flex; align-items: center; gap: 15px; z-index: 1;">
-                    <div style="position: relative;">
-                        <img id="vip-profile-img" 
-                             src="https://cdn-icons-png.flaticon.com/512/149/149071.png" 
-                             onerror="this.src='https://cdn-icons-png.flaticon.com/512/149/149071.png'"
-                             alt="Foto de Perfil" 
-                             style="width: 70px; height: 70px; border-radius: 50%; object-fit: cover; border: 3px solid #d4af37; background-color: #f8f9fa; box-shadow: 0 4px 10px rgba(0,0,0,0.2);">
-                        
-                        <div style="position: absolute; bottom: 0; right: 0; background: #28a745; color: rgb(160, 131, 131); width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; border: 2px solid #0284C7;" title="Conta Ativa">
-                            <i class="fas fa-check"></i>
-                        </div>
-                    </div>
-                      
-                    <div>
-                        <p style="color: #a0aec0; font-size: 14px; margin: 0; margin-bottom: 2px;">Bem-vindo de volta,</p>
-                        <h2 style="color: white; margin: 0; font-size: 22px; font-weight: bold;">
-                            <span id="user-name-display">Cliente</span> 👋
-                        </h2>
-                        <p style="color: #e2e8f0; font-size: 12px; margin: 0; margin-top: 4px; opacity: 0.9;">
-                            <i class="fas fa-globe-africa"></i> Suas importações em tempo real
-                        </p>
-                    </div>
-                </div>
-
-                <button onclick="showSection('profile-view')" style="background: rgba(255,255,255,0.1); border: none; color: white; width: 45px; height: 45px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s; z-index: 1;">
-                    <i class="fas fa-cog" style="font-size: 20px;"></i>
-                </button>
-            </div>
-            
-        <div style="background: #f8f9fa; padding: 20px; border-radius: 12px; margin: 20px 0; border: 2px dashed #009ee3; text-align: center; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
-    <div style="font-size: 30px; color: #0284C7; margin-bottom: 10px;">
-        <i class="fas fa-fingerprint"></i>
-    </div>
-    <h3 style="color: #0284C7; margin-bottom: 8px; font-size: 18px;">Login Ultra Seguro</h3>
-    <p style="color: #555; font-size: 14px; margin-bottom: 15px; line-height: 1.5;">
-        Cansado de digitar senhas? Ative a entrada por <b>Impressão Digital</b> ou <b>FaceID</b> e acesse a sua conta num piscar de olhos na próxima vez!
-    </p>
-    <button onclick="registarBiometria()" style="background: #0284C7; color: #d4af37; border: 1px solid #d4af37; padding: 12px 25px; border-radius: 25px; font-weight: bold; font-size: 15px; cursor: pointer; transition: all 0.3s; display: inline-flex; align-items: center; gap: 10px;">
-        <i class="fas fa-plus-circle"></i> Ativar Impressão Digital Agora
-    </button>
-</div>
-
-            <div class="stats-grid">
-                <div class="stat-card" style="border-bottom-color: #007bff;" onclick="showSection('orders-view')">
-                    <div class="stat-icon" style="color: #007bff;"><i class="fas fa-box-open"></i></div>
-                    <div class="stat-number" id="dash-orders-count">-</div>
-                    <div class="stat-label">Minhas Encomendas</div>
-                </div>
-                
-                <div class="chart-container">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-        <h3 style="color:#0284C7; margin:0;">📊 Resumo de Importações</h3>
-        <span style="font-size:12px; color:#666; background:#eee; padding:5px 10px; border-radius:15px;">Últimos 6 meses</span>
-    </div>
-
-    <div style="height: 300px; width: 100%;">
-        <canvas id="shipmentChart"></canvas>
-    </div>
-</div>
-                 
-                <div class="stat-card" style="border-bottom-color: #d4af37;" onclick="showSection('box-view')">
-                    <div class="stat-icon" style="color: #d4af37;"><i class="fas fa-cubes"></i></div>
-                    <div class="stat-number" id="dash-boxes-count">-</div>
-                    <div class="stat-label">Boxes Criados</div>
-                </div>
-
-                <div class="stat-card" style="border-bottom-color: #dc3545;" onclick="showSection('billing-view')">
-                    <div class="stat-icon" style="color: #dc3545;"><i class="fas fa-file-invoice-dollar"></i></div>
-                    <div class="stat-number" id="dash-invoices-count">-</div>
-                    <div class="stat-label">Faturas Pendentes</div>
-                </div>
-                     
-                <div class="stat-card" style="border-bottom-color: #28a745;" onclick="showSection('videos-section')">
-                    <div class="stat-icon" style="color: #28a745;"><i class="fas fa-video"></i></div>
-                    <div class="stat-number">Ver</div>
-                    <div class="stat-label">Vídeos de Pesagem</div>
+    <div class="vip-header mc-home-hero">
+        <div class="mc-home-user">
+            <div class="mc-home-avatar-wrap">
+                <img id="vip-profile-img" class="mc-home-avatar"
+                     src="https://cdn-icons-png.flaticon.com/512/149/149071.png"
+                     onerror="this.src='https://cdn-icons-png.flaticon.com/512/149/149071.png'"
+                     alt="Foto de Perfil">
+                <div class="mc-home-active-dot" title="Conta Ativa" aria-label="Conta Ativa">
+                    <i class="fas fa-check"></i>
                 </div>
             </div>
-
-            <div class="card">
-                <h3>🚀 Ações Rápidas</h3>
-                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 15px;">
-                    <button onclick="showSection('schedule-view')" class="btn-primary" style="width: auto;">
-                        <i class="far fa-calendar-alt"></i> Agendar Atendimento
-                    </button>
-                    <button onclick="abrirZapSuporteManeCargo()" class="btn" style="width: auto; background: #25d366; color: white;">
-                        <i class="fab fa-whatsapp"></i> Falar com Suporte
-                    </button>
-                </div>
+            <div>
+                <p class="mc-home-greet">Bem-vindo de volta,</p>
+                <h2 class="mc-home-name"><span id="user-name-display">Cliente</span> 👋</h2>
+                <p class="mc-home-sub"><i class="fas fa-globe-africa"></i> Suas importações em tempo real</p>
             </div>
-        </section>
+        </div>
+        <button type="button" class="mc-home-cog" onclick="showSection('profile-view')" title="Meus Dados e Senha" aria-label="Abrir configurações do perfil">
+            <i class="fas fa-cog" style="font-size:19px;"></i>
+        </button>
+    </div>
+
+    <div class="mc-home-bio">
+        <div class="mc-home-bio-info">
+            <div class="mc-home-bio-icon"><i class="fas fa-fingerprint"></i></div>
+            <div>
+                <h3>Login mais rápido e seguro</h3>
+                <p>Ative <strong>Impressão Digital</strong> ou <strong>FaceID</strong> para entrar sem precisar digitar a senha toda vez.</p>
+            </div>
+        </div>
+        <button type="button" class="mc-home-bio-btn" onclick="registarBiometria()">
+            <i class="fas fa-plus-circle"></i> Ativar Biometria
+        </button>
+    </div>
+
+    <div class="stats-grid mc-home-stats">
+        <div class="stat-card" style="border-bottom-color:#0b4da2;" role="button" tabindex="0" onclick="showSection('orders-view')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSection('orders-view');}">
+            <div class="stat-icon" style="color:#0b4da2;"><i class="fas fa-box-open"></i></div>
+            <div class="stat-number" id="dash-orders-count">-</div>
+            <div class="stat-label">Minhas Encomendas</div>
+        </div>
+        <div class="stat-card" style="border-bottom-color:#d4af37;" role="button" tabindex="0" onclick="showSection('box-view')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSection('box-view');}">
+            <div class="stat-icon" style="color:#b78b00;"><i class="fas fa-cubes"></i></div>
+            <div class="stat-number" id="dash-boxes-count">-</div>
+            <div class="stat-label">Boxes Criados</div>
+        </div>
+        <div class="stat-card" style="border-bottom-color:#dc2626;" role="button" tabindex="0" onclick="showSection('billing-view')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSection('billing-view');}">
+            <div class="stat-icon" style="color:#dc2626;"><i class="fas fa-file-invoice-dollar"></i></div>
+            <div class="stat-number" id="dash-invoices-count">-</div>
+            <div class="stat-label">Faturas Pendentes</div>
+        </div>
+        <div class="stat-card" style="border-bottom-color:#16a34a;" role="button" tabindex="0" onclick="showSection('videos-section')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSection('videos-section');}">
+            <div class="stat-icon" style="color:#16a34a;"><i class="fas fa-video"></i></div>
+            <div class="stat-number">Ver</div>
+            <div class="stat-label">Vídeos de Pesagem</div>
+        </div>
+    </div>
+
+    <div class="chart-container mc-home-chart-card">
+        <div class="mc-home-chart-head">
+            <h3><i class="fas fa-chart-line" style="color:#0b4da2;"></i> Resumo de Importações</h3>
+            <span class="mc-home-pill">Últimos 6 meses</span>
+        </div>
+        <div style="height:280px; width:100%; position:relative;">
+            <canvas id="shipmentChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card mc-home-actions-card">
+        <h3><i class="fas fa-bolt" style="color:#d4af37;"></i> Ações Rápidas</h3>
+        <div class="mc-home-actions-grid">
+            <button type="button" onclick="showSection('schedule-view')" class="mc-home-action-btn mc-act-primary">
+                <i class="far fa-calendar-alt"></i> Agendar Atendimento
+            </button>
+            <button type="button" onclick="showSection('billing-view')" class="mc-home-action-btn mc-act-pay">
+                <i class="fas fa-qrcode"></i> Ver Faturas e Pagar
+            </button>
+            <button type="button" onclick="showSection('box-view')" class="mc-home-action-btn mc-act-box">
+                <i class="fas fa-cubes"></i> Meus Box
+            </button>
+            <button type="button" onclick="abrirZapSuporteManeCargo()" class="mc-home-action-btn mc-act-wa">
+                <i class="fab fa-whatsapp"></i> Falar com Suporte
+            </button>
+        </div>
+    </div>
+</section>
 
         <section id="orders-view" class="hidden">
             <div class="card">
@@ -1585,7 +1625,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=5.1"></script>
+    <script src="script.js?v=5.2"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar

@@ -3368,26 +3368,28 @@ function openPaymentModal(orderId, description, amount) {
     if(fileInput) fileInput.value = '';
     
     // 5. Restaura o botão de enviar (caso tenha ficado travado em "Enviando...")
+    const lblFile = document.getElementById('mc-file-label');
+    if (lblFile) lblFile.innerText = 'Selecionar comprovante';
     const btnSubmit = document.getElementById('btn-auto-submit-pix');
-    if(btnSubmit) {
+    if (btnSubmit) {
         btnSubmit.disabled = false;
-        btnSubmit.innerHTML = '<i class="fas fa-camera"></i> ANEXAR E ENVIAR';
+        btnSubmit.innerHTML = '<i class="fas fa-paper-plane"></i> Enviar';
+        btnSubmit.onclick = () => submitPixReceipt();
     }
-    
-    // 6. Abre sempre na aba padrão da Chave CNPJ
-    togglePixKey('cnpj');
-
-    // ✨ A MÁGICA DA CICÍ COMEÇA AQUI ✨
+    togglePixKey('cora');
     setTimeout(() => {
         if (typeof CiciTour !== 'undefined') {
-            CiciTour.focarElemento('#btn-auto-submit-pix', `💸 <b>Passo 1:</b> Copie a chave acima e pague no app do banco.<br><br><b>Passo 2:</b> Compartilhe o comprovante direto com nosso App, ou clique neste botão verde e anexe a foto!`);
-            
+            CiciTour.focarElemento('#btn-auto-submit-pix', '💸 <b>Passo 1:</b> Copie a chave acima e pague no app do banco.<br><br><b>Passo 2:</b> Selecione a foto do comprovante e clique em <b>Enviar</b>.');
             const botaoAnexar = document.getElementById('btn-auto-submit-pix');
             if (botaoAnexar) {
                 botaoAnexar.onclick = () => {
                     CiciTour.limparFoco('#btn-auto-submit-pix');
-                    const fileInput = document.getElementById('pix-file-input');
-                    if(fileInput) fileInput.click();
+                    const inputEl = document.getElementById('pix-file-input');
+                    if (!inputEl || !inputEl.files || !inputEl.files[0]) {
+                        if (inputEl) inputEl.click();
+                        return;
+                    }
+                    submitPixReceipt();
                 };
             }
         }
@@ -7602,50 +7604,68 @@ function copyManualPix() {
 // CLIENTE ENVIA COMPROVANTE PIX
 // ==========================================
 async function submitPixReceipt() {
-    const orderId = document.getElementById('pay-order-id').value;
+    const orderIdEl = document.getElementById('pay-order-id');
+    const orderId = orderIdEl ? orderIdEl.value : '';
     const fileInput = document.getElementById('pix-file-input');
-    
-    // 👇 CORREÇÃO 1: Atualizamos para o ID novo do botão!
     const btn = document.getElementById('btn-auto-submit-pix');
+    const lbl = document.getElementById('mc-file-label');
 
-    if (!fileInput.files[0]) {
-        return alert("Por favor, selecione a foto do comprovante antes de enviar.");
+    if (!orderId) {
+        return alert('Fatura não identificada. Feche o modal e tente novamente.');
+    }
+    if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+        if (fileInput) fileInput.click();
+        return alert('Por favor, selecione a foto ou PDF do comprovante antes de enviar.');
     }
 
     const formData = new FormData();
     formData.append('receipt', fileInput.files[0]);
 
-    // 👇 CORREÇÃO 2: Trava de segurança para evitar o erro null
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ENVIANDO...';
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Enviando...';
     }
 
     try {
-        const res = await fetch(`/api/invoices/${orderId}/upload-receipt`, {
+        const res = await fetch('/api/invoices/' + encodeURIComponent(orderId) + '/upload-receipt', {
             method: 'POST',
             body: formData
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = null;
+        try { data = rawText ? JSON.parse(rawText) : null; } catch (_) {}
 
-        if (data.success) {
-            alert("✅ Comprovante enviado! O administrador foi notificado no WhatsApp e fará a conferência.");
-            closePaymentModal();
-            if(typeof loadClientInvoices === 'function') loadClientInvoices(); // Atualiza a tabela
-        } else {
-            alert("Erro: " + data.message);
+        if (res.status === 401) {
+            alert('Sua sessão expirou. Faça login novamente para enviar o comprovante.');
+            return;
         }
+        if (res.status === 413) {
+            alert('Arquivo grande demais. Envie uma imagem ou PDF menor.');
+            return;
+        }
+        if (res.status === 429) {
+            alert('Muitos envios em sequência. Aguarde um instante e tente novamente.');
+            return;
+        }
+        if (!res.ok || !data || !data.success) {
+            const msg = (data && (data.message || data.msg || data.error)) || ('Não foi possível enviar o comprovante (erro ' + res.status + ').');
+            alert('Erro: ' + msg);
+            return;
+        }
+
+        alert('✅ Comprovante enviado! O administrador foi notificado e fará a conferência.');
+        closePaymentModal();
+        if (typeof loadClientInvoices === 'function') loadClientInvoices();
     } catch (err) {
         console.error(err);
-        alert("Erro na conexão com o servidor. Tente novamente.");
+        alert('Erro na conexão com o servidor. Tente novamente.');
     } finally {
-        // 👇 CORREÇÃO 3: Restaura o visual do botão novo caso dê erro
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-camera"></i> ANEXAR E ENVIAR';
+            btn.innerHTML = '<i class="fas fa-paper-plane"></i> Enviar';
         }
-        // Limpa a foto da memória para não bugar o próximo envio
-        fileInput.value = '';
+        if (fileInput) fileInput.value = '';
+        if (lbl) lbl.innerText = 'Selecionar comprovante';
     }
 }
 // ==========================================
