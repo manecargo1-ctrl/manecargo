@@ -807,8 +807,6 @@ app.use([
     '/api/shipments/pending-boxes',
     '/api/shipments/manifest',
     '/api/orders/mark-printed',
-    '/api/add-lote',
-    '/api/add-lote-box',
     '/api/clients',
     '/api/schedule/status',
     '/api/schedule/lotes',
@@ -824,7 +822,9 @@ app.use([
     '/api/admin/broadcast-zap',
     '/api/admin-reset-password',
     '/api/admin/force-backup',
-    '/api/admin/store/orders/status'
+    '/api/admin/store/orders/status',
+    '/api/add-lote',
+    '/api/add-lote-box'
 ], requireAdminApi);
 app.use(/^\/api\/orders\/[^/]+\/(deliver|undo-delivery)$/, requireStaffApi);
 
@@ -865,7 +865,7 @@ app.get('/api/export/smart-excel', (req, res) => {
         if (err) return res.status(500).send("Erro ao buscar peso das encomendas.");
 
         // Peso Líquido cravado com o Dashboard
-        let totalNetWeight = parseFloat(stats.totalWeight || 0);
+        let totalNetWeight = parseFloat((stats && stats.totalWeight) || 0);
 
         db.all(sqlBoxes, [], async (err, rows) => {
             if (err) return res.status(500).send("Erro ao buscar boxes.");
@@ -1859,37 +1859,69 @@ app.get('/api/admin/zap-qr', async (req, res) => {
 // 📢 ROTA DE ENVIO EM MASSA (ATUALIZADA PARA API EXTERNA)
 // ==============================================================
 app.post('/api/admin/broadcast-zap', (req, res) => {
-    const { subject, message, sendZap } = req.body;
+    const subject = String((req.body && req.body.subject) || '').trim();
+    const message = String((req.body && req.body.message) || '').trim();
+    const sendZap = Boolean(req.body && req.body.sendZap);
+
+    if (!subject || !message) {
+        return res.status(400).json({ success: false, msg: 'Assunto e mensagem são obrigatórios.' });
+    }
+
+    const escMail = (v) => String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 
     db.all("SELECT email, name, phone FROM users WHERE role = 'client'", [], async (err, clients) => {
-        if (err) return res.json({ success: false, msg: 'Erro no banco.' });
+        if (err) {
+            console.error('Erro ao buscar clientes para broadcast:', err);
+            return res.status(500).json({ success: false, msg: 'Erro no banco.' });
+        }
 
-        res.json({ success: true, msg: `Iniciando envio para ${clients.length} clientes...` });
+        const list = Array.isArray(clients) ? clients : [];
+        res.json({ success: true, msg: 'Iniciando envio para ' + list.length + ' clientes...' });
 
-        for (const client of clients) {
-            // 1. Enviar E-mail (Normal)
-            sendEmailHtml(client.email, `📢 ${subject}`, subject, `Olá ${client.name},<br><br>${message}`);
+        const safeSubject = escMail(subject);
+        const safeMessageHtml = escMail(message).replace(/\r?\n/g, '<br>');
 
-            // 2. Enviar WhatsApp Global via API
+        for (const client of list) {
+            if (!client) continue;
+            if (client.email) {
+                try {
+                    const safeName = escMail(client.name || 'Cliente');
+                    const mailRes = sendEmailHtml(client.email, '📢 ' + subject, safeSubject, 'Olá ' + safeName + ',<br><br>' + safeMessageHtml);
+                    if (mailRes && typeof mailRes.catch === 'function') {
+                        mailRes.catch(e => console.error('x Erro email broadcast:', e.message));
+                    }
+                } catch (e) {
+                    console.error('x Erro email broadcast:', e.message);
+                }
+            }
+
             if (sendZap && client.phone) {
-                let num = client.phone.replace(/\D/g, '');
-                const textoZap = `*${subject}*\n\nOlá ${client.name},\n${message}`;
+                const num = String(client.phone).replace(/\D/g, '');
+                if (!num) continue;
+                const textoZap = '*' + subject + '*\n\nOlá ' + (client.name || 'Cliente') + ',\n' + message;
 
                 try {
-                    await fetch(`${ZAP_API_URL}/api/enviar`, {
+                    const zapRes = await fetch(ZAP_API_URL + '/api/enviar', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${ZAP_SECRET}`
+                            'Authorization': 'Bearer ' + ZAP_SECRET
                         },
                         body: JSON.stringify({ numero: num, tipo: 'texto', texto: textoZap })
                     });
-                    console.log(`✓ Zap Global enviado para: ${num}`);
-
-                    // Delay de 3 segundos para evitar bloqueios
+                    if (!zapRes.ok) {
+                        console.warn('! Zap Global HTTP ' + zapRes.status + ' para ' + num);
+                    } else {
+                        console.log('✓ Zap Global enviado para: ' + num);
+                    }
                     await new Promise(resolve => setTimeout(resolve, 3000));
                 } catch (e) {
-                    console.error(`x Erro no número ${num}:`, e.message);
+                    console.error('x Erro no número ' + num + ':', e.message);
                 }
             }
         }
@@ -2058,10 +2090,7 @@ app.post('/api/schedule/delete-availability', (req, res) => {
     db.serialize(() => {
         db.run("DELETE FROM appointments WHERE availability_id = ?", [req.body.id]);
         db.run("DELETE FROM availability WHERE id = ?", [req.body.id], (err) => res.json({ success: !err }));
-     // Garante que a coluna de data existe para os gráficos
-db.run("ALTER TABLE orders ADD COLUMN created_at DATETIME DEFAULT CURRENT_TIMESTAMP", (err) => {
-    // Ignora erro se a coluna já existir
-});
+     
     });
 });
 
@@ -3108,7 +3137,7 @@ app.get('/api/invoices/check_amount', (req, res) => {
             return res.status(500).json({ erro: "Erro interno" });
         }
 
-        if (row.total > 0) {
+        if (row && row.total > 0) {
             res.json({ conflito: true }); // Opa, achou conflito!
         } else {
             res.json({ conflito: false }); // Caminho livre!
