@@ -1390,21 +1390,27 @@ app.get('/api/user', (req, res) => {
 });
 // ROTA: Alterar Senha (CORRIGIDA)
 app.post('/api/users/change-password', (req, res) => {
-    // CORREÇÃO: Agora verificamos 'userId' em vez de 'user'
-    if (!req.session.userId) {
+    if (!req.session || !req.session.userId) {
         return res.status(401).json({ success: false, message: 'Não autorizado. Por favor, faça login novamente.' });
     }
 
-    const { currentPass, newPass } = req.body;
-    const userId = req.session.userId; // Pega o ID correto da sessão
+    const currentPass = typeof (req.body && req.body.currentPass) === 'string' ? req.body.currentPass : '';
+    const newPass = typeof (req.body && req.body.newPass) === 'string' ? req.body.newPass : '';
+    if (!currentPass || !newPass) {
+        return res.status(400).json({ success: false, message: 'Preencha a senha atual e a nova senha.' });
+    }
+    if (newPass.length < 6) {
+        return res.status(400).json({ success: false, message: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    }
+    const userId = req.session.userId;
 
     // 1. Busca a senha atual do banco
     db.get("SELECT password FROM users WHERE id = ?", [userId], (err, user) => {
-        if (err || !user) return res.json({ success: false, message: "Erro ao buscar usuário." });
+        if (err || !user || !user.password) return res.status(500).json({ success: false, message: "Erro ao buscar usuário." });
 
         // 2. Verifica se a senha atual confere
         if (!bcrypt.compareSync(currentPass, user.password)) {
-            return res.json({ success: false, message: "❌ A senha atual está incorreta." });
+            return res.status(400).json({ success: false, message: "❌ A senha atual está incorreta." });
         }
 
         // 3. Criptografa a nova senha e salva
@@ -2255,6 +2261,9 @@ app.post('/api/schedule/cancel', (req, res) => {
 // ROTA: BUSCAR ENCOMENDAS (AGORA LEVE E COMPLETA)
 // ==========================================
 app.get('/api/orders', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, error: 'Faça login para continuar.' });
+    }
     // ✅ Adicionadas as colunas o.description, o.weight e o.price de volta!
     let sql = `SELECT
                 o.id, o.code, o.status, o.lote, o.volumes, o.client_id, o.created_at,
@@ -2265,6 +2274,9 @@ app.get('/api/orders', (req, res) => {
                 u.email as client_email,
                 i.nf_amount,
                 i.freight_amount,
+                COUNT(DISTINCT CASE WHEN i.status = 'pending' THEN i.id END) as pending_invoice_count,
+                MAX(CASE WHEN i.status = 'pending' THEN i.id ELSE NULL END) as pending_invoice_id,
+                MAX(CASE WHEN i.status = 'pending' THEN i.amount ELSE NULL END) as pending_invoice_amount,
                 COALESCE(MAX(b.volumes), o.volumes, 1) as volumes_reais
                FROM orders o
                JOIN users u ON o.client_id = u.id
@@ -2274,7 +2286,7 @@ app.get('/api/orders', (req, res) => {
 
     let params = [];
 
-    if(req.session.role === 'client') {
+    if (!['admin', 'employee'].includes(req.session.role)) {
         sql += " AND o.client_id = ?";
         params.push(req.session.userId);
     }
@@ -2659,56 +2671,63 @@ app.post('/api/update-volumes', (req, res) => {
 
 // --- ROTA: Atualizar Usuário ---
 app.post('/api/user/update', upload.single('profile_pic'), (req, res) => {
-    if (!req.session.user) {
-        return res.status(401).json({ success: false, message: "Sessão expirada. Faça login novamente." });
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, message: 'Sessão expirada. Faça login novamente.' });
     }
 
-    const { name, phone, email, password } = req.body;
-    const userId = req.session.user.id;
-
-    let sql, params;
-
-    if (req.file) {
-        const filename = req.file.filename;
-        if (password && password.trim() !== "") {
-            const hash = bcrypt.hashSync(password, 10);
-            sql = "UPDATE users SET name=?, phone=?, email=?, profile_pic=?, password=? WHERE id=?";
-            params = [name, phone, email, filename, hash, userId];
-        } else {
-            sql = "UPDATE users SET name=?, phone=?, email=?, profile_pic=? WHERE id=?";
-            params = [name, phone, email, filename, userId];
-        }
-    } else {
-        if (password && password.trim() !== "") {
-            const hash = bcrypt.hashSync(password, 10);
-            sql = "UPDATE users SET name=?, phone=?, email=?, password=? WHERE id=?";
-            params = [name, phone, email, hash, userId];
-        } else {
-            sql = "UPDATE users SET name=?, phone=?, email=? WHERE id=?";
-            params = [name, phone, email, userId];
-        }
+    const name = String((req.body && req.body.name) || '').trim();
+    const phone = String((req.body && req.body.phone) || '').trim();
+    const email = String((req.body && req.body.email) || '').trim();
+    if (!name || !email) {
+        return res.status(400).json({ success: false, message: 'Nome e e-mail são obrigatórios.' });
     }
+    const userId = req.session.userId;
+    const sql = req.file
+        ? 'UPDATE users SET name=?, phone=?, email=?, profile_pic=? WHERE id=?'
+        : 'UPDATE users SET name=?, phone=?, email=? WHERE id=?';
+    const params = req.file
+        ? [name, phone, email, req.file.filename, userId]
+        : [name, phone, email, userId];
 
-    db.run(sql, params, function(err) {
+    db.run(sql, params, function (err) {
         if (err) {
-            console.error("Erro ao atualizar:", err);
-            return res.json({ success: false, message: "Erro no banco de dados." });
+            console.error('Erro ao atualizar:', err);
+            if (err.code === 'SQLITE_CONSTRAINT' || /UNIQUE/i.test(err.message || '')) {
+                return res.status(409).json({ success: false, message: 'Este e-mail já está em uso por outra conta.' });
+            }
+            return res.status(500).json({ success: false, message: 'Erro no banco de dados.' });
         }
 
+        if (!req.session.user) req.session.user = { id: userId };
         req.session.user.name = name;
         req.session.user.email = email;
-        if (req.file) {
-            req.session.user.profile_pic = req.file.filename;
-        }
+        req.session.user.phone = phone;
+        if (req.file) req.session.user.profile_pic = req.file.filename;
 
         res.json({
             success: true,
-            message: "Perfil atualizado com sucesso!",
-            newProfilePic: req.session.user.profile_pic
+            message: 'Perfil atualizado com sucesso!',
+            newProfilePic: req.session.user.profile_pic || null
         });
     });
 });
-app.post('/api/clients/toggle', (req, res) => db.run("UPDATE users SET active = ? WHERE id = ?", [req.body.active, req.body.id], () => res.json({ success: true })));
+app.post('/api/clients/toggle', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, message: 'Faça login para continuar.' });
+    }
+    if (!['admin', 'employee'].includes(req.session.role)) {
+        return res.status(403).json({ success: false, message: 'Sem permissão para alterar status de clientes.' });
+    }
+    const id = Number(req.body && req.body.id);
+    const active = req.body && Number(req.body.active) ? 1 : 0;
+    if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ success: false, message: 'Cliente inválido.' });
+    }
+    db.run('UPDATE users SET active = ? WHERE id = ?', [active, id], function (err) {
+        if (err) return res.status(500).json({ success: false, message: 'Erro ao atualizar cliente.' });
+        res.json({ success: this.changes > 0 });
+    });
+});
 // --- ROTA DE PREÇO (CONFIGURAÇÃO) ---
 app.get('/api/config/price', (req, res) => {
     db.get("SELECT value FROM settings WHERE key = 'price_per_kg'", (err, row) => {
@@ -3869,6 +3888,9 @@ app.post('/api/admin-reset-password', (req, res) => {
 });
 // --- ROTA: HISTÓRICO DE ENVIOS ---
 app.get('/api/history', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, error: 'Faça login para continuar.' });
+    }
     // Base da Query: Pega dados da encomenda e o nome do dono
     let sql = `SELECT orders.*, users.name as client_name
                FROM orders
@@ -3877,7 +3899,7 @@ app.get('/api/history', (req, res) => {
     let params = [];
 
     // Se for CLIENTE, filtra para ver só os dele
-    if (req.session.role === 'client') {
+    if (!['admin', 'employee'].includes(req.session.role)) {
         sql += " WHERE orders.client_id = ?";
         params.push(req.session.userId);
     }
@@ -4023,11 +4045,17 @@ app.get('/api/dashboard-stats', (req, res) => {
 // ROTA DO RECIBO PRO (COM STATUS DE PAGAMENTO E NOTA FISCAL)
 // ==========================================
 app.get('/api/receipt-data/:boxId', (req, res) => {
-    const boxId = req.params.boxId;
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
+    const boxId = Number(req.params.boxId);
+    if (!Number.isInteger(boxId) || boxId <= 0) {
+        return res.status(400).json({ success: false, msg: 'Box inválido.' });
+    }
 
     const sqlBox = `
         SELECT
-            boxes.id, boxes.box_code, boxes.amount, boxes.products, boxes.created_at,
+            boxes.id, boxes.client_id, boxes.box_code, boxes.amount, boxes.products, boxes.created_at,
             boxes.receiver_name, boxes.receiver_doc,
             CASE
                 WHEN boxes.volumes > 1 THEN boxes.volumes
@@ -4050,8 +4078,11 @@ app.get('/api/receipt-data/:boxId', (req, res) => {
     `;
 
     db.get(sqlBox, [boxId], (err, box) => {
-        if (err) return res.json({ success: false, msg: "Erro no banco." });
-        if (!box) return res.json({ success: false, msg: "Box não encontrada." });
+        if (err) return res.status(500).json({ success: false, msg: 'Erro no banco.' });
+        if (!box) return res.status(404).json({ success: false, msg: 'Box não encontrada.' });
+        if (!['admin', 'employee'].includes(req.session.role) && String(box.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ success: false, msg: 'Acesso negado a este recibo.' });
+        }
 
         db.get("SELECT value FROM settings WHERE key = 'price_per_kg'", (err2, setting) => {
             let pricePerKg = setting ? parseFloat(setting.value) : 0;
@@ -4281,8 +4312,15 @@ app.get('/api/shipments/manifest/:id', (req, res) => {
 });
 // --- ROTA: Pegar UMA encomenda pelo ID (Para preencher o modal de edição) ---
 app.get('/api/orders/:id', (req, res) => {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({ success: false, msg: 'Faça login para continuar.' });
+    }
     db.get("SELECT * FROM orders WHERE id = ?", [req.params.id], (err, row) => {
-        if (err || !row) return res.status(404).json(null);
+        if (err) return res.status(500).json({ success: false, msg: 'Erro ao buscar encomenda.' });
+        if (!row) return res.status(404).json(null);
+        if (!['admin', 'employee'].includes(req.session.role) && String(row.client_id) !== String(req.session.userId)) {
+            return res.status(403).json({ success: false, msg: 'Acesso negado a esta encomenda.' });
+        }
         res.json(row);
     });
 });

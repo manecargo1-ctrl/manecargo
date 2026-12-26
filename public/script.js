@@ -799,152 +799,137 @@ function savePrice() {
 let boxLimit = 50; // Quantas caixas mostrar por vez
 
 async function loadBoxes() {
+    const tbody = document.getElementById('box-table-body');
+    const summaryContainer = document.getElementById('box-summary-container');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="mc-list-state-cell" style="text-align:center; padding:18px;">Carregando caixas... <i class="fas fa-spinner fa-spin"></i></td></tr>';
+    if (summaryContainer) summaryContainer.innerHTML = '';
+
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
     try {
         const res = await fetch('/api/boxes');
+        if (res.status === 401) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Sessão expirada</strong>Faça login novamente para ver seus boxes.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e tente atualizar.<br><button type="button" onclick="loadBoxes()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Não foi possível carregar os boxes</strong>Erro ' + Number(res.status) + ' no servidor.<br><button type="button" onclick="loadBoxes()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
         let list = await res.json();
-        if (!Array.isArray(list)) list = []; 
-        const tbody = document.getElementById('box-table-body');
-        const summaryContainer = document.getElementById('box-summary-container');
+        if (!Array.isArray(list)) list = [];
         const toggleBtn = document.getElementById('toggle-boxes');
         const showCompleted = toggleBtn ? toggleBtn.checked : false;
-        
-        // 🧠 CÉREBRO DO FILTRO DE LOTES 🧠
+        const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
+
         const filterSelect = document.getElementById('filter-box-lote');
-        
         let loteSelecionado = filterSelect ? filterSelect.value : 'Todos';
-        
-        // Se for o cliente logado, ele puxa o lote do Seletor Mestre do Painel VIP
-        if (currentUser.role === 'client') {
+        if (isClient) {
             const mainFilter = document.getElementById('main-shipment-filter');
             if (mainFilter) {
                 loteSelecionado = mainFilter.value !== '' ? mainFilter.value : 'Todos';
             }
         }
 
-        // Aprende quais lotes existem e cria os botões do filtro
         if (filterSelect) {
-            const lotesUnicos = [...new Set(list.map(b => b.lote || 'Sem Lote'))];
+            const lotesUnicos = [...new Set(list.map(b => b.lote || 'Sem Lote'))].sort();
             let htmlFiltro = '<option value="Todos">📦 Todos os Envios</option>';
-            lotesUnicos.sort().forEach(l => htmlFiltro += `<option value="${l}">✈️ ${l}</option>`);
+            lotesUnicos.forEach(l => { htmlFiltro += '<option value="' + esc(l) + '">✈️ ' + esc(l) + '</option>'; });
             filterSelect.innerHTML = htmlFiltro;
             if (lotesUnicos.includes(loteSelecionado) || loteSelecionado === 'Todos') filterSelect.value = loteSelecionado;
         }
 
-        // Filtra a lista inteira baseada no Lote escolhido
         if (loteSelecionado !== 'Todos') {
             list = list.filter(b => (b.lote || 'Sem Lote') === loteSelecionado);
         }
-        
-        if(!tbody) return;
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Carregando caixas...</td></tr>';
-        if(summaryContainer) summaryContainer.innerHTML = '';
+        if (!tbody) return;
 
-        // 1. FAZ A MATEMÁTICA COM TODAS AS CAIXAS (SEPARANDO POR LOTE E BOX)
         const boxTotals = {};
         list.forEach(b => {
             const status = b.status || b.order_status || '';
-            if ((status === 'Entregue' || status === 'Pago') && currentUser.role !== 'client' && !showCompleted) return;
-            
+            if ((status === 'Entregue' || status === 'Pago') && !isClient && !showCompleted) return;
             const code = b.box_code || 'SEM-BOX';
             if (code === 'SEM-BOX') return;
-
             const lote = b.lote || 'Sem Lote';
             const weight = parseFloat(b.order_weight) || 0;
-            
-            // Cria uma chave única: "1º Envio - BOX-001"
-            const chaveUnica = `${lote} | ${code}`;
-
-            if (!boxTotals[chaveUnica]) {
-                boxTotals[chaveUnica] = { lote: lote, code: code, peso: 0 };
-            }
-            boxTotals[chaveUnica].peso += weight; 
+            const chaveUnica = lote + ' | ' + code;
+            if (!boxTotals[chaveUnica]) boxTotals[chaveUnica] = { lote, code, peso: 0 };
+            boxTotals[chaveUnica].peso += weight;
         });
 
-        // 2. CRIA OS CARTÕES DE RESUMO
         if (summaryContainer && Object.keys(boxTotals).length > 0) {
-            let cardsHTML = '';
-            // Agora ele usa a chave única para não misturar envios diferentes
-            for (const [chave, dados] of Object.entries(boxTotals)) {
-                cardsHTML += `
-                    <div style="background: #f4f9ff; border-left: 4px solid #00b1ea; padding: 10px 15px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); min-width: 150px; flex: 1;">
-                        <span style="font-size: 11px; color: #555; text-transform: uppercase;">📦 ${dados.lote}</span> <br>
-                        <strong style="font-size: 18px; color: #0b4da2;">${dados.code}</strong><br>
-                        <span style="font-size: 11px; color: #555;">Peso Total:</span> 
-                        <strong style="font-size: 16px; color: #d4af37;">${dados.peso.toFixed(2)} KG</strong>
-                    </div>
-                `;
-            }
-            summaryContainer.innerHTML = cardsHTML;
+            summaryContainer.innerHTML = Object.values(boxTotals).map(dados =>
+                '<div style="background:#f4f9ff; border-left:4px solid #00b1ea; padding:10px 15px; border-radius:4px; box-shadow:0 1px 3px rgba(0,0,0,0.1); min-width:150px; flex:1;">'
+                + '<span style="font-size:11px; color:#555; text-transform:uppercase;">📦 ' + esc(dados.lote) + '</span><br>'
+                + '<strong style="font-size:18px; color:#0b4da2;">' + esc(dados.code) + '</strong><br>'
+                + '<span style="font-size:11px; color:#555;">Peso Total:</span> '
+                + '<strong style="font-size:16px; color:#d4af37;">' + dados.peso.toFixed(2) + ' KG</strong>'
+                + '</div>'
+            ).join('');
         }
 
-        // Ordena a lista
-        list.sort((a, b) => (a.box_code || '').localeCompare((b.box_code || ''), undefined, {numeric: true, sensitivity: 'base'}));
+        list.sort((a, b) => String(a.box_code || '').localeCompare(String(b.box_code || ''), undefined, { numeric: true, sensitivity: 'base' }));
 
-        // 3. A MÁGICA DA VELOCIDADE
         let htmlBuffer = '';
         let itensRenderizados = 0;
-        let totalValidos = 0; 
+        let totalValidos = 0;
+        const limit = Number(typeof boxLimit !== 'undefined' ? boxLimit : 50) || 50;
+        const priceKg = Number(typeof globalPricePerKg !== 'undefined' ? globalPricePerKg : 0) || 0;
 
         for (let i = 0; i < list.length; i++) {
             const b = list[i];
             const status = b.status || b.order_status || '';
-            
-            if ((status === 'Entregue' || status === 'Pago') && currentUser.role !== 'client' && !showCompleted) continue;
-
+            if ((status === 'Entregue' || status === 'Pago') && !isClient && !showCompleted) continue;
             totalValidos++;
-            if (itensRenderizados >= boxLimit) continue; 
+            if (itensRenderizados >= limit) continue;
 
             const individualWeight = parseFloat(b.order_weight) || 0;
-            const freightValue = individualWeight * globalPricePerKg;
+            const freightValue = individualWeight * priceKg;
             const nfValue = parseFloat(b.nf_amount) || 0;
             const finalTotal = parseFloat(b.amount) || (freightValue + nfValue);
-            const isAdmin = currentUser.role !== 'client';
+            const boxIdNum = Number(b.id) || 0;
+            const boxCode = String(b.box_code || '-');
 
             let act = '-';
-            if (isAdmin) {
-                act = `
-                 <button onclick="printSimpleBoxLabel('${b.box_code}')" style="color:white; background:#ff9800; border:none; padding:5px 10px; cursor:pointer; border-radius:3px; margin-right:5px;" title="Imprimir Etiqueta da Caixa">
-                    <i class="fas fa-tag"></i> Etiqueta para Caixa
-                 </button>
-                 <button onclick="deleteBox(${b.id})" style="color:white; background:red; border:none; padding:5px 10px; cursor:pointer; border-radius:3px;">Excluir</button>`;
+            if (!isClient) {
+                act = '<button type="button" data-box-code="' + esc(boxCode) + '" onclick="printSimpleBoxLabel(this.dataset.boxCode)" style="color:white; background:#ff9800; border:none; padding:5px 10px; cursor:pointer; border-radius:4px; margin-right:5px;" title="Imprimir Etiqueta da Caixa"><i class="fas fa-tag"></i> Etiqueta para Caixa</button>'
+                    + '<button type="button" onclick="deleteBox(' + boxIdNum + ')" style="color:white; background:#dc3545; border:none; padding:5px 10px; cursor:pointer; border-radius:4px;">Excluir</button>';
             } else {
-                const textoBtn = b.receiver_name ? `✅ Destinatario: ${b.receiver_name.split(' ')[0]}` : '👤 Informar Destinatario';
-                const corBtn = b.receiver_name ? '#28a745' : '#f1c40f';
-                const corTexto = b.receiver_name ? '#fff' : '#000';
-                
-                // 🔴 A MÁGICA DO PULSO: Se não tiver nome, adiciona a classe que pulsa! Se já tiver, fica vazio.
-                const classePulse = b.receiver_name ? '' : 'pulse-action';
-
-                act = `<button class="${classePulse}" onclick="openReceiverModal(${b.id}, '${b.receiver_name || ''}', '${b.receiver_doc || ''}')" 
-                        style="background:${corBtn}; color:${corTexto}; border:none; padding:5px 10px; cursor:pointer; border-radius:4px; font-weight:bold; font-size:12px;">
-                        ${textoBtn}
-                       </button>`;
+                const recName = String(b.receiver_name || '');
+                const recDoc = String(b.receiver_doc || '');
+                const firstWord = recName.trim().split(/\s+/)[0] || '';
+                const textoBtn = recName ? ('✅ Destinatário: ' + esc(firstWord)) : '👤 Informar Destinatário';
+                const corBtn = recName ? '#16a34a' : '#f5c542';
+                const corTexto = recName ? '#fff' : '#0f172a';
+                const classePulse = recName ? '' : 'pulse-action';
+                act = '<button type="button" class="' + classePulse + '" data-box-id="' + boxIdNum + '" data-rec-name="' + esc(recName) + '" data-rec-doc="' + esc(recDoc) + '" onclick="openReceiverModal(Number(this.dataset.boxId), this.dataset.recName, this.dataset.recDoc)" style="background:' + corBtn + '; color:' + corTexto + '; border:none; padding:7px 12px; cursor:pointer; border-radius:8px; font-weight:700; font-size:12px;">' + textoBtn + '</button>';
             }
 
-            const clientCell = isAdmin ? `<td>${b.client_name || '-'}</td>` : `<td style="display:none;">${b.client_name || '-'}</td>`;
-
-            htmlBuffer += `
-            <tr>
-                <td style="font-weight:bold; color:#0b4da2; font-size:16px;">📦 ${b.box_code}</td>
-                ${clientCell}
-                <td>${b.order_code || '-'}</td>
-                <td>${individualWeight} Kg</td>
-                <td style="font-weight:bold; color:green;">R$ ${finalTotal.toFixed(2)}</td> 
-                <td>${b.products || '-'}</td>
-                <td>${act}</td>
-            </tr>`; 
+            const clientCell = !isClient ? '<td data-label="Cliente">' + esc(b.client_name || '-') + '</td>' : '<td style="display:none;">' + esc(b.client_name || '-') + '</td>';
+            htmlBuffer += '<tr>'
+                + '<td data-label="N° Box" style="font-weight:bold; color:#0b4da2; font-size:15px;">📦 ' + esc(boxCode) + '</td>'
+                + clientCell
+                + '<td data-label="Ref. Encomenda">' + esc(b.order_code || '-') + '</td>'
+                + '<td data-label="Peso">' + individualWeight.toFixed(2) + ' Kg</td>'
+                + '<td data-label="Valor Estimado" style="font-weight:bold; color:#059669;">R$ ' + finalTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</td>'
+                + '<td data-label="Produtos">' + esc(b.products || '-') + '</td>'
+                + '<td data-label="Ações" class="mc-list-actions-cell">' + act + '</td>'
+                + '</tr>';
             itensRenderizados++;
         }
-        
-        if (totalValidos > boxLimit) {
-            htmlBuffer += `
-            <tr>
-                <td colspan="7" style="text-align:center; padding: 20px;">
-                    <button onclick="loadMoreBoxes()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer; font-weight:bold; width: 100%; max-width: 300px;">
-                        <i class="fas fa-chevron-down"></i> Mostrar mais caixas antigas...
-                    </button>
-                </td>
-            </tr>`;
+
+        if (totalValidos === 0) {
+            htmlBuffer = '<tr><td colspan="7" class="mc-list-state-cell"><div class="mc-list-state"><strong>Nenhum box encontrado</strong>Ainda não há caixas cadastradas para este filtro.</div></td></tr>';
+        } else if (totalValidos > limit) {
+            htmlBuffer += '<tr><td colspan="7" class="mc-list-state-cell" style="text-align:center; padding:18px;">'
+                + '<button type="button" onclick="loadMoreBoxes()" style="background:#00b1ea; color:white; border:none; padding:10px 20px; border-radius:8px; cursor:pointer; font-weight:bold; width:100%; max-width:300px;">'
+                + '<i class="fas fa-chevron-down"></i> Mostrar mais caixas antigas...</button></td></tr>';
         }
 
         tbody.innerHTML = htmlBuffer;
@@ -1959,28 +1944,43 @@ window.todasEncomendas = []; // Guarda os dados na memória (não na tela)
 window.limiteEncomendas = 50; // Quantidade inicial para carregar rápido
 
 async function loadOrders() {
-    if (!currentUser) return; 
+    if (!currentUser) return;
+    const tbody = document.getElementById('orders-list') || document.getElementById('client-orders-list');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell" style="text-align:center; padding:18px;">Carregando encomendas... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
     try {
         const res = await fetch('/api/orders');
+        if (res.status === 401) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Sessão expirada</strong>Faça login novamente para ver suas encomendas.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e clique em atualizar.<br><button type="button" onclick="loadOrders()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Não foi possível carregar as encomendas</strong>Erro ' + Number(res.status) + ' no servidor.<br><button type="button" onclick="loadOrders()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
         const list = await res.json();
-        
-       // Salva na memória e atualiza o número no topo do painel
+        if (!Array.isArray(list)) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Resposta inesperada do servidor</strong>Tente atualizar em instantes.<br><button type="button" onclick="loadOrders()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+
         window.todasEncomendas = list;
-        window.limiteEncomendas = 50; 
-        
+        window.limiteEncomendas = 50;
+
         const dashCount = document.getElementById('dash-orders-count');
-        if (dashCount) dashCount.innerText = list.length; 
-        
-        // CHAMA O CÉREBRO DO FILTRO AQUI 👇
+        if (dashCount) dashCount.innerText = list.length;
+
         atualizarFiltroLotes();
-        
-        // Chama a função turbo para desenhar a tabela
         renderizarTabelaEncomendas();
 
         if (currentUser.role === 'client') updateClientNotifications(list);
     } catch (error) {
-        console.error("Erro ao carregar encomendas:", error);
+        console.error('Erro ao carregar encomendas:', error);
+        if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadOrders()">Tentar novamente</button></div></td></tr>';
     }
 }
 // ==============================================================
@@ -1989,24 +1989,17 @@ async function loadOrders() {
 function atualizarFiltroLotes() {
     const select = document.getElementById('filter-envio');
     if (!select) return;
-
-    // Guarda o que estava selecionado para não desmarcar sozinho
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const lista = Array.isArray(window.todasEncomendas) ? window.todasEncomendas : [];
     const loteAtual = select.value;
-
-    // Vasculha TODAS as encomendas e descobre quais Lotes existem (sem repetir)
-    const lotesUnicos = [...new Set(window.todasEncomendas.map(o => o.lote || 'Sem Lote'))];
-
-    // Recria a lista de opções do zero
+    const lotesUnicos = [...new Set(lista.map(o => o.lote || 'Sem Lote'))].sort();
     let html = '<option value="Todos">📦 Todos os Envios</option>';
-    
-    // Organiza em ordem alfabética (1º, 2º, 3º...) e cria os botões
-    lotesUnicos.sort().forEach(lote => {
-        html += `<option value="${lote}">✈️ ${lote}</option>`;
+    lotesUnicos.forEach(lote => {
+        html += '<option value="' + esc(lote) + '">✈️ ' + esc(lote) + '</option>';
     });
-
     select.innerHTML = html;
-
-    // Devolve a seleção que o usuário estava vendo
     if (lotesUnicos.includes(loteAtual) || loteAtual === 'Todos') {
         select.value = loteAtual;
     }
@@ -2015,115 +2008,119 @@ function atualizarFiltroLotes() {
 // FUNÇÃO TURBO: DESENHA A TABELA SEM TRAVAR O NAVEGADOR
 // --------------------------------------------------------------
 function renderizarTabelaEncomendas() {
-    const tbody = document.getElementById('orders-list') || 
-                  document.getElementById('client-orders-list') || 
+    const tbody = document.getElementById('orders-list') ||
+                  document.getElementById('client-orders-list') ||
                   document.querySelector('.data-table tbody');
-    
-    if(!tbody) return;
-    
-    if(window.todasEncomendas.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px;">Nenhuma encomenda encontrada.</td></tr>';
+    if (!tbody) return;
+
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const lista = Array.isArray(window.todasEncomendas) ? window.todasEncomendas : [];
+    const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
+
+    if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state"><strong>Nenhuma encomenda encontrada</strong>Quando suas encomendas forem cadastradas, elas aparecerão aqui.</div></td></tr>';
         return;
     }
 
-    // --- NOVA MÁGICA: VERIFICA O FILTRO DE ENVIO ---
     const selectFiltro = document.getElementById('filter-envio');
     const loteEscolhido = selectFiltro ? selectFiltro.value : 'Todos';
-
-    let encomendasFiltradas = window.todasEncomendas;
-
+    let encomendasFiltradas = lista;
     if (loteEscolhido !== 'Todos') {
-        // Se o administrador escolheu um envio específico, filtra a lista!
-        // Nota: O banco de dados vai passar a devolver o campo "lote" em breve.
-        encomendasFiltradas = encomendasFiltradas.filter(o => o.lote === loteEscolhido);
+        encomendasFiltradas = encomendasFiltradas.filter(o => (o.lote || 'Sem Lote') === loteEscolhido);
     }
-
-    if(encomendasFiltradas.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px;">Nenhuma encomenda encontrada no ${loteEscolhido}.</td></tr>`;
+    if (encomendasFiltradas.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="mc-list-state-cell"><div class="mc-list-state"><strong>Nenhuma encomenda neste filtro</strong>Não há registros em ' + esc(loteEscolhido) + '.</div></td></tr>';
         return;
     }
 
-    // Pega apenas as primeiras encomendas até o limite atual (da lista já filtrada)
-    const encomendasVisiveis = encomendasFiltradas.slice(0, window.limiteEncomendas);
-    
-    // O SEGREDO DA VELOCIDADE: Cria o HTML na memória antes de jogar na tela
+    const encomendasVisiveis = encomendasFiltradas.slice(0, window.limiteEncomendas || 50);
     let htmlDasLinhas = '';
+    const toggleBtn = document.getElementById('toggle-orders');
 
     encomendasVisiveis.forEach(o => {
-        const toggleBtn = document.getElementById('toggle-orders');
-        if (o.status === 'Entregue' && currentUser.role !== 'client' && (!toggleBtn || !toggleBtn.checked)) return;
-        
-        const phone = o.client_phone || o.phone || o.whatsapp || ''; 
-        const email = o.client_email || o.email || o.mail || ''; 
-        const name = o.client_name || o.name || 'Cliente';
-        
+        if (o.status === 'Entregue' && !isClient && (!toggleBtn || !toggleBtn.checked)) return;
+
+        const oid = Number(o.id) || 0;
+        const phone = String(o.client_phone || o.phone || o.whatsapp || '');
+        const email = String(o.client_email || o.email || o.mail || '');
+        const name = String(o.client_name || o.name || 'Cliente');
+        const code = String(o.code || '-');
+        const desc = String(o.description || '-');
+        const status = String(o.status || '');
+        const weightNum = parseFloat(o.weight) || 0;
+
         const basePrice = parseFloat(o.price) || 0;
         const freightValue = parseFloat(o.freight_amount) || basePrice;
         const nfValue = parseFloat(o.nf_amount) || 0;
         const finalPrice = freightValue + nfValue;
+        const priceFmt = finalPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-        // --- 1. STATUS ---
         let statusDisplay;
-        if (currentUser.role === 'client') {
-            statusDisplay = typeof getTimelineHTML === 'function' ? getTimelineHTML(o.status) : o.status;
+        if (isClient) {
+            statusDisplay = typeof getTimelineHTML === 'function' ? getTimelineHTML(status) : esc(status);
         } else {
-            statusDisplay = `
-            <select onchange="checkDeliveryStatus(this, ${o.id}, '${name}', '${o.code}', '${phone}')" 
-                    style="padding:5px; border-radius:4px; border:1px solid #ccc; font-size:12px; width:100%;">
-                <option value="Processando" ${o.status=='Processando'?'selected':''}>Processando</option>
-                <option value="Recebido" ${o.status=='Recebido'?'selected':''}>Recebido na Origem</option>
-                <option value="Em Trânsito" ${o.status=='Em Trânsito'?'selected':''}>Em Trânsito ✈️</option>
-                <option value="Chegou ao Destino" ${o.status=='Chegou ao Destino'?'selected':''}>Chegou ao Destino 🏢</option>
-                <option value="Pendente Pagamento" ${o.status=='Pendente Pagamento'?'selected':''}>Pendente Pagamento</option>
-                <option value="Pago" ${o.status=='Pago'?'selected':''}>Pago</option>
-                <option value="Entregue" ${o.status=='Entregue'?'selected':''}>Entregue ✅</option>
-                <option value="Avaria" ${o.status=='Avaria'?'selected':''}>Avaria ⚠️</option>
-            </select>`;
+            statusDisplay = '<select data-order-id="' + oid + '" data-client-name="' + esc(name) + '" data-order-code="' + esc(code) + '" data-client-phone="' + esc(phone) + '" onchange="checkDeliveryStatus(this, Number(this.dataset.orderId), this.dataset.clientName, this.dataset.orderCode, this.dataset.clientPhone)" style="padding:5px; border-radius:4px; border:1px solid #ccc; font-size:12px; width:100%;">'
+                + '<option value="Processando"' + (status === 'Processando' ? ' selected' : '') + '>Processando</option>'
+                + '<option value="Recebido"' + (status === 'Recebido' ? ' selected' : '') + '>Recebido na Origem</option>'
+                + '<option value="Em Trânsito"' + (status === 'Em Trânsito' ? ' selected' : '') + '>Em Trânsito ✈️</option>'
+                + '<option value="Chegou ao Destino"' + (status === 'Chegou ao Destino' ? ' selected' : '') + '>Chegou ao Destino 🏢</option>'
+                + '<option value="Pendente Pagamento"' + (status === 'Pendente Pagamento' ? ' selected' : '') + '>Pendente Pagamento</option>'
+                + '<option value="Pago"' + (status === 'Pago' ? ' selected' : '') + '>Pago</option>'
+                + '<option value="Entregue"' + (status === 'Entregue' ? ' selected' : '') + '>Entregue ✅</option>'
+                + '<option value="Avaria"' + (status === 'Avaria' ? ' selected' : '') + '>Avaria ⚠️</option>'
+                + '</select>';
         }
 
-        // --- 2. BOTÕES DE AÇÃO ---
         let actions = '-';
-        if (currentUser.role !== 'client') {
+        if (!isClient) {
             const whatsappColor = phone ? '#25D366' : '#ccc';
             const emailColor = email ? '#007bff' : '#ccc';
-            actions = `<div style="display:flex; gap:5px; justify-content:center;">`;
-            actions += `<button onclick="sendNotification('whatsapp', '${phone}', '${name}', '${o.code}', '${o.status}')" title="WhatsApp" style="background:${whatsappColor}; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fab fa-whatsapp"></i></button>`;
-            actions += `<button onclick="sendNotification('email', '${email}', '${name}', '${o.code}', '${o.status}')" title="Email" style="background:${emailColor}; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="far fa-envelope"></i></button>`;
-            actions += `<button onclick="editOrder(${o.id})" title="Editar" style="background:#ffc107; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-edit"></i></button>`;
-            actions += `<button onclick="deleteOrder(${o.id})" title="Excluir" style="background:#dc3545; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-trash"></i></button>`;
-            actions += `<button onclick="DeliveryProof.start(${o.id}, 'damage')" title="Avaria" style="background:#dc3545; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-exclamation-triangle"></i></button>`;
+            actions = '<div style="display:flex; gap:5px; justify-content:center;">'
+                + '<button type="button" data-phone="' + esc(phone) + '" data-name="' + esc(name) + '" data-code="' + esc(code) + '" data-status="' + esc(status) + '" onclick="sendNotification(\'whatsapp\', this.dataset.phone, this.dataset.name, this.dataset.code, this.dataset.status)" title="WhatsApp" style="background:' + whatsappColor + '; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fab fa-whatsapp"></i></button>'
+                + '<button type="button" data-email="' + esc(email) + '" data-name="' + esc(name) + '" data-code="' + esc(code) + '" data-status="' + esc(status) + '" onclick="sendNotification(\'email\', this.dataset.email, this.dataset.name, this.dataset.code, this.dataset.status)" title="Email" style="background:' + emailColor + '; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="far fa-envelope"></i></button>'
+                + '<button type="button" onclick="editOrder(' + oid + ')" title="Editar" style="background:#ffc107; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-edit"></i></button>'
+                + '<button type="button" onclick="deleteOrder(' + oid + ')" title="Excluir" style="background:#dc3545; color:white; border:none; width:30px; height:30px; border-radius:50%; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-trash"></i></button>'
+                + '<button type="button" onclick="DeliveryProof.start(' + oid + ', \'damage\')" title="Avaria" style="background:#dc3545; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-exclamation-triangle"></i></button>';
             if (o.delivery_proof) {
-                actions += `<button onclick='DeliveryProof.view("${o.delivery_proof}")' title="Ver Foto" style="background:#6f42c1; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-camera"></i></button>`;
+                actions += '<button type="button" data-proof="' + esc(o.delivery_proof) + '" onclick="DeliveryProof.view(this.dataset.proof)" title="Ver Foto" style="background:#6f42c1; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer; display:flex; align-items:center; justify-content:center;"><i class="fas fa-camera"></i></button>';
             }
-            actions += `<button onclick="printLabel('${o.code}', '${name}', '${o.weight}', '${o.description}')" title="Etiqueta" style="background:#6c757d; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer;"><i class="fas fa-print"></i></button></div>`;
+            actions += '<button type="button" data-code="' + esc(code) + '" data-name="' + esc(name) + '" data-weight="' + esc(String(o.weight || '')) + '" data-desc="' + esc(desc) + '" onclick="printLabel(this.dataset.code, this.dataset.name, this.dataset.weight, this.dataset.desc)" title="Etiqueta" style="background:#6c757d; color:white; border:none; width:30px; height:30px; border-radius:50%; margin-left:5px; cursor:pointer;"><i class="fas fa-print"></i></button></div>';
         } else {
-            if (o.status === 'Pendente Pagamento' || o.status === 'Pendente') {
-                actions = `<button onclick="openPaymentModal(${o.id}, '${o.description}', ${finalPrice})" class="btn-pay-pulse" style="background:#28a745; color:white; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; font-weight:bold;"><i class="fas fa-dollar-sign"></i> PAGAR</button>`;
-            } else if (o.status === 'Pago') {
-                actions = `<span style="color:green; font-weight:bold;"><i class="fas fa-check-circle"></i> Pago</span>`;
-            } else if ((o.status === 'Entregue' || o.status === 'Avaria') && o.proof_image) {
-                actions = `<button onclick='viewDeliveryPhoto("${o.proof_image}")' style="color:#6f42c1; border:1px solid #6f42c1; background:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-weight:bold;"><i class="fas fa-camera"></i> Ver Comprovante</button>`;
+            if (status === 'Pendente Pagamento' || status === 'Pendente') {
+                if (Number(o.pending_invoice_count) === 1 && o.pending_invoice_id) {
+                    const invAmt = parseFloat(o.pending_invoice_amount) || finalPrice;
+                    actions = '<button type="button" class="mc-ord-btn-pay btn-pay-pulse" data-inv-id="' + esc(o.pending_invoice_id) + '" data-inv-desc="' + esc(desc !== '-' ? desc : ('Encomenda ' + code)) + '" data-inv-amount="' + esc(String(invAmt)) + '" onclick="openPaymentModal(this.dataset.invId, this.dataset.invDesc, this.dataset.invAmount)"><i class="fas fa-qrcode"></i> Pagar</button>';
+                } else {
+                    actions = '<button type="button" class="mc-ord-btn-pay" onclick="showSection(\'billing-view\')"><i class="fas fa-file-invoice-dollar"></i> Ver Fatura</button>';
+                }
+            } else if (status === 'Pago') {
+                actions = '<span style="color:#059669; font-weight:700; display:inline-flex; align-items:center; gap:5px;"><i class="fas fa-check-circle"></i> Pago</span>';
+            } else if ((status === 'Entregue' || status === 'Avaria') && Number(o.has_proof_image) === 1) {
+                actions = '<button type="button" class="mc-ord-btn-detail" data-code="' + esc(code) + '" onclick="viewDeliveryPhoto(this.dataset.code)" style="color:#6f42c1; border-color:#6f42c1;"><i class="fas fa-camera"></i> Ver Comprovante</button>';
             } else {
-                actions = `<button onclick="alert('Detalhes: ${o.description} | Valor: R$ ${finalPrice.toFixed(2)}')" style="padding:5px 10px; border:1px solid #ddd; background:#fff; cursor:pointer; border-radius:4px;">Detalhes</button>`;
+                actions = '<button type="button" class="mc-ord-btn-detail" data-detail="' + esc('Encomenda ' + code + ' | ' + desc + ' | Valor: R$ ' + priceFmt) + '" onclick="alert(this.dataset.detail)">Detalhes</button>';
             }
         }
-        
-        const checkboxHtml = currentUser.role !== 'client' 
-            ? `<td style="text-align: center;"><input type="checkbox" class="order-checkbox" value="${o.id}" onclick="updateBulkCounter()"></td>`
+
+        const checkboxHtml = !isClient
+            ? '<td style="text-align:center;"><input type="checkbox" class="order-checkbox" value="' + oid + '" onclick="updateBulkCounter()"></td>'
             : '';
-        
-        // Em vez de desenhar, ele soma no texto
-        htmlDasLinhas += `
-            <tr style="border-bottom: 1px solid #eee;">
-                ${checkboxHtml}
-                <td style="padding:12px;"><strong>${o.code}</strong></td>
-                <td>${name}</td>
-                <td>${o.description||'-'}</td>
-                <td>${o.weight} Kg</td>
-                <td style="font-weight:bold; color:green;">R$ ${finalPrice.toFixed(2)}</td> 
-                <td style="min-width: 320px; padding: 10px 5px;">${statusDisplay}</td>
-                <td style="text-align:center;">${actions}</td>
-            </tr>`; 
+        const clientCellHtml = !isClient
+            ? '<td data-label="Cliente">' + esc(name) + '</td>'
+            : '<td style="display:none;">' + esc(name) + '</td>';
+
+        htmlDasLinhas += '<tr style="border-bottom:1px solid #eee;">'
+            + checkboxHtml
+            + '<td data-label="Código" style="padding:12px;"><strong>' + esc(code) + '</strong></td>'
+            + clientCellHtml
+            + '<td data-label="Descrição">' + esc(desc) + '</td>'
+            + '<td data-label="Peso">' + weightNum.toFixed(2) + ' Kg</td>'
+            + '<td data-label="Valor" style="font-weight:bold; color:#059669;">R$ ' + priceFmt + '</td>'
+            + '<td data-label="Status" class="mc-ord-status-cell" style="padding:10px 5px;">' + statusDisplay + '</td>'
+            + '<td data-label="Ações" class="mc-list-actions-cell" style="text-align:center;">' + actions + '</td>'
+            + '</tr>';
     });
 
     // Se ainda tem mais para mostrar, adiciona o botão mágico de carregar mais
@@ -2159,58 +2156,68 @@ async function updateProfile() {
     const nameInput = document.getElementById('profile-name');
     const emailInput = document.getElementById('profile-email');
     const phoneInput = document.getElementById('profile-phone');
-    
-    // Feedback visual de carregamento
+    if (!nameInput || !emailInput || !phoneInput) return;
+
+    const nameVal = nameInput.value.trim();
+    const emailVal = emailInput.value.trim();
+    const phoneVal = phoneInput.value.trim();
+    if (!nameVal || !emailVal) {
+        return alert('Nome e e-mail são obrigatórios.');
+    }
+
     const btn = document.querySelector('#profile-view button');
-    const oldText = btn.innerText;
-    btn.innerText = "Salvando...";
-    btn.disabled = true;
+    const oldHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Salvando...'; btn.disabled = true; }
 
-    // Cria o FormData para enviar arquivo + texto
     const formData = new FormData();
-    formData.append('name', nameInput.value);
-    formData.append('email', emailInput.value);
-    formData.append('phone', phoneInput.value);
-
-    if (fileInput.files.length > 0) {
+    formData.append('name', nameVal);
+    formData.append('email', emailVal);
+    formData.append('phone', phoneVal);
+    if (fileInput && fileInput.files && fileInput.files.length > 0) {
         formData.append('profile_pic', fileInput.files[0]);
     }
 
     try {
-        const response = await fetch('/api/user/update', {
-            method: 'POST',
-            body: formData 
-        });
+        const response = await fetch('/api/user/update', { method: 'POST', body: formData });
+        const result = await response.json().catch(() => null);
 
-        const result = await response.json();
-
-        if (result.success) {
-            alert('✅ Perfil atualizado com sucesso!');
-            
-            // Atualiza a foto imediatamente na tela
-            // NOTA: Se o seu backend retorna 'newProfilePic' em vez de 'newProfilePicUrl', use result.newProfilePic
-            const picPath = result.newProfilePicUrl || (result.newProfilePic ? '/uploads/' + result.newProfilePic : null);
-            
-            if(picPath) {
-                const newImgSrc = picPath + '?v=' + new Date().getTime();
-                
-                // 1. Atualiza na aba de Perfil
-                const imgDisplay = document.getElementById('profile-img-display');
-                if (imgDisplay) imgDisplay.src = newImgSrc;
-
-                // 2. Atualiza no Início (Cabeçalho VIP) - A MÁGICA ACONTECE AQUI ✨
-                const vipImg = document.getElementById('vip-profile-img');
-                if (vipImg) vipImg.src = newImgSrc;
-            }
-        } else {
-            alert('Erro: ' + (result.message || 'Falha ao salvar.'));
+        if (response.status === 401) {
+            alert('Sua sessão expirou. Faça login novamente.');
+            window.location.href = '/';
+            return;
         }
+        if (response.status === 429) {
+            alert('Muitas tentativas seguidas. Aguarde alguns segundos e tente novamente.');
+            return;
+        }
+        if (!response.ok || !result || !result.success) {
+            alert('Erro: ' + ((result && (result.message || result.msg)) || ('Falha ao salvar (Erro ' + response.status + ').')));
+            return;
+        }
+
+        if (window.currentUser) {
+            window.currentUser.name = nameVal;
+            window.currentUser.email = emailVal;
+            window.currentUser.phone = phoneVal;
+            if (result.newProfilePic) window.currentUser.profile_pic = result.newProfilePic;
+        }
+        const welcomeMsg = document.getElementById('welcome-msg');
+        if (welcomeMsg && nameVal) welcomeMsg.innerText = 'Olá, ' + nameVal.split(/\s+/)[0] + '!';
+
+        const rawUrl = result.newProfilePicUrl || (result.newProfilePic ? '/uploads/' + String(result.newProfilePic).replace(/\\/g, '/').split('/').pop() : '');
+        if (rawUrl && /^(\/uploads\/|https?:\/\/)/i.test(rawUrl)) {
+            const newImgSrc = rawUrl + '?v=' + Date.now();
+            const imgDisplay = document.getElementById('profile-img-display');
+            if (imgDisplay) imgDisplay.src = newImgSrc;
+            const vipImg = document.getElementById('vip-profile-img');
+            if (vipImg) vipImg.src = newImgSrc;
+        }
+        alert('✅ Perfil atualizado com sucesso!');
     } catch (error) {
         console.error(error);
         alert('Erro de conexão.');
     } finally {
-        btn.innerText = oldText;
-        btn.disabled = false;
+        if (btn) { btn.innerHTML = oldHtml; btn.disabled = false; }
     }
 }
 // --- VARIÁVEIS GLOBAIS DE VÍDEO ---
@@ -3629,59 +3636,59 @@ async function loadHistory() {
     const tbody = document.getElementById('history-list');
     if (!tbody) return;
 
-    tbody.innerHTML = '<tr><td colspan="5" align="center">Carregando histórico...</td></tr>';
+    const esc = (v) => (typeof mcEscHtml === 'function')
+        ? mcEscHtml(v)
+        : String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const isClient = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'client');
+    const thClient = document.getElementById('hist-col-client');
+    if (thClient) thClient.style.display = isClient ? 'none' : 'table-cell';
+
+    tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell" style="text-align:center; padding:18px;">Carregando histórico... <i class="fas fa-spinner fa-spin"></i></td></tr>';
 
     try {
         const res = await fetch('/api/history');
+        if (res.status === 401) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Sessão expirada</strong>Faça login novamente para ver seu histórico.<br><button type="button" onclick="window.location.href=\'/\'">Ir para login</button></div></td></tr>';
+            return;
+        }
+        if (res.status === 429) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Muitos acessos ao mesmo tempo</strong>Aguarde alguns segundos e tente atualizar.<br><button type="button" onclick="loadHistory()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
+        if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Não foi possível carregar o histórico</strong>Erro ' + Number(res.status) + ' no servidor.<br><button type="button" onclick="loadHistory()">Tentar novamente</button></div></td></tr>';
+            return;
+        }
         const list = await res.json();
-        
-        if (list.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" align="center">Nenhum registro encontrado.</td></tr>';
+        if (!Array.isArray(list) || list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state"><strong>Nenhum registro encontrado</strong>Suas movimentações aparecerão aqui.</div></td></tr>';
             return;
         }
 
-        let htmlDasLinhas = '';
-        
-        // No histórico, desenhamos apenas os 100 mais recentes para não travar
         const listLimitada = list.slice(0, 100);
-
-        listLimitada.forEach(item => {
-            const date = new Date(item.created_at).toLocaleDateString('pt-BR');
-            const statusClass = `status-${item.status}`; 
-            
-            let clientCellHtml = '';
-            if (currentUser.role !== 'client') {
-                clientCellHtml = `<td>${item.client_name || 'Desconhecido'}</td>`;
-            }
-
+        let htmlDasLinhas = listLimitada.map(item => {
+            const dt = new Date(item.created_at);
+            const dateStr = isNaN(dt.getTime()) ? '-' : dt.toLocaleDateString('pt-BR');
+            const safeStatus = String(item.status || '');
+            const statusClass = 'status-' + safeStatus.replace(/[^a-zA-Z0-9_-]/g, '');
+            const clientCellHtml = isClient ? '' : '<td data-label="Cliente">' + esc(item.client_name || 'Desconhecido') + '</td>';
             const conteudo = item.description || item.products || 'Sem descrição';
+            return '<tr>'
+                + '<td data-label="Data">' + esc(dateStr) + '</td>'
+                + '<td data-label="Código" style="font-weight:bold; color:#0b4da2;">' + esc(item.code || '-') + '</td>'
+                + clientCellHtml
+                + '<td data-label="Descrição">' + esc(conteudo) + '</td>'
+                + '<td data-label="Status"><span class="status-badge ' + statusClass + '">' + esc(safeStatus) + '</span></td>'
+                + '</tr>';
+        }).join('');
 
-            htmlDasLinhas += `
-                <tr>
-                    <td>${date}</td>
-                    <td style="font-weight:bold;">${item.code}</td>
-                    ${clientCellHtml}
-                    <td>${conteudo}</td>
-                    <td><span class="status-badge ${statusClass}">${item.status}</span></td>
-                </tr>
-            `;
-        });
-        
         if (list.length > 100) {
-            htmlDasLinhas += `<tr><td colspan="5" style="text-align:center; padding: 15px; color:#666; font-size:12px;">Mostrando os 100 registros mais recentes...</td></tr>`;
+            htmlDasLinhas += '<tr><td colspan="5" class="mc-list-state-cell" style="text-align:center; padding:15px; color:#64748b; font-size:12px;">Mostrando os 100 registros mais recentes...</td></tr>';
         }
-
-        // Desenha de uma vez!
         tbody.innerHTML = htmlDasLinhas;
-        
-        const thClient = document.getElementById('hist-col-client');
-        if(thClient) {
-            thClient.style.display = (currentUser.role === 'client') ? 'none' : 'table-cell';
-        }
-
     } catch (err) {
-        console.error("Erro histórico:", err);
-        tbody.innerHTML = '<tr><td colspan="5" align="center">Erro ao carregar histórico.</td></tr>';
+        console.error('Erro histórico:', err);
+        tbody.innerHTML = '<tr><td colspan="5" class="mc-list-state-cell"><div class="mc-list-state error"><strong>Erro de conexão</strong>Verifique sua internet e tente novamente.<br><button type="button" onclick="loadHistory()">Tentar novamente</button></div></td></tr>';
     }
 }
 // Função de filtro para o Histórico

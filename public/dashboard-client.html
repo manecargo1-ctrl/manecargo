@@ -676,65 +676,133 @@
 </section>
 
         <section id="orders-view" class="hidden">
-            <div class="card">
-                <h3>📦 Minhas Encomendas</h3>
-                <div style="overflow-x:auto;">
-                    <table class="data-table">
-                        <thead>
-                            <tr>
-                                <th>Código</th>
-                                <th style="display:none;">Cliente</th>
-                                <th>Descrição</th>
-                                <th>Peso</th>
-                                <th>Valor</th> 
-                                <th>Status</th>
-                                <th>Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody id="orders-list"></tbody>
-                    </table>
-                </div>
+    <style id="mc-list-v2-style">
+        .mc-list-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(15,23,42,.06); }
+        .mc-list-top { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+        .mc-list-top h3, .mc-list-top h2 { margin:0; font-size:20px; color:#0f172a; display:flex; align-items:center; gap:8px; }
+        .mc-list-top p { margin:4px 0 0; font-size:13px; color:#64748b; }
+        .mc-list-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .mc-list-search { padding:9px 12px; border-radius:10px; border:1px solid #cbd5e1; font-size:13px; min-width:210px; background:#f8fafc; color:#0f172a; }
+        .mc-list-refresh { padding:9px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#334155; font-weight:700; font-size:13px; cursor:pointer; transition:.15s; }
+        .mc-list-refresh:hover { background:#f1f5f9; border-color:#94a3b8; }
+        .mc-list-table { width:100%; border-collapse:collapse; }
+        .mc-list-table th { text-align:left; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:#64748b; padding:12px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+        .mc-list-table td { padding:13px 12px; border-bottom:1px solid #f1f5f9; font-size:14px; color:#1e293b; vertical-align:middle; }
+        .mc-list-table tr:last-child td { border-bottom:none; }
+        .mc-ord-status-cell { min-width:240px; }
+        .mc-ord-btn-pay { background:#16a34a; color:#fff; border:none; padding:8px 14px; border-radius:9px; cursor:pointer; font-weight:700; font-size:12.5px; display:inline-flex; align-items:center; gap:6px; box-shadow:0 4px 10px rgba(22,163,74,.2); }
+        .mc-ord-btn-pay:hover { filter:brightness(1.06); }
+        .mc-ord-btn-detail { padding:7px 12px; border:1px solid #cbd5e1; background:#fff; color:#334155; cursor:pointer; border-radius:9px; font-weight:700; font-size:12px; display:inline-flex; align-items:center; gap:5px; }
+        .mc-ord-btn-detail:hover { background:#f8fafc; }
+        .mc-list-state { text-align:center; padding:26px 14px; color:#64748b; font-size:13px; }
+        .mc-list-state strong { display:block; color:#0f172a; margin-bottom:4px; font-size:15px; }
+        .mc-list-state.error strong { color:#b91c1c; }
+        .mc-list-state button { margin-top:10px; padding:8px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:#0b4da2; font-weight:700; cursor:pointer; }
+        @media (max-width:720px) {
+            .mc-list-card { padding:14px; }
+            .mc-list-controls, .mc-list-search, .mc-list-refresh { width:100%; min-width:0; }
+            .mc-list-table thead { display:none; }
+            .mc-list-table, .mc-list-table tbody, .mc-list-table tr, .mc-list-table td { display:block; width:100%; box-sizing:border-box; }
+            .mc-list-table tr { border:1px solid #e2e8f0; border-radius:14px; padding:10px 12px; margin-bottom:10px; background:#fff; }
+            .mc-list-table td { border:none; padding:6px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:right; }
+            .mc-list-table td[style*="display:none"], .mc-list-table td[style*="display: none"] { display:none !important; }
+            .mc-list-table td::before { content:attr(data-label); font-size:11px; font-weight:700; text-transform:uppercase; color:#64748b; text-align:left; flex-shrink:0; }
+            .mc-list-table td.mc-ord-status-cell { min-width:0; display:block; text-align:left; padding-top:8px; }
+            .mc-list-table td.mc-ord-status-cell::before { display:block; margin-bottom:6px; }
+            .mc-list-table td.mc-list-actions-cell { padding-top:10px; margin-top:4px; border-top:1px dashed #e2e8f0; justify-content:center; }
+            .mc-list-table td.mc-list-actions-cell::before { display:none; }
+            .mc-list-table td.mc-list-state-cell { display:block; text-align:center; }
+            .mc-list-table td.mc-list-state-cell::before { display:none; }
+            .mc-ord-btn-pay, .mc-ord-btn-detail { width:100%; justify-content:center; }
+        }
+    </style>
+    <div class="mc-list-card">
+        <div class="mc-list-top">
+            <div>
+                <h3><i class="fas fa-box-open" style="color:#0b4da2;"></i> Minhas Encomendas</h3>
+                <p>Acompanhe cada etapa do envio em tempo real.</p>
             </div>
-        </section>
+            <div class="mc-list-controls">
+                <button type="button" onclick="loadOrders()" class="mc-list-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-list-table">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th style="display:none;">Cliente</th>
+                        <th>Descrição</th>
+                        <th>Peso</th>
+                        <th>Valor</th>
+                        <th>Status</th>
+                        <th style="text-align:center;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="orders-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
-        <section id="history-view" class="hidden">
-            <div class="header-flex">
-                <h2>📜 Histórico de Envios</h2>
-                <input type="text" id="history-search" onkeyup="filterHistory()" placeholder="Filtrar..." class="form-control" style="max-width: 300px; display: none;"> 
+<section id="history-view" class="hidden">
+    <div class="mc-list-card">
+        <div class="mc-list-top">
+            <div>
+                <h2><i class="fas fa-history" style="color:#0b4da2;"></i> Histórico de Envios</h2>
+                <p>Registro cronológico das suas últimas encomendas (até 100 mais recentes).</p>
             </div>
-            <div class="card-table">
-                <table class="data-table">
-                    <thead>
-                        <tr>
-                            <th>Data</th>
-                            <th>Código</th>
-                            <th id="hist-col-client">Cliente</th> <th>Descrição</th>
-                            <th>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody id="history-list"></tbody>
-                </table>
+            <div class="mc-list-controls">
+                <input type="text" id="history-search" onkeyup="filterHistory()" placeholder="Buscar código ou descrição..." class="form-control mc-list-search" aria-label="Filtrar histórico">
+                <button type="button" onclick="loadHistory()" class="mc-list-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
             </div>
-        </section>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-list-table">
+                <thead>
+                    <tr>
+                        <th>Data</th>
+                        <th>Código</th>
+                        <th id="hist-col-client" style="display:none;">Cliente</th>
+                        <th>Descrição</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="history-list"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
-        <section id="box-view" class="hidden">
-            <div class="card">
-                <h3>📦 Meus Box</h3>
-                <div style="overflow-x:auto;">
-                    <table class="data-table">
-                        <thead>
-                             <tr>
-                                <th>N° Box</th>
-                                <th style="display:none;">Cliente</th>
-                                <th>Ref. Encomenda</th>
-                                <th>Peso</th>
-                                <th>Valor Estimado</th>
-                                <th>Produtos</th>
-                                <th>Ações</th> </tr>
-                        </thead>
-                        <tbody id="box-table-body"></tbody>
-                    </table>
-                    </div> </div> </section>
+<section id="box-view" class="hidden">
+    <div class="mc-list-card">
+        <div class="mc-list-top">
+            <div>
+                <h3><i class="fas fa-cubes" style="color:#d4af37;"></i> Meus Box</h3>
+                <p>Confira suas caixas, valores estimados e informe o destinatário de retirada.</p>
+            </div>
+            <div class="mc-list-controls">
+                <button type="button" onclick="loadBoxes()" class="mc-list-refresh"><i class="fas fa-sync-alt"></i> Atualizar</button>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table mc-list-table">
+                <thead>
+                    <tr>
+                        <th>N° Box</th>
+                        <th style="display:none;">Cliente</th>
+                        <th>Ref. Encomenda</th>
+                        <th>Peso</th>
+                        <th>Valor Estimado</th>
+                        <th>Produtos</th>
+                        <th style="text-align:center;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody id="box-table-body"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
                 
 
         <section id="receipts-view" class="hidden">
@@ -1796,7 +1864,7 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
     });
 </script>
 
-    <script src="script.js?v=5.5"></script>
+    <script src="script.js?v=5.6"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => { 
             // 1. Inicia o Dashboard e aguarda ele terminar
@@ -1869,21 +1937,26 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
 
         // Função para Trocar a Senha
         async function changePassword() {
-            const currentPass = document.getElementById('profile-current-pass').value;
-            const newPass = document.getElementById('profile-new-pass').value;
-            const confirmPass = document.getElementById('profile-confirm-pass').value;
+            const curEl = document.getElementById('profile-current-pass');
+            const newEl = document.getElementById('profile-new-pass');
+            const confEl = document.getElementById('profile-confirm-pass');
+            const currentPass = curEl ? curEl.value : '';
+            const newPass = newEl ? newEl.value : '';
+            const confirmPass = confEl ? confEl.value : '';
 
             if (!currentPass || !newPass || !confirmPass) {
                 return alert("Por favor, preencha todos os campos de senha.");
             }
-
             if (newPass !== confirmPass) {
                 return alert("❌ A nova senha e a confirmação não coincidem.");
             }
-
             if (newPass.length < 6) {
                 return alert("⚠️ A nova senha deve ter pelo menos 6 caracteres.");
             }
+
+            const btn = document.querySelector('#profile-view .mc-prof-btn-pass');
+            const oldHtml = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Atualizando...'; }
 
             try {
                 const res = await fetch('/api/users/change-password', {
@@ -1891,20 +1964,28 @@ async function copiarPixExato(idFatura, banco, eventoClique) {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ currentPass, newPass })
                 });
-                
-                const data = await res.json();
-                
-                if (data.success) {
-                    alert(data.message);
-                    document.getElementById('profile-current-pass').value = '';
-                    document.getElementById('profile-new-pass').value = '';
-                    document.getElementById('profile-confirm-pass').value = '';
-                } else {
-                    alert(data.message);
+                const data = await res.json().catch(() => null);
+                if (res.status === 401) {
+                    alert("Sua sessão expirou. Faça login novamente.");
+                    window.location.href = '/';
+                    return;
                 }
+                if (res.status === 429) {
+                    alert("Muitas tentativas seguidas. Aguarde alguns segundos e tente novamente.");
+                    return;
+                }
+                if (!res.ok || !data || !data.success) {
+                    return alert((data && (data.message || data.msg)) || ('Erro ' + res.status + ' ao atualizar senha.'));
+                }
+                alert(data.message || 'Senha atualizada com sucesso!');
+                if (curEl) curEl.value = '';
+                if (newEl) newEl.value = '';
+                if (confEl) confEl.value = '';
             } catch (error) {
                 console.error(error);
                 alert("Erro ao conectar com o servidor.");
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
             }
         }
     </script>
