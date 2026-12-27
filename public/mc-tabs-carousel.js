@@ -70,6 +70,39 @@
       requestAnimationFrame(step);
     });
   }
-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",initMcTabCarousel);
-  else initMcTabCarousel();
+  function initMcStickyNav(){
+    const navs=Array.from(document.querySelectorAll(".dashboard-nav"));
+    if(!navs.length)return;
+    function syncScrollPadding(){
+      const h=navs[0].getBoundingClientRect().height;
+      if(h>0){
+        document.documentElement.style.scrollPaddingTop=Math.round(h+12)+"px";
+      }
+    }
+    let lastScrolled=null;
+    let ticking=false;
+    function updateScrolled(){
+      ticking=false;
+      const y=window.scrollY||document.documentElement.scrollTop||0;
+      const scrolled=y>8;
+      if(scrolled===lastScrolled)return;
+      lastScrolled=scrolled;
+      navs.forEach(nav=>nav.classList.toggle("mc-nav-scrolled",scrolled));
+    }
+    window.addEventListener("scroll",()=>{
+      if(!ticking){
+        ticking=true;
+        requestAnimationFrame(updateScrolled);
+      }
+    },{passive:true});
+    window.addEventListener("resize",syncScrollPadding,{passive:true});
+    syncScrollPadding();
+    updateScrolled();
+  }
+  function bootMcNav(){
+    initMcTabCarousel();
+    initMcStickyNav();
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bootMcNav);
+  else bootMcNav();
 })();
